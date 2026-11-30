@@ -180,6 +180,7 @@ import {
   type CoverVerticalAlign,
 } from "../lib/bookCoverDoc";
 import { estimatedCoverPageCount } from "../lib/bookPagination";
+import { readBookPaginationMeasurement, type BookPaginationMeasurement } from "../lib/bookPaginationMeasure";
 import { readBookPaginationProof, type BookPaginationProof } from "../lib/bookPaginationProof";
 import {
   alignCoverLayers,
@@ -342,6 +343,8 @@ interface InspectorProps {
   selectedCount: number;
   selectionInspector?: ReactNode;
   pageEstimate: number;
+  browserPageCount: number;
+  browserPagination: BookPaginationMeasurement | null;
   verifiedPageCount: number;
   verifiedPagination: BookPaginationProof | null;
   onSelect: (id: string | null) => void;
@@ -351,6 +354,7 @@ interface InspectorProps {
   onUpdateDoc: (doc: BookCoverDocument, options?: CommitOptions) => void;
   onApplyTemplate: () => void;
   onEstimatePages: () => void;
+  onUseBrowserPages: () => void;
   onUseVerifiedPages: () => void;
   onPageCount: (value: number) => void;
   onPaperStock: (value: string) => void;
@@ -875,6 +879,8 @@ export function CoverScreen({
     return () => { mounted.current = false; };
   }, []);
   const pageEstimate = useMemo(() => pageCountFor(book, chapters), [book, chapters]);
+  const browserPagination = useMemo(() => readBookPaginationMeasurement(book, chapters), [book, chapters]);
+  const browserPageCount = browserPagination?.interiorPageCount ?? 0;
   const paginationProof = useMemo(() => readBookPaginationProof(book, chapters), [book, chapters]);
   const verifiedPageCount = paginationProof?.interiorPageCount ?? 0;
   const coverChapter = chapters.find((chapter) => chapter.chapter_kind === "cover") ?? null;
@@ -1375,6 +1381,14 @@ export function CoverScreen({
       return;
     }
     updatePageCount(verifiedPageCount);
+  };
+
+  const useBrowserPageCount = () => {
+    if (browserPageCount <= 0) {
+      notify("info", "Measure a browser proof first", "Open Export Studio → Print / PDF → Page map, then measure the browser proof.");
+      return;
+    }
+    updatePageCount(browserPageCount);
   };
 
   const updatePageCount = (value: number) => {
@@ -2542,6 +2556,8 @@ export function CoverScreen({
               selectedCount={selectedIds.length}
               selectionInspector={selectedIds.length > 1 ? <CoverSelectionInspector doc={doc} ids={selectedIds} metrics={metrics} reference={arrangeReference} onReference={setArrangeReference} spacing={arrangeSpacing} onSpacing={setArrangeSpacing} onAlign={alignSelection} onDistribute={distributeSelection} onTransform={transformSelection} onGroup={groupSelection} onDuplicate={duplicateSelection} /> : undefined}
               pageEstimate={pageEstimate}
+              browserPageCount={browserPageCount}
+              browserPagination={browserPagination}
               verifiedPageCount={verifiedPageCount}
               verifiedPagination={paginationProof}
               onSelect={selectLayer}
@@ -2551,6 +2567,7 @@ export function CoverScreen({
               onUpdateDoc={updateDoc}
               onApplyTemplate={() => setTemplateOpen(true)}
               onEstimatePages={useManuscriptEstimate}
+              onUseBrowserPages={useBrowserPageCount}
               onUseVerifiedPages={useVerifiedPageCount}
               onPageCount={updatePageCount}
               onPaperStock={updatePaperStock}
@@ -4473,7 +4490,7 @@ function CoverStage({ book, cover, panel, selectedId, selectedIds, showGuides, s
 
 /* ========================================================================== */
 
-function Inspector({ book, cover, metrics, selected, selectedCount, selectionInspector, pageEstimate, verifiedPageCount, verifiedPagination, onSelect, onRevealLayer, onUpdateLayer, onUpdateCover, onUpdateDoc, onApplyTemplate, onEstimatePages, onUseVerifiedPages, onPageCount, onPaperStock, onSpineOverride, onBleed, onTrimSize, onOpenSettings, onReplaceImage, onCopyImageToBackground, busyImageAction, onPickBackgroundImage, onUseBackgroundImage, onLiftBackground, onUploadBarcode, onClearBarcode, tool, eraser, onEraser, onClearEraseMask, onStartErasing, imagePanMode, onImagePanMode, stylePanel, onExtractPalette, onExtractViewPalette, extractingViewPalette, onOpenImageLibrary, imageLibrary, onUseLibraryImage, brandPalettes, onSaveBrandPalette, onApplyBrandPalette, onDeleteBrandPalette, focusContent }: InspectorProps) {
+function Inspector({ book, cover, metrics, selected, selectedCount, selectionInspector, pageEstimate, browserPageCount, browserPagination, verifiedPageCount, verifiedPagination, onSelect, onRevealLayer, onUpdateLayer, onUpdateCover, onUpdateDoc, onApplyTemplate, onEstimatePages, onUseBrowserPages, onUseVerifiedPages, onPageCount, onPaperStock, onSpineOverride, onBleed, onTrimSize, onOpenSettings, onReplaceImage, onCopyImageToBackground, busyImageAction, onPickBackgroundImage, onUseBackgroundImage, onLiftBackground, onUploadBarcode, onClearBarcode, tool, eraser, onEraser, onClearEraseMask, onStartErasing, imagePanMode, onImagePanMode, stylePanel, onExtractPalette, onExtractViewPalette, extractingViewPalette, onOpenImageLibrary, imageLibrary, onUseLibraryImage, brandPalettes, onSaveBrandPalette, onApplyBrandPalette, onDeleteBrandPalette, focusContent }: InspectorProps) {
   const eraserActive = tool === "eraser";
   const eraserTarget = selected?.type === "image" ? selected : null;
   const imageLayers = cover.doc.layers.filter((layer): layer is CoverImageLayer => layer.type === "image");
@@ -4532,12 +4549,15 @@ function Inspector({ book, cover, metrics, selected, selectedCount, selectionIns
             cover={cover}
             metrics={metrics}
             pageEstimate={pageEstimate}
+            browserPagination={browserPagination}
+            browserPageCount={browserPageCount}
             verifiedPagination={verifiedPagination}
             verifiedPageCount={verifiedPageCount}
             onUpdateCover={onUpdateCover}
             onUpdateDoc={onUpdateDoc}
             onApplyTemplate={onApplyTemplate}
             onEstimatePages={onEstimatePages}
+            onUseBrowserPages={onUseBrowserPages}
             onUseVerifiedPages={onUseVerifiedPages}
             onPageCount={onPageCount}
             onPaperStock={onPaperStock}
@@ -5193,12 +5213,15 @@ function DocumentInspector({
   cover,
   metrics,
   pageEstimate,
+  browserPageCount,
+  browserPagination,
   verifiedPageCount,
   verifiedPagination,
   onUpdateCover,
   onUpdateDoc,
   onApplyTemplate,
   onEstimatePages,
+  onUseBrowserPages,
   onUseVerifiedPages,
   onPageCount,
   onPaperStock,
@@ -5225,12 +5248,15 @@ function DocumentInspector({
   cover: BookCoverDesign;
   metrics: ReturnType<typeof coverMetrics>;
   pageEstimate: number;
+  browserPageCount: number;
+  browserPagination: BookPaginationMeasurement | null;
   verifiedPageCount: number;
   verifiedPagination: BookPaginationProof | null;
   onUpdateCover: (patch: Partial<BookCoverDesign>, options?: CommitOptions) => void;
   onUpdateDoc: (doc: BookCoverDocument, options?: CommitOptions) => void;
   onApplyTemplate: () => void;
   onEstimatePages: () => void;
+  onUseBrowserPages: () => void;
   onUseVerifiedPages: () => void;
   onPageCount: (value: number) => void;
   onPaperStock: (value: string) => void;
@@ -5390,6 +5416,11 @@ function DocumentInspector({
             <i aria-hidden="true" />
             <div><strong>{pageEstimate === cover.pageCount ? "Matches page map" : "Page map estimate"}</strong><small>{pageEstimate.toLocaleString()} reader-facing {pageEstimate === 1 ? "page" : "pages"} · includes contents, matter & visual blocks</small></div>
             {pageEstimate !== cover.pageCount && <button type="button" className="cover-mini-button" onClick={onEstimatePages}><Sparkles size={12} /> Use estimate</button>}
+          </div>}
+          {browserPagination && browserPageCount > 0 && <div className="cover-page-estimate-sync browser" role="status">
+            <span className="cover-page-proof-icon" aria-hidden="true"><ScanLine size={12} /></span>
+            <div><strong>{browserPageCount === cover.pageCount ? "Matches browser proof" : "Browser proof available"}</strong><small>{browserPageCount.toLocaleString()} measured interior {browserPageCount === 1 ? "page" : "pages"} · {browserPagination.includesContents ? "contents included" : "contents excluded"}{browserPagination.includesCover ? " · cover excluded" : ""}</small></div>
+            {browserPageCount !== cover.pageCount && <button type="button" className="cover-mini-button" onClick={onUseBrowserPages}><ScanLine size={12} /> Use browser proof</button>}
           </div>}
           {verifiedPagination && verifiedPageCount > 0 && <div className="cover-page-estimate-sync verified" role="status">
             <span className="cover-page-proof-icon" aria-hidden="true"><CheckCircle2 size={12} /></span>

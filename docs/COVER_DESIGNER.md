@@ -44,6 +44,13 @@ estimate** is an explicit action: custom page counts remain intact until the
 writer chooses to update the spine calculation. An empty manuscript stays at
 zero rather than inventing a one-page spine.
 
+After Export Studio measures a browser page map, Print setup also shows the
+source-keyed **Browser proof** with its measured interior count and contents
+choice. **Use browser proof** is explicit and updates the spine page count only
+when chosen; the saved PDF proof remains the strongest final-count signal. Both
+proofs disappear when the manuscript edition or resolved print choices change,
+so a stale measurement cannot silently change a cover.
+
 ## Layer ordering and groups
 
 `doc.layers` is stored from back to front. The Layers panel displays the reverse.

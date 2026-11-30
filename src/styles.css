@@ -7259,6 +7259,10 @@ button.cover-pill:hover { border-color: var(--book-accent); color: var(--book-ac
 .cover-page-estimate-sync.verified .cover-page-proof-icon { display: flex; align-items: center; justify-content: center; color: var(--success); }
 .cover-page-estimate-sync.verified strong { color: color-mix(in srgb, var(--success) 78%, var(--text-2)); }
 .cover-page-estimate-sync.verified small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cover-page-estimate-sync.browser { grid-template-columns: 15px minmax(0, 1fr) auto; }
+.cover-page-estimate-sync.browser .cover-page-proof-icon { display: flex; align-items: center; justify-content: center; color: var(--book-accent); }
+.cover-page-estimate-sync.browser strong { color: color-mix(in srgb, var(--book-accent) 78%, var(--text-2)); }
+.cover-page-estimate-sync.browser small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cover-page-estimate.is-mismatch { border-color: color-mix(in srgb, var(--warning) 38%, var(--border)); background: color-mix(in srgb, var(--warning) 6%, var(--surface)); }
 .cover-page-estimate.is-mismatch .cover-page-estimate-sync > i { background: var(--warning); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 13%, transparent); }
 .cover-barcode-preview { display: flex; flex-direction: column; gap: 3px; padding: 7px; border-radius: 5px; background: #fff; }

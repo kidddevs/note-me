@@ -220,6 +220,31 @@ test("opening-spread sections reserve a facing pair and align it after a blank p
   assert.equal(plan.spreads[2].right.section.openingSpread, true);
 });
 
+test("flat plan carries measured long opening-spread overflow to the following section", () => {
+  const chapters = [
+    chapter(1, "Title matter", "The title page.", "title_page"),
+    { ...chapter(2, "North light", Array(2600).fill("word").join(" "), "feature"), layout_json: JSON.stringify({ pageComposition: "opening-spread" }) },
+    chapter(3, "After the opener", "The next section."),
+  ];
+  const edition = book({ toc_enabled: false });
+  const estimate = estimateBookPagination(edition, chapters);
+  const ranges = estimate.sections.map((section) => {
+    if (section.chapterId === 1) return { id: section.id, startPage: 1, endPage: 1 };
+    if (section.chapterId === 2) return { id: section.id, startPage: 2, endPage: 5 };
+    return { id: section.id, startPage: 6, endPage: 6 };
+  });
+  const plan = buildBookFlatPlan(edition, chapters, ranges);
+  const opening = plan.sections.find((section) => section.chapterId === 2);
+  const following = plan.sections.find((section) => section.chapterId === 3);
+  assert.equal(opening.rangeSource, "browser");
+  assert.equal(opening.pageCount, 4);
+  assert.equal(opening.startPage, 2);
+  assert.equal(opening.endPage, 5);
+  assert.equal(opening.alignmentBlankBefore, false);
+  assert.equal(following.startPage, 6);
+  assert.equal(plan.pageCount, 6);
+});
+
 test("cover page planning uses the same reader-facing estimate as Export Studio", () => {
   const chapters = [
     chapter(1, "The Arrival", "The first story section.", "title_page"),

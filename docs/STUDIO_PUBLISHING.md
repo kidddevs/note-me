@@ -212,6 +212,11 @@ browser storage. They are discarded from the visible map whenever the source
 key or resolved cover/contents choices no longer match, so stale ranges cannot
 silently look authoritative.
 
+The same current browser measurement is available in Cover Designer's Print
+setup as **Browser proof**. It is a diagnostic section-boundary count for spine
+planning, with an explicit **Use browser proof** action; it never overwrites a
+custom page count or replaces the saved-PDF authority automatically.
+
 ### Consumer-app handoff smoke
 
 For a release-candidate export check, generate a synthetic manuscript outside the
