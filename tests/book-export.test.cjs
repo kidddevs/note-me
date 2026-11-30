@@ -421,6 +421,33 @@ test("print preflight reports browser proof and saved PDF disagreement", () => {
   assert.equal(bookExportChecks(book(), chapters, "print", { pdfPageCount: 4, browserPageCount: 4 }).some((item) => item.id === "browser-pdf-parity"), false);
 });
 
+test("print preflight reports PDF trim geometry mismatches", () => {
+  const check = bookExportChecks(book(), [chapter(1, "The Arrival", "A complete opening chapter.")], "print", { pdfPageSizeParity: "mismatch" }).find((item) => item.id === "pdf-page-geometry");
+  assert.equal(check.severity, "warning");
+  assert.match(check.detail, /does not match the selected 6x9 trim/);
+  assert.equal(bookExportChecks(book(), [chapter(1, "The Arrival", "A complete opening chapter.")], "print", { pdfPageSizeParity: "match" }).some((item) => item.id === "pdf-page-geometry"), false);
+});
+
+test("print preflight carries measured opening-spread parity issues into the package check", () => {
+  const chapters = [
+    chapter(1, "Title matter", "The title page.", "title_page"),
+    { ...chapter(2, "North light", "The opener."), layout_json: JSON.stringify({ pageComposition: "opening-spread" }) },
+    chapter(3, "After the opener", "The next section."),
+  ];
+  const check = bookExportChecks(book({ toc_enabled: false }), chapters, "print", {
+    browserPageCount: 4,
+    browserSectionRanges: [
+      { id: "chapter:1", startPage: 1, endPage: 1 },
+      { id: "chapter:2", startPage: 3, endPage: 3 },
+      { id: "chapter:3", startPage: 4, endPage: 4 },
+    ],
+  }).find((item) => item.id === "opening-spread-parity");
+  assert.equal(check.severity, "warning");
+  assert.equal(check.chapterId, 2);
+  assert.match(check.detail, /North light starts on page 3, not a left page/);
+  assert.match(check.detail, /measures as 1 page/);
+});
+
 test("preflight groups attention items above finishing suggestions", () => {
   const checks = bookExportChecks(book({ author: "", description: "" }), [chapter(1, "The Arrival", "A complete opening chapter.")]);
   const groups = groupBookExportChecks(checks);

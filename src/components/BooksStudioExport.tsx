@@ -370,12 +370,15 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
       setChoices((current) => current.embedFonts ? { ...current, embedFonts: false } : current);
     }
   }, [canEmbedFonts, choices.embedFonts]);
+  const pdfGeometryParity = pdfProof ? pdfPageSizeParity(pdfProof.pageSizes, edition.trim_size, pdfProof.includesCover) : "unknown";
   const preflight = useMemo(() => bookExportChecks(edition, chapters, format, {
     embedFonts: Boolean(choices.embedFonts),
     embeddedFontRequests: choices.embedFonts ? embeddedFontRequests : [],
     pdfPageCount: pdfProof?.interiorPageCount,
     browserPageCount: browserMeasurement?.interiorPageCount,
-  }), [edition, chapters, format, choices.embedFonts, embeddedFontRequests, pdfProof?.interiorPageCount, browserMeasurement?.interiorPageCount]);
+    pdfPageSizeParity: pdfGeometryParity,
+    browserSectionRanges: browserMeasurement?.sections,
+  }), [edition, chapters, format, choices.embedFonts, embeddedFontRequests, pdfGeometryParity, pdfProof?.interiorPageCount, browserMeasurement?.interiorPageCount, browserMeasurement?.sections]);
   const groups = useMemo(() => groupBookExportChecks(preflight), [preflight]);
   const attentionCount = groups.attention.length;
   const orderedChapters = useMemo(() => orderBookChapters(chapters), [chapters]);
@@ -411,7 +414,6 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
       : pdfParity === "match"
         ? "Matches planning estimate"
         : "Review planning estimate";
-  const pdfGeometryParity = pdfProof ? pdfPageSizeParity(pdfProof.pageSizes, edition.trim_size, pdfProof.includesCover) : "unknown";
   const proofPageLabel = pdfProof
     ? pdfProof.includesCover
       ? `${pdfProof.pageCount.toLocaleString()} total · ${pdfProof.interiorPageCount.toLocaleString()} interior + 1 cover`

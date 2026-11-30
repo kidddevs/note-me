@@ -249,6 +249,14 @@ explicitly unavailable; it is not treated as a pass. Section identities still
 come from the separate browser proof because ordinary PDF page objects do not
 carry NoteMe's manuscript section ranges.
 
+Print preflight now carries those parity findings into **Package check** as
+actionable warnings: a saved PDF trim mismatch calls out the selected trim and
+asks for a matching system paper size, while a measured opening spread that
+starts on a recto or collapses to one page names the affected section and links
+back to its manuscript. The Page map remains the richer section-range view;
+Package check keeps the same risks visible before the writer sends the proof
+out.
+
 Browser section measurements are stored separately from PDF proofs in local
 browser storage. They are discarded from the visible map whenever the source
 key or resolved cover/contents choices no longer match, so stale ranges cannot

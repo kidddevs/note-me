@@ -66,6 +66,11 @@ than a fixed pagination contract. The saved PDF remains the authoritative proof
 for fixed page parity, and no consumer app saved changes into the disposable
 fixture.
 
+Print preflight now mirrors the important fixed-page risks into Package check:
+PDF trim geometry mismatches and measured opening-spread recto starts or
+one-page collapses are named as actionable warnings, with the affected section
+available as the handoff target.
+
 ## Cover tool upgrades — November 7, 2026
 
 The cover editor now has pointer-driven ordered multi-layer dragging, group

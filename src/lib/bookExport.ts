@@ -2,9 +2,10 @@ import { backMatterSections, buildBookToc, frontMatterSections } from "./bookToc
 import { layoutForBook, layoutForChapter, serializeBookLayout, type BookTextStyle } from "./bookLayout";
 import { downloadBlob, hasCoverDocument } from "./bookCoverDoc";
 import { bookExportPayload, EXPORT_OPTIONS, filenameFor, hasManuscriptContent, isDocxImageSource, parseImageLine, wordCount, type BookExportFormat, type BookPublishingOptions } from "./bookPublishing";
-import { estimateBookPagination } from "./bookPagination";
+import { buildBookFlatPlan, estimateBookPagination, inspectOpeningSpreadParity } from "./bookPagination";
 import { FONT_OPTIONS, normalizeFontFamily } from "./fontFamilies";
 import { fontAssetMatches, fontRequestKey, fontRequestLabel, primaryFontFamily, type EmbeddedFont, type FontRequest } from "./fontEmbedding";
+import type { BookPaginationSectionRange } from "./bookPaginationMeasure";
 import { readSystemFontAsset, type SystemFontAsset } from "./systemFonts";
 import { parseChapterWorkflow } from "./bookWorkflow";
 import type { Book, Chapter } from "./types";
@@ -145,7 +146,7 @@ function paginationRuleWarning(book: Book, layout: ReturnType<typeof layoutForBo
   };
 }
 
-export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOutputFormat = "html", options: { embedFonts?: boolean; embeddedFontFamilies?: string[]; embeddedFontRequests?: FontRequest[]; pdfPageCount?: number; browserPageCount?: number } = {}): BookExportCheck[] {
+export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOutputFormat = "html", options: { embedFonts?: boolean; embeddedFontFamilies?: string[]; embeddedFontRequests?: FontRequest[]; pdfPageCount?: number; pdfPageSizeParity?: "match" | "mismatch" | "unknown"; browserPageCount?: number; browserSectionRanges?: BookPaginationSectionRange[] } = {}): BookExportCheck[] {
   const checks: BookExportCheck[] = [];
   const title = book.title.trim();
 
@@ -234,6 +235,36 @@ export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOu
         detail: `The browser proof measures ${browserPages.toLocaleString()} interior pages, but the saved PDF contains ${savedPages.toLocaleString()}. Browser proof helps map section boundaries; native print and the saved PDF remain authoritative for the final exported total.`,
         severity: "warning",
         target: "manuscript",
+      });
+    }
+  }
+
+  if (format === "print" && options.pdfPageSizeParity === "mismatch") {
+    checks.push({
+      id: "pdf-page-geometry",
+      label: "Review saved PDF trim geometry",
+      detail: `The saved PDF page size does not match the selected ${book.trim_size} trim. Reopen Print / PDF and choose the matching paper size before relying on opening-spread or page-count parity.`,
+      severity: "warning",
+      target: "settings",
+    });
+  }
+
+  if (format === "print" && (options.browserSectionRanges?.length ?? 0) > 0) {
+    const measuredPlan = buildBookFlatPlan(book, chapters, options.browserSectionRanges, options.browserPageCount);
+    const openingIssues = inspectOpeningSpreadParity(measuredPlan).filter((review) => review.rangeSource === "browser" && (!review.startsOnLeftPage || !review.reservesFacingPair));
+    const firstOpeningIssue = openingIssues[0];
+    if (firstOpeningIssue) {
+      const reasons = [
+        !firstOpeningIssue.startsOnLeftPage ? `starts on page ${firstOpeningIssue.startPage}, not a left page` : "",
+        !firstOpeningIssue.reservesFacingPair ? `measures as ${firstOpeningIssue.pageCount} page` : "",
+      ].filter(Boolean).join(" and ");
+      checks.push({
+        id: "opening-spread-parity",
+        label: "Review opening-spread print parity",
+        detail: `${firstOpeningIssue.label} ${reasons}. Re-measure the browser proof after checking the print break.${openingIssues.length > 1 ? ` ${openingIssues.length - 1} more opening spreads also need review.` : ""}`,
+        severity: "warning",
+        target: "manuscript",
+        chapterId: firstOpeningIssue.chapterId,
       });
     }
   }
