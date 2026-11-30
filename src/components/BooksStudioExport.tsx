@@ -668,8 +668,10 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
                 {groups.suggestions.length > 0 && <div className="books-export-preflight-group"><span>Finishing touches</span><small>{groups.suggestions.length}</small></div>}
                 {groups.suggestions.map(renderCheck)}
               </div> : <p>Core metadata, sections and reader navigation look complete.</p>}
-              <button type="button" className="books-export-plan-link" onClick={() => onNavigate("plan")}>
-                <ClipboardList size={14} /><span>{summary.readySections} / {summary.sections} sections marked ready</span><ChevronRight size={13} />
+              <button type="button" className="books-export-plan-link" onClick={() => onNavigate("plan")} aria-label={`Open section plan: ${summary.readySections} of ${summary.sections} sections marked ready`}>
+                <span className="books-export-plan-link-icon" aria-hidden="true"><ClipboardList size={14} /></span>
+                <span className="books-export-plan-link-copy"><strong>{summary.readySections} / {summary.sections} sections marked ready</strong><small>Review section readiness</small></span>
+                <ChevronRight size={13} aria-hidden="true" />
               </button>
             </section>
           </div>

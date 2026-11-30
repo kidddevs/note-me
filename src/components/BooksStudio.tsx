@@ -561,7 +561,11 @@ export function LibraryScreen({ books, selectedBookId, creating, deletingBookId,
                   <LibraryCover book={book} />
                   <h3>{book.title || "Untitled manuscript"}</h3>
                   <p>{book.author || "Author not set"}</p>
-                  <div className="book-card-meta"><span>{book.genre || "Manuscript"}</span><span>{trimLabel}</span>{book.word_goal > 0 && <span>{book.word_goal.toLocaleString()} word goal</span>}</div>
+                  <div className="book-card-meta" aria-label="Manuscript details">
+                    <span className="book-card-meta-kind">{book.genre || "Manuscript"}</span>
+                    <span className="book-card-meta-trim">{trimLabel}</span>
+                    {book.word_goal > 0 && <span className="book-card-meta-goal">{book.word_goal.toLocaleString()} word goal</span>}
+                  </div>
                 </button>
                 <div className="book-card-footer">
                   <span>Edited {formatUpdated(book.updated_at)}</span>
