@@ -138,7 +138,10 @@ keeps the spread on its own sheet and the interior text selectable. See
 
 ### P0 — magazine production fundamentals
 
-1. **True spreads and pagination.** Magazine teams review facing pages, not isolated sections. Books Studio needs a spread proof, gutter treatment, and a predictable page-break model.
+1. **Final output parity.** The facing-page proof, gutter treatment, semantic
+   page-break contract, browser section map, and native print hooks now exist.
+   Magazine teams still need consumer/PDF verification for long overflow,
+   opening spreads, and engine-specific line wrapping.
 
 ### P1 — production polish
 
@@ -169,16 +172,11 @@ keeps the spread on its own sheet and the interior text selectable. See
 
 ## Recommended next slices
 
-1. **Pagination parity** — the remaining P0 production gap. The first spread
-   proof and flat-plan slice now exists in Export Studio, and the print Page map
-   can report browser-measured section ranges. Next, share a predictable
-   page-break model across the canvas, browser proof, HTML, and native print so
-   the map can graduate from a browser diagnostic to a verified output contract.
-2. **Print packaging** — bleed and crop/registration marks, PDF preflight, embedded
+1. **Print packaging** — bleed and crop/registration marks, PDF preflight, embedded
    font checks, and page-count parity between the canvas and print output.
-3. **Opening-spread mechanics** — finish browser/print pagination parity for long
+2. **Opening-spread mechanics** — finish browser/print pagination parity for long
    overflow sections and compare the contract in consumer apps.
-4. **Editorial review** — comments, tracked changes, and compare-two-checkpoints
+3. **Editorial review** — comments, tracked changes, and compare-two-checkpoints
    views for collaborator handoff.
-5. **Library & export follow-ons** — saved shelf views, export history, and batch
+4. **Library & export follow-ons** — saved shelf views, export history, and batch
    export.
