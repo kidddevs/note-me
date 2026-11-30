@@ -998,10 +998,22 @@ export const SECTION_PAGE_MASTERS: BookSectionPageMaster[] = [
     layout: { pageColor: "#fffdf8", accentColor: "#b04a31", pagePattern: "blank", pageMargins: { top: 0.7, right: 0.6, bottom: 0.75, left: 0.8 }, freeMargins: false },
   },
   {
+    id: "photo-essay",
+    label: "Photo essay",
+    description: "Visual-first paper with generous bleed room for artwork and captions.",
+    layout: { pageColor: "#f7f4ee", accentColor: "#6f7f6d", pagePattern: "blank", pageMargins: { top: 0.45, right: 0.45, bottom: 0.55, left: 0.45 }, freeMargins: true },
+  },
+  {
     id: "department",
     label: "Department",
     description: "A tinted page with tighter margins for recurring front-of-book sections.",
     layout: { pageColor: "#f3eadc", accentColor: "#356b5b", pagePattern: "blank", pageMargins: { top: 0.55, right: 0.55, bottom: 0.6, left: 0.6 }, freeMargins: false },
+  },
+  {
+    id: "recipe",
+    label: "Recipe card",
+    description: "Warm, structured paper with a quiet rule for ingredients and method.",
+    layout: { pageColor: "#fffaf3", accentColor: "#b04a31", pagePattern: "ruled", pagePatternColor: "#e3d4c5", pagePatternSpacing: 0.34, pageMargins: { top: 0.55, right: 0.65, bottom: 0.7, left: 0.65 }, freeMargins: false },
   },
   {
     id: "cover",
@@ -1031,6 +1043,21 @@ export const SECTION_PAGE_MASTERS: BookSectionPageMaster[] = [
     layout: { pageColor: "#22201d", accentColor: "#d5b58a", pagePattern: "blank", pageMargins: { top: 0.2, right: 0.2, bottom: 0.2, left: 0.2 }, freeMargins: true },
   },
   {
+    id: "advertisement",
+    label: "Advertisement",
+    description: "Chrome-free full-bleed page for a single campaign or notice.",
+    layout: {
+      pageColor: "#22201d",
+      accentColor: "#d5b58a",
+      pagePattern: "blank",
+      pageMargins: { top: 0.25, right: 0.25, bottom: 0.25, left: 0.25 },
+      freeMargins: true,
+      header: { left: "", center: "", right: "" },
+      footer: { left: "", center: "", right: "" },
+      pageNumbering: { ...DEFAULT_BOOK_LAYOUT.pageNumbering, enabled: false },
+    },
+  },
+  {
     id: "colophon",
     label: "Colophon",
     description: "A quiet closing page with generous margins and warm stock.",
@@ -1041,8 +1068,11 @@ export const SECTION_PAGE_MASTERS: BookSectionPageMaster[] = [
 export function suggestedSectionPageMaster(kind: string) {
   if (kind === "cover") return "cover";
   if (kind === "contents_page") return "contents";
-  if (kind === "feature" || kind === "interview" || kind === "profile" || kind === "photo_essay") return "feature";
-  if (kind === "department" || kind === "column" || kind === "review" || kind === "recipe" || kind === "listing" || kind === "editorial") return "department";
+  if (kind === "photo_essay") return "photo-essay";
+  if (kind === "recipe") return "recipe";
+  if (kind === "advertisement") return "advertisement";
+  if (kind === "feature" || kind === "interview" || kind === "profile") return "feature";
+  if (kind === "department" || kind === "column" || kind === "review" || kind === "listing" || kind === "editorial") return "department";
   if (kind === "colophon") return "colophon";
   return null;
 }

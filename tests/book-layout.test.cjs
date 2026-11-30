@@ -19,6 +19,7 @@ const {
   layoutTokenText,
   sectionLayoutOverrideJson,
   sectionPageMasterLayout,
+  suggestedSectionPageMaster,
 } = require("./.compiled/src/lib/bookLayout.js");
 
 function publishingBook(overrides = {}) {
@@ -284,7 +285,34 @@ test("page masters produce deterministic section page fields", () => {
   assert.equal(cover.pageNumbering.enabled, false);
   assert.deepEqual(cover.header, { left: "", center: "", right: "" });
   assert.deepEqual(cover.footer, { left: "", center: "", right: "" });
-  assert.ok(SECTION_PAGE_MASTERS.length >= 5);
+  assert.deepEqual(
+    SECTION_PAGE_MASTERS.map((master) => master.id),
+    ["feature", "photo-essay", "department", "recipe", "cover", "contents", "full-bleed", "advertisement", "colophon"],
+  );
+  assert.equal(suggestedSectionPageMaster("photo_essay"), "photo-essay");
+  assert.equal(suggestedSectionPageMaster("recipe"), "recipe");
+  assert.equal(suggestedSectionPageMaster("advertisement"), "advertisement");
+  assert.equal(suggestedSectionPageMaster("interview"), "feature");
+  assert.equal(suggestedSectionPageMaster("review"), "department");
+
+  const photoEssay = sectionPageMasterLayout(bookLayout, "photo-essay");
+  assert.equal(photoEssay.pageColor, "#f7f4ee");
+  assert.equal(photoEssay.accentColor, "#6f7f6d");
+  assert.equal(photoEssay.freeMargins, true);
+  assert.deepEqual(photoEssay.pageMargins, { top: 0.45, right: 0.45, bottom: 0.55, left: 0.45 });
+
+  const recipe = sectionPageMasterLayout(bookLayout, "recipe");
+  assert.equal(recipe.pagePattern, "ruled");
+  assert.equal(recipe.pagePatternColor, "#e3d4c5");
+  assert.equal(recipe.pagePatternSpacing, 0.34);
+  assert.equal(recipe.freeMargins, false);
+
+  const advertisement = sectionPageMasterLayout(bookLayout, "advertisement");
+  assert.equal(advertisement.pageColor, "#22201d");
+  assert.equal(advertisement.freeMargins, true);
+  assert.equal(advertisement.pageNumbering.enabled, false);
+  assert.deepEqual(advertisement.header, { left: "", center: "", right: "" });
+  assert.deepEqual(advertisement.footer, { left: "", center: "", right: "" });
 });
 
 test("page numbering honors start bands, overrides, and roman/custom styles", () => {
