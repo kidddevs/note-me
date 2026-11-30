@@ -35,6 +35,7 @@ const {
   DEFAULT_RICH_PRESENTATION,
   fontCss,
   normalizeFontFamily,
+  openingSpreadPaginationCss,
 } = require("./.compiled/src/lib/bookPublishing.js");
 const { DEFAULT_BOOK_LAYOUT, DEFAULT_BOOK_TYPOGRAPHY, parseBookLayout, serializeBookLayout } = require("./.compiled/src/lib/bookLayout.js");
 const { fontAssetMatches } = require("./.compiled/src/lib/fontEmbedding.js");
@@ -396,7 +397,8 @@ test("opening spreads carry a left-page print contract", () => {
   const print = bookPrintHtml(book({ toc_enabled: false }), chapters);
   assert.match(html, /data-page-composition="opening-spread"/);
   assert.match(html, /class="chapter opening-spread book-page-3/);
-  assert.match(print, /\.opening-spread \{ break-before: left; page-break-before: left; \}/);
+  assert.match(print, /\.opening-spread\{break-before:left;page-break-before:left;min-height:18in;break-inside:auto;page-break-inside:auto;\}/);
+  assert.equal(openingSpreadPaginationCss("6x9", { reserveTwoPages: true }), ".opening-spread{break-before:left;page-break-before:left;min-height:18in;break-inside:auto;page-break-inside:auto;}");
 });
 
 test("EPUB export is a readable EPUB 3 package with navigation and media", async () => {

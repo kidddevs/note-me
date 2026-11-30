@@ -91,6 +91,33 @@ export function trimCssSize(trimSize: string) {
   return `${width ?? 6}in ${height ?? 9}in`;
 }
 
+export interface OpeningSpreadPaginationCssOptions {
+  selector?: string;
+  reserveTwoPages?: boolean;
+  columnFlow?: boolean;
+  important?: boolean;
+}
+
+/**
+ * Keep an opening spread on a facing pair in print-capable pagination engines.
+ * Reflowable HTML/EPUB can keep the base left-page break without reserving a
+ * physical pair; the print portal and browser proof opt into the reservation.
+ */
+export function openingSpreadPaginationCss(trimSize = "6x9", options: OpeningSpreadPaginationCssOptions = {}) {
+  const rawHeight = Number.parseFloat(trimSize.split("x")[1] ?? "9");
+  const height = Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 9;
+  const selector = options.selector ?? ".opening-spread";
+  const suffix = options.important ? "!important" : "";
+  const declarations = [`break-before:left${suffix}`, `page-break-before:left${suffix}`];
+  if (options.reserveTwoPages) {
+    declarations.push(`min-height:${height * 2}in${suffix}`, `break-inside:auto${suffix}`, `page-break-inside:auto${suffix}`);
+  }
+  if (options.columnFlow) {
+    declarations.push(`height:auto${suffix}`, `break-after:column${suffix}`, `page-break-after:auto${suffix}`);
+  }
+  return `${selector}{${declarations.join(";")};}`;
+}
+
 export function wordCount(text: string) {
   const clean = text.replace(/<!--[\s\S]*?-->/g, "").replace(/\u200B/g, "").trim();
   return clean ? clean.split(/\s+/).length : 0;
@@ -2286,6 +2313,6 @@ export function bookChromeHtml(book: Book, layout: BookLayout, key: string, sect
 }
 export function bookPrintHtml(book: Book, chapters: Chapter[]) {
   const layout = layoutForBook(book);
-  const printStyles = `<style id="noteme-print-contract">@media print { html, body { background-color: ${layout.pageColor}; print-color-adjust: exact; -webkit-print-color-adjust: exact; } .title-page { break-after: page; page-break-after: always; } .page-break { break-before: page; page-break-before: always; } .opening-spread { break-before: left; page-break-before: left; } }</style>`;
+  const printStyles = `<style id="noteme-print-contract">@media print { html, body { background-color: ${layout.pageColor}; print-color-adjust: exact; -webkit-print-color-adjust: exact; } .title-page { break-after: page; page-break-after: always; } .page-break { break-before: page; page-break-before: always; } ${openingSpreadPaginationCss(book.trim_size, { reserveTwoPages: true })} }</style>`;
   return bookHtml(book, chapters).replace("</head>", `${printStyles}</head>`);
 }
