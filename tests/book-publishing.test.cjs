@@ -381,7 +381,8 @@ test("print HTML adds an explicit print contract to the styled book document", (
   const output = bookPrintHtml(book(), chapters());
   assert.match(output, /id="noteme-print-contract"/);
   assert.match(output, /@media print/);
-  assert.match(output, /\.title-page \{ page-break-after: always; \}/);
+  assert.match(output, /\.title-page \{ break-after: page; page-break-after: always; \}/);
+  assert.match(output, /\.page-break \{ break-before: page; page-break-before: always; \}/);
   assert.match(output, /@page \{ size: 6in 9in/);
 });
 

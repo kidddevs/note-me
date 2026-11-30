@@ -53,7 +53,9 @@ The same pagination declarations are emitted for role defaults and named
 paragraph presets in standalone HTML, EPUB, and the native print portal. This
 keeps `break-before`, `break-after`, `break-inside`, widows, and orphans aligned
 with the canvas while the browser or system print engine resolves final line
-wrapping.
+wrapping. Section, title-page, contents, and cover boundaries emit modern
+`break-*` rules alongside the legacy `page-break-*` aliases so current and
+older print engines follow the same boundary contract.
 
 Cover Designer's **Use estimate** action consumes this same reader-facing page
 plan rather than a separate word-only approximation. The Print setup card shows
