@@ -301,7 +301,7 @@ export function estimatedCoverPageCount(book: Book, chapters: Chapter[]) {
  * desk. This is intentionally a planning proof: the browser and system print
  * engines remain authoritative for final line wrapping and page breaks.
  */
-export function buildBookFlatPlan(book: Book, chapters: Chapter[], measuredRanges: BookPaginationSectionRange[] = []): BookFlatPlan {
+export function buildBookFlatPlan(book: Book, chapters: Chapter[], measuredRanges: BookPaginationSectionRange[] = [], measuredPageCount?: number): BookFlatPlan {
   const estimate = estimateBookPagination(book, chapters);
   const workflows = new Map(chapters.map((chapter) => [chapter.id, parseChapterWorkflow(chapter.workflow_json).status]));
   const measuredById = new Map(measuredRanges.map((range) => [range.id, range]));
@@ -368,6 +368,16 @@ export function buildBookFlatPlan(book: Book, chapters: Chapter[], measuredRange
       });
     }
     nextPage = Math.max(nextPage, endPage + 1);
+  }
+
+  // A browser proof can finish with an intentional blank column/page after
+  // the last measurable section. Keep that tail visible so the page map's
+  // total agrees with the proof instead of silently trimming the final page.
+  if (hasCompleteBrowserRanges && Number.isInteger(measuredPageCount) && (measuredPageCount ?? 0) >= nextPage) {
+    for (let blankPage = nextPage; blankPage <= measuredPageCount!; blankPage += 1) {
+      const blank = blankSection(blankPage, "browser", "measured-gap");
+      pages.push({ pageNumber: blankPage, side: blankPage % 2 === 0 ? "left" : "right", section: blank, sectionPage: 1, blank: true });
+    }
   }
 
   const spreads: BookFlatPlanSpread[] = [];

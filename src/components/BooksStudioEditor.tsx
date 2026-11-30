@@ -86,6 +86,7 @@ import {
   chapterBandOrdinal,
   chapterDisplayLabel,
   chapterKindLabel,
+  chapterIsOpeningPage,
   chapterPageBand,
   chapterTitleHeading,
   bookChromeValues,
@@ -506,12 +507,14 @@ function CanvasPageBreakMarker() {
   return <div className="books-canvas-page-break" role="separator" aria-label="Explicit page break"><span>Page break</span></div>;
 }
 
-function ManuscriptCanvas({ content, selection, selectedStarts, searchMatches = [], activeFindStart, typography, paragraphStyles, freeLayout, spread = false, freeMargins, bleedLeft, bleedWidth, onSelectVisual, onTextChange, onTextSelection, onEditorKeyDown, onEditorDragOver, onEditorDrop, onEditorPaste, onResizeStart, onDeleteBlock, onInsertArtwork, onChangePresentation, onMoveRange, onMoveBlocks, onPlaceBlock, onParagraphBreak, onContextMenu, focusRequest, onFocusHandled, resizing }: {
+function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, paginationSectionId, searchMatches = [], activeFindStart, typography, paragraphStyles, freeLayout, spread = false, freeMargins, bleedLeft, bleedWidth, onSelectVisual, onTextChange, onTextSelection, onEditorKeyDown, onEditorDragOver, onEditorDrop, onEditorPaste, onResizeStart, onDeleteBlock, onInsertArtwork, onChangePresentation, onMoveRange, onMoveBlocks, onPlaceBlock, onParagraphBreak, onContextMenu, focusRequest, onFocusHandled, resizing }: {
   searchMatches?: ManuscriptMatch[];
   activeFindStart?: number;
   content: string;
   selection: { start: number; end: number };
   selectedStarts: number[];
+  paginationRole?: "title" | "contents" | "matter" | "chapter";
+  paginationSectionId?: string;
   typography: BookTypography;
   paragraphStyles: BookParagraphStyle[];
   freeLayout: boolean;
@@ -814,6 +817,8 @@ function ManuscriptCanvas({ content, selection, selectedStarts, searchMatches = 
   return <div
     ref={canvasRootRef}
     className={`books-manuscript-canvas ${freeLayout ? "free-layout" : ""} ${spread ? "opening-spread-canvas" : ""} ${flowWrap ? "flow-wrap" : ""} ${blockDrag ? "is-dragging" : ""} ${artworkOver ? "artwork-drop" : ""}`}
+    data-pagination-role={paginationRole}
+    data-pagination-section={paginationSectionId}
     style={freeLayout ? { height: freeHeight, minHeight: 340 } : undefined}
     onDragOver={(event) => {
       if (isArtworkDrag(event)) {
@@ -2810,6 +2815,11 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   const totalWords = currentManuscriptWords;
   const wordGoal = Math.max(1, book.word_goal || 50000);
   const openingSpread = inspectorLayout.pageComposition === "opening-spread";
+  const paginationRole = activeChapter.chapter_kind === "contents_page"
+    ? "contents"
+    : chapterIsOpeningPage(activeChapter.chapter_kind)
+      ? "title"
+      : chapterPageBand(activeChapter) === "story" ? "chapter" : "matter";
   const manuscriptBody = (
     <div ref={canvasRef} className="books-canvas-host">
       <ManuscriptCanvas
@@ -2818,6 +2828,8 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
         activeFindStart={findOpen ? findMatches[activeFindIndex]?.start : undefined}
         selection={editorSelection}
         selectedStarts={selectedStarts}
+        paginationRole={paginationRole}
+        paginationSectionId={`chapter:${activeChapter.id}`}
         typography={inspectorLayout.typography}
         paragraphStyles={inspectorLayout.paragraphStyles}
         freeLayout={freeLayout}

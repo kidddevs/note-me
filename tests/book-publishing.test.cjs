@@ -36,6 +36,7 @@ const {
   fontCss,
   normalizeFontFamily,
   openingSpreadPaginationCss,
+  paginationBoundaryCss,
   paginationBreakRule,
 } = require("./.compiled/src/lib/bookPublishing.js");
 const { DEFAULT_BOOK_LAYOUT, DEFAULT_BOOK_TYPOGRAPHY, parseBookLayout, serializeBookLayout } = require("./.compiled/src/lib/bookLayout.js");
@@ -395,6 +396,15 @@ test("pagination boundary rules share page and browser-column contracts", () => 
   assert.match(measured, /page-break-before: auto !important/);
   assert.match(measured, /column-break-before: always !important/);
   assert.match(measured, /-webkit-column-break-before: always !important/);
+});
+
+test("pagination surfaces share semantic section boundary hooks", () => {
+  const html = bookHtml(book(), [chapter(1, "The Arrival", "A complete opening chapter.")]);
+  assert.match(html, /data-pagination-role="title"/);
+  assert.match(html, /data-pagination-role="contents"/);
+  assert.match(html, /data-pagination-role="chapter"/);
+  assert.match(paginationBoundaryCss(".proof", "column", true), /\.proof \[data-pagination-role="title"\] \{ break-after: column !important/);
+  assert.match(paginationBoundaryCss(".proof", "column", true), /data-pagination-role="chapter".*break-before: column !important/);
 });
 
 test("opening spreads carry a left-page print contract", () => {

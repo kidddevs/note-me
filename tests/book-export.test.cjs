@@ -203,6 +203,26 @@ test("flat plan keeps measured blank gaps visible in the facing-page map", () =>
   assert.equal(plan.sections.find((section) => section.chapterId === 2)?.startPage, 3);
 });
 
+test("flat plan preserves browser-measured trailing blank pages", () => {
+  const chapters = [
+    chapter(1, "The Arrival", "Opening pages.", "title_page"),
+    chapter(2, "The Long Road", "A measured section."),
+  ];
+  const edition = book({ toc_enabled: false });
+  const estimate = estimateBookPagination(edition, chapters);
+  const ranges = estimate.sections.map((section, index) => ({
+    id: section.id,
+    startPage: index + 1,
+    endPage: index + 1,
+  }));
+  const plan = buildBookFlatPlan(edition, chapters, ranges, ranges.length + 1);
+  const blank = plan.spreads.flatMap((spread) => [spread.left, spread.right]).find((page) => page?.blank);
+  assert.equal(blank?.pageNumber, ranges.length + 1);
+  assert.equal(blank?.section.blankReason, "measured-gap");
+  assert.equal(blank?.section.rangeSource, "browser");
+  assert.equal(plan.pageCount, ranges.length + 1);
+});
+
 test("opening-spread sections reserve a facing pair and align it after a blank page when needed", () => {
   const chapters = [
     chapter(1, "Title matter", "The title page.", "title_page"),

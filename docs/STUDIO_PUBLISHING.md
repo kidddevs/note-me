@@ -66,7 +66,15 @@ with Word, Pages, or another print engine.
 The facing-page map preserves measured blank intervals between those ranges as
 explicit blank pages, so a forced alignment gap cannot silently shift later
 sections into the wrong spread. The map labels these as measured gaps separately
-from the estimate-only blank page reserved before an opening spread.
+from the estimate-only blank page reserved before an opening spread, and keeps
+measured trailing blank pages visible through the browser proof's reported
+interior total.
+
+Reader-facing title, contents, matter, and chapter sections carry the same
+semantic pagination roles through styled HTML, the native print portal, and the
+hidden browser proof. Each surface applies the shared role boundaries to its
+own page or column flow, while authored paragraph breaks and opening-spread
+rules remain separate, inspectable editorial decisions.
 
 The manuscript canvas now surfaces authored `breakBefore` and `breakAfter`
 paragraph rules as flat **Page break** separators while drafting. The active

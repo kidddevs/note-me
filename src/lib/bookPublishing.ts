@@ -100,6 +100,7 @@ export interface OpeningSpreadPaginationCssOptions {
 
 export type PaginationBreakEdge = "before" | "after";
 export type PaginationBreakFlow = "page" | "column";
+export type PaginationSectionRole = "title" | "contents" | "matter" | "chapter";
 
 /**
  * Keep modern and legacy pagination declarations together across every
@@ -117,6 +118,22 @@ export function paginationBreakRule(selector: string, edge: PaginationBreakEdge,
     declarations.push(`column-break-${edge}: always${suffix}`, `-webkit-column-break-${edge}: always${suffix}`);
   }
   return `${selector} { ${declarations.join("; ")}; }`;
+}
+
+/**
+ * Give every reader-facing section the same semantic role across HTML, the
+ * native print portal, and the hidden browser proof. Keeping this as data
+ * rather than presentation classes lets each surface choose page or column
+ * flow without drifting in its section boundaries.
+ */
+export function paginationBoundaryCss(scope = "", flow: PaginationBreakFlow = "page", important = false) {
+  const prefix = scope.trim() ? `${scope.trim()} ` : "";
+  const selector = (role: PaginationSectionRole) => `${prefix}[data-pagination-role="${role}"]`;
+  return [
+    paginationBreakRule(selector("title"), "after", flow, important),
+    paginationBreakRule(selector("contents"), "after", flow, important),
+    paginationBreakRule(`${selector("matter")}, ${selector("chapter")}`, "before", flow, important),
+  ].join("");
 }
 
 /**
@@ -1554,7 +1571,7 @@ function tocEntriesText(book: Book, chapters: Chapter[]) {
 function tocEntriesHtml(book: Book, chapters: Chapter[]) {
   const entries = buildBookToc(book, chapters);
   if (entries.length === 0) return "";
-  return `<nav data-pagination-section="contents" class="book-toc" aria-label="${escapeHtml(tocTitle(book))}"><h2>${escapeHtml(tocTitle(book))}</h2><ol>${entries.map((entry) => `<li style="--toc-indent: ${Math.max(0, entry.level - 1)}"><a href="#${entry.id}">${escapeHtml(entry.label)}</a></li>`).join("")}</ol></nav>`;
+  return `<nav data-pagination-role="contents" data-pagination-section="contents" class="book-toc" aria-label="${escapeHtml(tocTitle(book))}"><h2>${escapeHtml(tocTitle(book))}</h2><ol>${entries.map((entry) => `<li style="--toc-indent: ${Math.max(0, entry.level - 1)}"><a href="#${entry.id}">${escapeHtml(entry.label)}</a></li>`).join("")}</ol></nav>`;
 }
 
 function chapterNumberFor(chapters: Chapter[], index: number) {
@@ -1615,17 +1632,17 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
   const titlePageHtml = titlePageChapter
      ? (() => {
          const titleLayout = chapterLayouts.get(titlePageChapter.id) ?? layout;
-         return `<section id="${sectionAnchorId(titlePageChapter.id)}" data-pagination-section="chapter:${titlePageChapter.id}" class="title-page book-page-${titlePageChapter.id}" style="${sectionPageStyle(titleLayout)}">${bookChromeHtml(book, titleLayout, layoutSectionKey("opening", titlePageChapter.id), titlePageChapter.title || "Title page", "opening", 0)}${manuscriptTitleHtml(titlePageChapter.title || book.title || "Untitled manuscript", titleLayout, 1)}${renderMarkdown(titlePageChapter.content, sectionAnchorId(titlePageChapter.id), titleLayout)}</section>`;
+         return `<section id="${sectionAnchorId(titlePageChapter.id)}" data-pagination-section="chapter:${titlePageChapter.id}" data-pagination-role="title" class="title-page book-page-${titlePageChapter.id}" style="${sectionPageStyle(titleLayout)}">${bookChromeHtml(book, titleLayout, layoutSectionKey("opening", titlePageChapter.id), titlePageChapter.title || "Title page", "opening", 0)}${manuscriptTitleHtml(titlePageChapter.title || book.title || "Untitled manuscript", titleLayout, 1)}${renderMarkdown(titlePageChapter.content, sectionAnchorId(titlePageChapter.id), titleLayout)}</section>`;
        })()
-    : `<section data-pagination-section="matter:title-page" class="title-page">${bookChromeHtml(book, layout, layoutSectionKey("opening"), "Title page", "opening", 0)}${manuscriptTitleHtml(book.title || "Untitled manuscript", layout, 1)}${subtitle}${author}</section>`;
+    : `<section data-pagination-section="matter:title-page" data-pagination-role="title" class="title-page">${bookChromeHtml(book, layout, layoutSectionKey("opening"), "Title page", "opening", 0)}${manuscriptTitleHtml(book.title || "Untitled manuscript", layout, 1)}${subtitle}${author}</section>`;
   const frontMatterHtml = frontMatterSections(book, chapters).map((section, index) => `
-    <section id="${matterAnchorId(section.key)}" data-pagination-section="matter:${section.key}" class="book-matter page-break">
+    <section id="${matterAnchorId(section.key)}" data-pagination-section="matter:${section.key}" data-pagination-role="matter" class="book-matter page-break">
        ${bookChromeHtml(book, layout, "opening", section.title, "opening", index)}
         <h2 class="book-heading-1">${escapeHtml(section.title)}</h2>
         ${renderMarkdown(section.content, matterAnchorId(section.key))}
      </section>`).join("\n");
   const backMatterHtml = backMatterSections(book, chapters).map((section, index) => `
-    <section id="${matterAnchorId(section.key)}" data-pagination-section="matter:${section.key}" class="book-matter page-break">
+    <section id="${matterAnchorId(section.key)}" data-pagination-section="matter:${section.key}" data-pagination-role="matter" class="book-matter page-break">
        ${bookChromeHtml(book, layout, "closing", section.title, "closing", index)}
         <h2 class="book-heading-1">${escapeHtml(section.title)}</h2>
         ${renderMarkdown(section.content, matterAnchorId(section.key))}
@@ -1637,7 +1654,7 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
     const showKicker = band === "story" && chapterHasDistinctTitle(chapter, orderedIndex, orderedChapters);
     const chapterLayout = chapterLayouts.get(chapter.id) ?? layout;
     return `
-     <section id="${sectionAnchorId(chapter.id)}" data-pagination-section="chapter:${chapter.id}" data-page-composition="${chapterLayout.pageComposition}" class="${band === "story" ? "chapter" : "book-matter"}${chapterLayout.pageComposition === "opening-spread" ? " opening-spread" : ""} book-page-${chapter.id} ${index ? "page-break" : ""}" style="${sectionPageStyle(chapterLayout)}">
+     <section id="${sectionAnchorId(chapter.id)}" data-pagination-section="chapter:${chapter.id}" data-pagination-role="chapter" data-page-composition="${chapterLayout.pageComposition}" class="${band === "story" ? "chapter" : "book-matter"}${chapterLayout.pageComposition === "opening-spread" ? " opening-spread" : ""} book-page-${chapter.id} ${index ? "page-break" : ""}" style="${sectionPageStyle(chapterLayout)}">
         ${bookChromeHtml(book, chapterLayout, layoutSectionKey(band, chapter.id), libraryLabel, band, chapterBandOrdinal(orderedChapters, orderedIndex))}
         ${showKicker ? `<p class="chapter-kicker">${chapterDisplayLabel(chapter, orderedIndex, orderedChapters)}</p>` : ""}
         ${manuscriptTitleHtml(libraryLabel, chapterLayout)}
@@ -1648,6 +1665,7 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
   const contentsWithChrome = contentsHtml ? `${bookChromeHtml(book, layout, "contents", tocTitle(book), "contents", 0)}${contentsHtml}` : "";
   const embeddedFontsCss = embeddedFontFaceCss(options.embeddedFonts ?? [], (font) => `data:${fontMimeType(font.format)};base64,${bytesToBase64(font.bytes)}`);
   const paginationCss = [
+    paginationBoundaryCss(),
     paginationBreakRule(".title-page", "after"),
     paginationBreakRule(".page-break", "before"),
     paginationBreakRule(".book-toc", "after"),
