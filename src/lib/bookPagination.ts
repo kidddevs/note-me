@@ -33,6 +33,7 @@ export interface BookFlatPlanSection extends BookPaginationSection {
   pageCount: number;
   rangeSource: "estimate" | "browser";
   status: BookFlatPlanStatus;
+  alignmentBlankBefore?: boolean;
 }
 
 export interface BookFlatPlanPage {
@@ -330,7 +331,8 @@ export function buildBookFlatPlan(book: Book, chapters: Chapter[], measuredRange
   for (const section of estimate.sections) {
     const measured = hasCompleteBrowserRanges ? measuredById.get(section.id) : undefined;
     let startPage = measured?.startPage ?? nextPage;
-    if (!measured && section.openingSpread && startPage % 2 === 1) {
+    const alignmentBlankBefore = !measured && section.openingSpread && startPage % 2 === 1;
+    if (alignmentBlankBefore) {
       const blank = blankSection(startPage);
       pages.push({ pageNumber: startPage, side: "right", section: blank, sectionPage: 1, blank: true });
       startPage += 1;
@@ -344,6 +346,7 @@ export function buildBookFlatPlan(book: Book, chapters: Chapter[], measuredRange
       pageCount,
       rangeSource: measured ? "browser" : "estimate",
       status: section.chapterId === undefined ? "matter" : workflows.get(section.chapterId) ?? "draft",
+      alignmentBlankBefore,
     };
     sections.push(planSection);
     for (let sectionPage = 1; sectionPage <= pageCount; sectionPage++) {

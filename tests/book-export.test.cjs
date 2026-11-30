@@ -192,6 +192,7 @@ test("opening-spread sections reserve a facing pair and align it after a blank p
   assert.equal(plan.pageCount, 5);
   assert.equal(plan.spreads[1].right.blank, true);
   assert.equal(plan.spreads[1].right.section.label, "Blank page");
+  assert.equal(plan.sections.find((section) => section.chapterId === 3).alignmentBlankBefore, true);
   assert.equal(plan.spreads[2].left.section.chapterId, 3);
   assert.equal(plan.spreads[2].right.section.chapterId, 3);
   assert.equal(plan.spreads[2].left.section.openingSpread, true);

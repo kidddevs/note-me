@@ -135,6 +135,7 @@ const EDITORIAL_INSERTS = [
   { styleId: "editorial-contributor", label: "Contributor bio", text: "Your Name writes about place, memory, and the everyday." },
 ] as const;
 const CANVAS_PREFS_KEY = "note-me.books.canvas.v2";
+const CANVAS_PAGE_WIDTH = 780;
 const MIN_CANVAS_ZOOM = 25;
 const MAX_CANVAS_ZOOM = 200;
 const CANVAS_ZOOM_STEP = 10;
@@ -505,7 +506,7 @@ function CanvasPageBreakMarker() {
   return <div className="books-canvas-page-break" role="separator" aria-label="Explicit page break"><span>Page break</span></div>;
 }
 
-function ManuscriptCanvas({ content, selection, selectedStarts, searchMatches = [], activeFindStart, typography, paragraphStyles, freeLayout, freeMargins, bleedLeft, bleedWidth, onSelectVisual, onTextChange, onTextSelection, onEditorKeyDown, onEditorDragOver, onEditorDrop, onEditorPaste, onResizeStart, onDeleteBlock, onInsertArtwork, onChangePresentation, onMoveRange, onMoveBlocks, onPlaceBlock, onParagraphBreak, onContextMenu, focusRequest, onFocusHandled, resizing }: {
+function ManuscriptCanvas({ content, selection, selectedStarts, searchMatches = [], activeFindStart, typography, paragraphStyles, freeLayout, spread = false, freeMargins, bleedLeft, bleedWidth, onSelectVisual, onTextChange, onTextSelection, onEditorKeyDown, onEditorDragOver, onEditorDrop, onEditorPaste, onResizeStart, onDeleteBlock, onInsertArtwork, onChangePresentation, onMoveRange, onMoveBlocks, onPlaceBlock, onParagraphBreak, onContextMenu, focusRequest, onFocusHandled, resizing }: {
   searchMatches?: ManuscriptMatch[];
   activeFindStart?: number;
   content: string;
@@ -514,6 +515,7 @@ function ManuscriptCanvas({ content, selection, selectedStarts, searchMatches = 
   typography: BookTypography;
   paragraphStyles: BookParagraphStyle[];
   freeLayout: boolean;
+  spread?: boolean;
   freeMargins: boolean;
   bleedLeft: number;
   bleedWidth: number;
@@ -811,7 +813,7 @@ function ManuscriptCanvas({ content, selection, selectedStarts, searchMatches = 
 
   return <div
     ref={canvasRootRef}
-    className={`books-manuscript-canvas ${freeLayout ? "free-layout" : ""} ${flowWrap ? "flow-wrap" : ""} ${blockDrag ? "is-dragging" : ""} ${artworkOver ? "artwork-drop" : ""}`}
+    className={`books-manuscript-canvas ${freeLayout ? "free-layout" : ""} ${spread ? "opening-spread-canvas" : ""} ${flowWrap ? "flow-wrap" : ""} ${blockDrag ? "is-dragging" : ""} ${artworkOver ? "artwork-drop" : ""}`}
     style={freeLayout ? { height: freeHeight, minHeight: 340 } : undefined}
     onDragOver={(event) => {
       if (isArtworkDrag(event)) {
@@ -2807,6 +2809,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   const chapterWords = wordCount(content);
   const totalWords = currentManuscriptWords;
   const wordGoal = Math.max(1, book.word_goal || 50000);
+  const openingSpread = inspectorLayout.pageComposition === "opening-spread";
   const manuscriptBody = (
     <div ref={canvasRef} className="books-canvas-host">
       <ManuscriptCanvas
@@ -2818,6 +2821,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
         typography={inspectorLayout.typography}
         paragraphStyles={inspectorLayout.paragraphStyles}
         freeLayout={freeLayout}
+        spread={openingSpread}
         freeMargins={inspectorLayout.freeMargins}
         bleedLeft={bleedLeftPercent}
         bleedWidth={bleedWidthPercent}
@@ -2849,6 +2853,49 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   const activeChrome = bookChromeValues(book, inspectorLayout, activeSectionKey, chapterTitleHeading({ ...activeChapter, title }, activeChapterIndex, chapters), activeBand, chapterBandOrdinal(chapters, activeChapterIndex));
   const showCanvasChrome = activeChrome.header.some(Boolean) || activeChrome.footer.some(Boolean);
   const canvasBook = { ...book, layout_json: serializeBookLayout(inspectorLayout) };
+  const spreadHeight = freeLayout ? Math.max(340, trimHeight / Math.max(0.2, trimWidth) * CANVAS_PAGE_WIDTH) : 660;
+  const pageSurfaceStyle = {
+    ...(freeLayout ? { minHeight: openingSpread ? `${spreadHeight}px` : `calc(${Math.max(0.2, trimHeight / Math.max(0.2, trimWidth))} * 100cqw)` } : {}),
+    "--page-inch": `${CANVAS_PAGE_WIDTH / Math.max(0.2, trimWidth)}px`,
+    "--page-pattern-color": inspectorLayout.pagePatternColor,
+    "--page-pattern-step": `calc(var(--page-inch) * ${inspectorLayout.pagePatternSpacing})`,
+    "--baseline-color": inspectorLayout.baselineGrid.color,
+    "--baseline-step": `calc(var(--page-inch) * ${inspectorLayout.baselineGrid.spacing})`,
+    "--bleed-left": `${pagePadding.left}px`,
+    "--bleed-right": `${pagePadding.right}px`,
+  } as CSSProperties;
+  const spreadContentStyle = {
+    minHeight: `${spreadHeight}px`,
+    "--spread-gutter": "34px",
+    "--spread-page-pad-top": `${Math.max(22, Math.min(240, inspectorLayout.pageMargins.top * CANVAS_PAGE_WIDTH / Math.max(0.2, trimWidth)))}px`,
+    "--spread-page-pad-right": `${Math.max(22, Math.min(240, inspectorLayout.pageMargins.right * CANVAS_PAGE_WIDTH / Math.max(0.2, trimWidth)))}px`,
+    "--spread-page-pad-bottom": `${Math.max(26, Math.min(240, inspectorLayout.pageMargins.bottom * CANVAS_PAGE_WIDTH / Math.max(0.2, trimWidth)))}px`,
+    "--spread-page-pad-left": `${Math.max(22, Math.min(240, inspectorLayout.pageMargins.left * CANVAS_PAGE_WIDTH / Math.max(0.2, trimWidth)))}px`,
+  } as CSSProperties;
+  const handlePagePointerDown = (event: React.PointerEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (!target.closest("[data-canvas-block], input, textarea, button, select, .books-chapter-heading-row")) {
+      setEditorSelection({ start: -1, end: -1, titleFocused: false });
+      setSelectedStarts([]);
+    }
+  };
+  const handlePageContextMenu = (event: React.MouseEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest("[data-canvas-block], input, textarea, button, select, .books-chapter-heading-row")) return;
+    openCanvasMenu(event, null);
+  };
+  const handlePageDoubleClick = (event: React.MouseEvent<HTMLElement>) => {
+    if (!freeLayout) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("[data-canvas-block], input, textarea, button, select, .books-chapter-heading-row")) return;
+    const canvas = canvasRef.current?.querySelector<HTMLElement>(".books-manuscript-canvas");
+    const rect = canvas?.getBoundingClientRect();
+    if (!rect) return;
+    const width = 42;
+    const x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100 - width / 2;
+    const y = ((event.clientY - rect.top) / Math.max(1, rect.width)) * 100 - 2;
+    addTextBlock(x, y);
+  };
   return (
     <>
     <ManuscriptNavigator open={navigatorOpen} mode={navigatorMode} onModeChange={setNavigatorMode} chapters={navigationChapters} activeChapterId={activeChapter.id} onOpen={(id, destination) => leaveEditor(() => onOpenChapter(id, destination))} onPlan={() => leaveEditor(onOpenPlan)} onExport={() => leaveEditor(onOpenExport)} onClose={() => setNavigatorOpen(false)} />
@@ -2990,36 +3037,37 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
             {assetOpen && <BooksAssetDrawer onClose={() => { setAssetOpen(false); setArtworkReplaceTarget(null); }} onInsert={insertAsset} replacing={Boolean(artworkReplaceTarget)} />}
              <div className="books-page-editor" ref={pageEditorRef}>
                 <div className="books-page-zoom-shell" style={{ width: frameSize.width * (canvasZoom / 100), height: frameSize.height * (canvasZoom / 100) }}>
-                <div ref={pageFrameRef} className={`books-page-frame ${showRulers ? "with-rulers" : ""}`} style={{ transform: `scale(${canvasZoom / 100})`, transformOrigin: "top left" }}>
-                  {showRulers && <CanvasRulers trimWidth={trimWidth} trimHeight={trimHeight} />}
-                  <div ref={pageSheetRef} className={`books-page-sheet paper-${inspectorLayout.pagePattern} ${showGuides ? "show-guides" : ""} ${inspectorLayout.baselineGrid.enabled ? "show-baseline-grid" : ""} ${freeLayout ? "free-layout" : ""} ${inspectorLayout.freeMargins ? "free-margins" : ""} ${inspectorLayout.pageComposition === "opening-spread" ? "opening-spread" : ""}`} style={{ ...(freeLayout ? { minHeight: `calc(${Math.max(0.2, trimHeight / Math.max(0.2, trimWidth))} * 100cqw)` } : {}), "--page-pattern-color": inspectorLayout.pagePatternColor, "--page-pattern-step": `calc(var(--page-inch) * ${inspectorLayout.pagePatternSpacing})`, "--baseline-color": inspectorLayout.baselineGrid.color, "--baseline-step": `calc(var(--page-inch) * ${inspectorLayout.baselineGrid.spacing})`, "--bleed-left": `${pagePadding.left}px`, "--bleed-right": `${pagePadding.right}px` } as CSSProperties} onPointerDown={(event) => {
-                    const target = event.target as HTMLElement;
-                    if (!target.closest("[data-canvas-block], input, textarea, button, select, .books-chapter-heading-row")) { setEditorSelection({ start: -1, end: -1, titleFocused: false }); setSelectedStarts([]); }
-                  }} onContextMenu={(event) => {
-                    const target = event.target as HTMLElement;
-                    if (target.closest("[data-canvas-block], input, textarea, button, select, .books-chapter-heading-row")) return;
-                    openCanvasMenu(event, null);
-                  }} onDoubleClick={(event) => {
-                    if (!freeLayout) return;
-                    const target = event.target as HTMLElement;
-                    if (target.closest("[data-canvas-block], input, textarea, button, select, .books-chapter-heading-row")) return;
-                    const canvas = canvasRef.current?.querySelector<HTMLElement>(".books-manuscript-canvas");
-                    const rect = canvas?.getBoundingClientRect();
-                    if (!rect) return;
-                    const width = 42;
-                    const x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100 - width / 2;
-                    const y = ((event.clientY - rect.top) / Math.max(1, rect.width)) * 100 - 2;
-                    addTextBlock(x, y);
-                  }}>
-                    {inspectorLayout.pageComposition === "opening-spread" && <div className="books-page-composition-note" contentEditable={false} aria-label="Opening spread composition"><BookOpen size={13} /><span><strong>Opening spread</strong><small>Reserved as a facing-page unit in the Page map</small></span></div>}
-                    {showGuides && <div className="books-page-margin-lines" aria-hidden="true"><span className="top" /><span className="right" /><span className="bottom" /><span className="left" /></div>}
-                    {showCanvasChrome && <div className="books-page-chrome books-canvas-page-chrome" contentEditable={false} aria-hidden="true">
-                      {activeChrome.header.some(Boolean) && <div className="books-page-chrome-row header">{activeChrome.header.map((slot, index) => <span key={`header-${index}`}>{slot}</span>)}</div>}
-                      {activeChrome.footer.some(Boolean) && <div className="books-page-chrome-row footer">{activeChrome.footer.map((slot, index) => <span key={`footer-${index}`}>{slot}</span>)}</div>}
-                    </div>}
-                    <div className={`books-chapter-heading-row ${textStyleClasses(titleStyle)}`} style={textStyleVars(titleStyle)}><textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" /></div>
-                    {manuscriptBody}
-                  </div>
+                <div ref={pageFrameRef} className={`books-page-frame ${showRulers ? "with-rulers" : ""} ${openingSpread ? "opening-spread-frame" : ""}`} style={{ width: openingSpread ? CANVAS_PAGE_WIDTH * 2 : CANVAS_PAGE_WIDTH, transform: `scale(${canvasZoom / 100})`, transformOrigin: "top left" }}>
+                  {showRulers && <CanvasRulers trimWidth={openingSpread ? trimWidth * 2 : trimWidth} trimHeight={trimHeight} />}
+                  {openingSpread ? (
+                    <div className="books-page-spread" role="group" aria-label="Opening spread editing canvas" onPointerDown={handlePagePointerDown} onContextMenu={handlePageContextMenu} onDoubleClick={handlePageDoubleClick}>
+                      <div className="books-page-spread-pages" aria-hidden="true">
+                        {(["left", "right"] as const).map((side) => <div key={side} ref={side === "left" ? pageSheetRef : undefined} className={`books-page-sheet books-page-spread-page ${side} paper-${inspectorLayout.pagePattern} ${showGuides ? "show-guides" : ""} ${inspectorLayout.baselineGrid.enabled ? "show-baseline-grid" : ""} ${inspectorLayout.freeMargins ? "free-margins" : ""} opening-spread`} style={pageSurfaceStyle}>
+                          {showGuides && <div className="books-page-margin-lines" aria-hidden="true"><span className="top" /><span className="right" /><span className="bottom" /><span className="left" /></div>}
+                        </div>)}
+                        <div className="books-page-spread-gutter" />
+                      </div>
+                      <div className="books-page-spread-content" style={spreadContentStyle}>
+                        <div className="books-page-composition-note" contentEditable={false} aria-label="Opening spread composition"><BookOpen size={13} /><span><strong>Opening spread</strong><small>Two-page editing canvas · reserved as a facing-page unit in the Page map</small></span></div>
+                        {showCanvasChrome && <div className="books-page-chrome books-canvas-page-chrome" contentEditable={false} aria-hidden="true">
+                          {activeChrome.header.some(Boolean) && <div className="books-page-chrome-row header">{activeChrome.header.map((slot, index) => <span key={`spread-header-${index}`}>{slot}</span>)}</div>}
+                          {activeChrome.footer.some(Boolean) && <div className="books-page-chrome-row footer">{activeChrome.footer.map((slot, index) => <span key={`spread-footer-${index}`}>{slot}</span>)}</div>}
+                        </div>}
+                        <div className={`books-chapter-heading-row ${textStyleClasses(titleStyle)}`} style={textStyleVars(titleStyle)}><textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" /></div>
+                        {manuscriptBody}
+                      </div>
+                    </div>
+                  ) : (
+                    <div ref={pageSheetRef} className={`books-page-sheet paper-${inspectorLayout.pagePattern} ${showGuides ? "show-guides" : ""} ${inspectorLayout.baselineGrid.enabled ? "show-baseline-grid" : ""} ${freeLayout ? "free-layout" : ""} ${inspectorLayout.freeMargins ? "free-margins" : ""}`} style={pageSurfaceStyle} onPointerDown={handlePagePointerDown} onContextMenu={handlePageContextMenu} onDoubleClick={handlePageDoubleClick}>
+                      {showGuides && <div className="books-page-margin-lines" aria-hidden="true"><span className="top" /><span className="right" /><span className="bottom" /><span className="left" /></div>}
+                      {showCanvasChrome && <div className="books-page-chrome books-canvas-page-chrome" contentEditable={false} aria-hidden="true">
+                        {activeChrome.header.some(Boolean) && <div className="books-page-chrome-row header">{activeChrome.header.map((slot, index) => <span key={`header-${index}`}>{slot}</span>)}</div>}
+                        {activeChrome.footer.some(Boolean) && <div className="books-page-chrome-row footer">{activeChrome.footer.map((slot, index) => <span key={`footer-${index}`}>{slot}</span>)}</div>}
+                      </div>}
+                      <div className={`books-chapter-heading-row ${textStyleClasses(titleStyle)}`} style={textStyleVars(titleStyle)}><textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" /></div>
+                      {manuscriptBody}
+                    </div>
+                  )}
                 </div>
                 </div>
              </div>

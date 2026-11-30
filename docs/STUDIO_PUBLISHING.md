@@ -43,6 +43,15 @@ front matter, remaining ordered sections, and closing matter. This keeps the
 planning ranges useful for checking export order even though final line
 wrapping and multi-page overflow remain engine-dependent.
 
+An opening-spread section now uses a true two-page editing canvas. Flow text
+balances across two facing columns, while Free-layout objects use the full
+spread coordinate space; the gutter, page surfaces, and per-page guides remain
+visible. The browser/print portal emits an explicit left-page break and an
+estimate-backed blank alignment page when the section would otherwise begin on
+the wrong side. The Page map marks that page as intentional. Long overflow and
+final consumer-app pagination remain authoritative and are still reported
+separately from the estimate.
+
 For print editions, the Page map also offers **Measure browser proof**. This
 renders the print portal in an off-screen, fixed-size browser column flow using
 the installed browser fonts and the resolved trim/margin settings. The resulting

@@ -386,6 +386,19 @@ test("print HTML adds an explicit print contract to the styled book document", (
   assert.match(output, /@page \{ size: 6in 9in/);
 });
 
+test("opening spreads carry a left-page print contract", () => {
+  const chapters = [
+    chapter(1, "Title matter", "The title page.", "title_page"),
+    chapter(2, "Before the opener", "A short section."),
+    chapter(3, "The opening", "A visual opener.", "chapter", { layout_json: JSON.stringify({ pageComposition: "opening-spread" }) }),
+  ];
+  const html = bookHtml(book({ toc_enabled: false }), chapters);
+  const print = bookPrintHtml(book({ toc_enabled: false }), chapters);
+  assert.match(html, /data-page-composition="opening-spread"/);
+  assert.match(html, /class="chapter opening-spread book-page-3/);
+  assert.match(print, /\.opening-spread \{ break-before: left; page-break-before: left; \}/);
+});
+
 test("EPUB export is a readable EPUB 3 package with navigation and media", async () => {
   const files = textFiles(await bookEpub(book(), chapters()));
   assert.ok(files.mimetype);
