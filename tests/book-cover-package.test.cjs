@@ -57,6 +57,14 @@ test("spec sheet and proof report capture generated PDF validation", () => {
   assert.match(coverPdfProofText(null), /Status\s+FAILED/);
 });
 
+test("preflight report records the production output profile", () => {
+  const text = coverPreflightText(book, { ...cover, doc: { layers: [], groups: [], guides: [], palette: [], background: { type: "solid", color: "#ffffff", gradient: { type: "linear", angle: 0, stops: [] } } } }, { dpi: 150, pdfx: true, marks: false });
+  assert.match(text, /\[WARNING\] Print resolution/);
+  assert.match(text, /150 DPI is suitable for a proof/);
+  assert.match(text, /\[WARNING\] Printer marks/);
+  assert.match(text, /\[PASS\] PDF profile/);
+});
+
 test("preflight report lists findings by severity with counts", () => {
   const text = coverPreflightText(book, { ...cover, doc: { layers: [], groups: [], guides: [], palette: [], background: { type: "solid", color: "#ffffff", gradient: { type: "linear", angle: 0, stops: [] } } } });
   assert.match(text, /The Quiet Hour/);

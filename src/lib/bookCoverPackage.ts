@@ -4,7 +4,7 @@ import type { BookCoverDesign } from "./bookLayout";
 import { coverLayerVisible, COVER_PAPER_STOCKS, coverExportFilename, coverMetrics, renderCoverCanvas, saveCoverBlob, spineWidthMillimetres } from "./bookCoverDoc";
 import { buildCoverPdfFile } from "./bookCoverPdf";
 import { coverMockupFilename, renderCoverMockup, type CoverMockupFormat } from "./bookCoverMockup";
-import { coverPreflight, coverPreflightSummary } from "./bookCoverPreflight";
+import { coverPreflight, coverPreflightSummary, type CoverPreflightOptions } from "./bookCoverPreflight";
 import { inspectCoverPdfProof, type CoverPdfProof } from "./bookPdfProof";
 
 export interface CoverPackageOptions {
@@ -56,10 +56,10 @@ export function coverPdfProofText(proof: CoverPackagePdfProof | null) {
   ].join("\n");
 }
 
-export function coverSpecsText(book: Book, cover: BookCoverDesign, options: Pick<CoverPackageOptions, "pdfx"> & { pdfProof?: CoverPackagePdfProof | null } = {}) {
+export function coverSpecsText(book: Book, cover: BookCoverDesign, options: Pick<CoverPackageOptions, "dpi" | "pdfx"> & { marks?: boolean; pdfProof?: CoverPackagePdfProof | null } = {}) {
   const metrics = coverMetrics(book.trim_size, cover);
   const stock = COVER_PAPER_STOCKS.find((item) => item.id === cover.paperStock)?.label ?? "Book paper";
-  const preflight = cover.doc ? coverPreflightSummary(coverPreflight(book, cover)) : { errors: 0, warnings: 0, passes: 0, infos: 0, total: 0 };
+  const preflight = cover.doc ? coverPreflightSummary(coverPreflight(book, cover, options)) : { errors: 0, warnings: 0, passes: 0, infos: 0, total: 0 };
   return [
     book.title || "Untitled",
     book.author || "Unknown author",
@@ -119,8 +119,8 @@ export function coverImageCreditsText(book: Book, cover: BookCoverDesign) {
   return lines.join("\n");
 }
 
-export function coverPreflightText(book: Book, cover: BookCoverDesign) {
-  const checks = cover.doc ? coverPreflight(book, cover) : [];
+export function coverPreflightText(book: Book, cover: BookCoverDesign, options: CoverPreflightOptions = {}) {
+  const checks = cover.doc ? coverPreflight(book, cover, options) : [];
   const summary = coverPreflightSummary(checks);
   const order: Record<string, number> = { error: 0, warning: 1, info: 2, pass: 3 };
   const lines = [
@@ -174,7 +174,7 @@ export async function createCoverPackage(book: Book, cover: BookCoverDesign, opt
   }
   files.push({ name: coverExportFilename(book, "wrap", "txt").replace(/-full-wrap\.txt$/, "-specs.txt"), bytes: new TextEncoder().encode(coverSpecsText(book, cover, { ...options, pdfProof: packagePdfProof })) });
   files.push({ name: coverExportFilename(book, "wrap", "txt").replace(/-full-wrap\.txt$/, "-pdf-proof.txt"), bytes: new TextEncoder().encode(coverPdfProofText(packagePdfProof)) });
-  files.push({ name: coverExportFilename(book, "wrap", "txt").replace(/-full-wrap\.txt$/, "-preflight.txt"), bytes: new TextEncoder().encode(coverPreflightText(book, cover)) });
+  files.push({ name: coverExportFilename(book, "wrap", "txt").replace(/-full-wrap\.txt$/, "-preflight.txt"), bytes: new TextEncoder().encode(coverPreflightText(book, cover, options)) });
   files.push({ name: coverExportFilename(book, "wrap", "txt").replace(/-full-wrap\.txt$/, "-image-credits.txt"), bytes: new TextEncoder().encode(coverImageCreditsText(book, cover)) });
   const filename = coverExportFilename(book, "wrap", "zip").replace(/-full-wrap\.zip$/, "-production-package.zip");
   return { filename, bytes: buildCoverPackageZip(files), files: files.map((file) => file.name) };

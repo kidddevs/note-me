@@ -48,6 +48,18 @@ test("preflight catches missing barcode, invalid ISBN, and low bleed", () => {
   assert.ok(lowBleed.some((check) => check.id === "bleed" && check.severity === "warning"));
 });
 
+test("preflight reports the selected production output profile", () => {
+  const proofProfile = coverPreflight(book, coverWith(completeLayers), { dpi: 150, pdfx: false, marks: false });
+  assert.ok(proofProfile.some((check) => check.id === "output-resolution" && check.severity === "warning" && /150 DPI/.test(check.detail)));
+  assert.ok(proofProfile.some((check) => check.id === "printer-marks" && check.severity === "warning"));
+  assert.ok(proofProfile.some((check) => check.id === "pdf-profile" && check.severity === "info"));
+
+  const printProfile = coverPreflight(book, coverWith(completeLayers), { dpi: 300, pdfx: true, marks: true });
+  assert.equal(printProfile.find((check) => check.id === "output-resolution").severity, "pass");
+  assert.equal(printProfile.find((check) => check.id === "printer-marks").severity, "pass");
+  assert.equal(printProfile.find((check) => check.id === "pdf-profile").severity, "pass");
+});
+
 test("preflight catches overflow, small barcodes, and tiny spine text", () => {
   const outside = textLayer({ id: "outside", name: "Outside", panel: "front", x: 5.8, y: 1, width: 1, height: 1, text: "Trimmed" });
   const overflow = coverPreflight(book, coverWith([...completeLayers, outside]));

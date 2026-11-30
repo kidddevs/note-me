@@ -241,7 +241,9 @@ Print preflight filters by errors, warnings, notes, and passed checks. Its
 **Reveal layer** action uses the same Layers navigation. A background resolution
 check targets the pinned Background row and opens document properties on the
 Spread view. Filtering and revealing are editor view state and create no undo
-entries. The full report still supplies all checks to the production package.
+entries. The preflight also reflects the active production profile: raster DPI,
+printer marks, and whether PDF/X-4 with the sRGB output intent is selected. The
+full report carries those same settings into the production package.
 
 Production packages also include a `*-pdf-proof.txt` companion report. Package
 creation reads the generated cover PDF locally and requires a valid PDF header,

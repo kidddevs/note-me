@@ -54,6 +54,15 @@ export interface CoverPreflightSummary {
   total: number;
 }
 
+export interface CoverPreflightOptions {
+  /** Raster resolution used for the print PDF and production-package panels. */
+  dpi?: number;
+  /** Whether the generated PDF carries the PDF/X-4 sRGB contract. */
+  pdfx?: boolean;
+  /** Whether the production PDF includes crop, fold, colour-bar and slug marks. */
+  marks?: boolean;
+}
+
 function numberOrZero(value: string | undefined) {
   return Number(value ?? 0);
 }
@@ -67,10 +76,13 @@ function rotatedBounds(layer: { x: number; y: number; width: number; height: num
   return { x: centerX - width / 2, y: centerY - height / 2, width, height };
 }
 
-export function coverPreflight(book: Book, cover: BookCoverDesign): CoverPreflightCheck[] {
+export function coverPreflight(book: Book, cover: BookCoverDesign, options: CoverPreflightOptions = {}): CoverPreflightCheck[] {
   const metrics = coverMetrics(book.trim_size, cover);
   const doc = cover.doc;
   const layers = doc.layers;
+  const dpi = Math.max(1, Math.round(options.dpi ?? 300));
+  const marks = options.marks ?? true;
+  const pdfx = Boolean(options.pdfx);
   const checks: CoverPreflightCheck[] = [];
   const add = (check: CoverPreflightCheck) => checks.push(check);
   const frontLayers = layers.filter((layer) => layer.panel === "front" || layer.panel === "wrap");
@@ -175,6 +187,33 @@ export function coverPreflight(book: Book, cover: BookCoverDesign): CoverPreflig
     label: "Bleed",
     detail: cover.bleed >= 0.125 ? `${cover.bleed} in bleed on every side.` : `${cover.bleed} in bleed is below the usual 0.125 in print requirement.`,
     severity: cover.bleed >= 0.125 ? "pass" : "warning",
+  });
+
+  add({
+    id: "output-resolution",
+    label: "Print resolution",
+    detail: dpi >= 300
+      ? `${dpi} DPI production raster selected for the PDF and panel exports.`
+      : dpi >= 150
+        ? `${dpi} DPI is suitable for a proof or quick handoff; choose 300 DPI for print production.`
+        : `${dpi} DPI is below the 150 DPI minimum for a usable print proof.`,
+    severity: dpi >= 300 ? "pass" : dpi >= 150 ? "warning" : "error",
+  });
+  add({
+    id: "printer-marks",
+    label: "Printer marks",
+    detail: marks
+      ? "Crop marks, fold marks, colour bar and slug are included in the production PDF."
+      : "Printer marks are off for this PDF; enable them for a production handoff.",
+    severity: marks ? "pass" : "warning",
+  });
+  add({
+    id: "pdf-profile",
+    label: "PDF profile",
+    detail: pdfx
+      ? "PDF/X-4 is selected with the sRGB output intent and trim, bleed and art boxes."
+      : "Standard PDF is selected with trim and bleed geometry. Use PDF/X-4 when the printer requires an output intent.",
+    severity: pdfx ? "pass" : "info",
   });
 
   const outside: typeof layers = [];

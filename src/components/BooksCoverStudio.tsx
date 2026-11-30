@@ -211,7 +211,7 @@ import {
 import { bookInputFromBook, TRIM_SIZES } from "../lib/bookPublishing";
 import { downloadCoverMockup, type CoverMockupFormat } from "../lib/bookCoverMockup";
 import { downloadCoverPackage } from "../lib/bookCoverPackage";
-import { coverPreflight, coverPreflightFix, coverPreflightSummary, type CoverPreflightCheck } from "../lib/bookCoverPreflight";
+import { coverPreflight, coverPreflightFix, coverPreflightSummary, type CoverPreflightCheck, type CoverPreflightOptions } from "../lib/bookCoverPreflight";
 import { downloadCoverPdf } from "../lib/bookCoverPdf";
 import { coverGradientFromPalette, extractPaletteFromPixels, mergeCoverPalette } from "../lib/bookCoverPalette";
 import { IMAGE_LIBRARY_CHANGED, listCoverImageAssets, saveCoverImageAsset, type CoverImageAsset } from "../lib/bookImageLibrary";
@@ -855,6 +855,7 @@ export function CoverScreen({
   const cover = layout.cover;
   const doc = cover.doc;
   const metrics = useMemo(() => coverMetrics(book.trim_size, cover), [book.trim_size, cover.pageCount, cover.paperStock, cover.spineWidthOverride, cover.bleed]);
+  const preflightOutput = useMemo(() => ({ dpi, pdfx, marks: true }), [dpi, pdfx]);
   const selected = doc.layers.find((layer) => layer.id === selectedLayerId) ?? null;
   useEffect(() => {
     if (imagePanMode && selected?.type !== "image") setImagePanMode(false);
@@ -2699,6 +2700,7 @@ export function CoverScreen({
         <PreflightModal
           book={book}
           cover={cover}
+          output={preflightOutput}
           onReveal={(id) => { revealLayer(id); setPreflightOpen(false); }}
           onShowProof={(check) => {
             const current = layoutRef.current.cover;
@@ -3406,8 +3408,8 @@ function preflightIcon(severity: CoverPreflightCheck["severity"]) {
   return <Info size={15} />;
 }
 
-function PreflightModal({ book, cover, onReveal, onShowProof, onFix, onClose, onPackage }: { book: Book; cover: BookCoverDesign; onReveal: (id: string | null) => void; onShowProof: (check: CoverPreflightCheck) => void; onFix: (check: CoverPreflightCheck) => void; onClose: () => void; onPackage: () => void }) {
-  const checks = useMemo(() => coverPreflight(book, cover), [book, cover]);
+function PreflightModal({ book, cover, output, onReveal, onShowProof, onFix, onClose, onPackage }: { book: Book; cover: BookCoverDesign; output: CoverPreflightOptions; onReveal: (id: string | null) => void; onShowProof: (check: CoverPreflightCheck) => void; onFix: (check: CoverPreflightCheck) => void; onClose: () => void; onPackage: () => void }) {
+  const checks = useMemo(() => coverPreflight(book, cover, output), [book, cover, output]);
   const summary = useMemo(() => coverPreflightSummary(checks), [checks]);
   const order: Record<CoverPreflightCheck["severity"], number> = { error: 0, warning: 1, info: 2, pass: 3 };
   const [filter, setFilter] = useState<CoverPreflightCheck["severity"] | "all">("all");
