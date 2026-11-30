@@ -5,7 +5,7 @@ import { coverLayerVisible, COVER_PAPER_STOCKS, coverExportFilename, coverMetric
 import { buildCoverPdfFile } from "./bookCoverPdf";
 import { coverMockupFilename, renderCoverMockup, type CoverMockupFormat } from "./bookCoverMockup";
 import { coverPreflight, coverPreflightSummary } from "./bookCoverPreflight";
-import { inspectPdfProof, type PdfProof } from "./bookPdfProof";
+import { inspectCoverPdfProof, type CoverPdfProof } from "./bookPdfProof";
 
 export interface CoverPackageOptions {
   dpi?: number;
@@ -19,7 +19,7 @@ export interface CoverPackageFile {
   bytes: Uint8Array;
 }
 
-export interface CoverPackagePdfProof extends PdfProof {
+export interface CoverPackagePdfProof extends CoverPdfProof {
   filename: string;
 }
 
@@ -28,7 +28,7 @@ export function coverPdfProofText(proof: CoverPackagePdfProof | null) {
     return [
       "PDF PROOF",
       "  Status            FAILED",
-      "  The generated cover PDF could not be read as a PDF with a page object.",
+      "  The generated cover PDF did not pass its structural checks.",
       "  Package creation should be stopped and the PDF builder reviewed.",
       "",
       "LIMIT",
@@ -39,9 +39,16 @@ export function coverPdfProofText(proof: CoverPackagePdfProof | null) {
     "PDF PROOF",
     "  Status            VERIFIED",
     `  File              ${proof.filename}`,
+    `  Format            PDF-${proof.version}${proof.expectedPdfx ? " / PDF/X-4" : ""}`,
     `  Pages             ${proof.pageCount}`,
     `  Size              ${proof.bytes.toLocaleString()} bytes`,
-    "  Checks            PDF header and page object present",
+    `  MediaBox          ${proof.hasMediaBox ? "present" : "missing"}`,
+    proof.expectedPdfx
+      ? `  PDF/X geometry    ${proof.hasTrimBox && proof.hasBleedBox && proof.hasArtBox ? "trim · bleed · art boxes present" : "incomplete"}`
+      : "  PDF/X geometry    not requested",
+    proof.expectedPdfx
+      ? `  Output intent     ${proof.hasOutputIntent && proof.hasPdfxInfo && proof.hasPdfxXmp ? "sRGB + markers present" : "incomplete"}`
+      : "  Output intent     not requested",
     "",
     "LIMIT",
     "  This is a structural self-check, not a print-shop PDF/X preflight.",
@@ -150,10 +157,10 @@ export async function createCoverPackage(book: Book, cover: BookCoverDesign, opt
     return { target, bytes: await canvasPng(canvas) };
   }));
   const pdf = await buildCoverPdfFile(book, cover, { dpi, marks: true, pdfx: options.pdfx });
-  const pdfProof = inspectPdfProof(pdf.bytes);
-  if (!pdfProof || pdfProof.pageCount !== 1) {
-    const actualPages = pdfProof?.pageCount ?? 0;
-    throw new Error(`The generated cover PDF failed its structural proof (expected 1 page, found ${actualPages}).`);
+  const pdfProof = inspectCoverPdfProof(pdf.bytes, { pdfx: options.pdfx });
+  if (!pdfProof || !pdfProof.valid) {
+    const detail = pdfProof?.issues.join("; ") || "the file is not a readable PDF";
+    throw new Error(`The generated cover PDF failed its structural proof: ${detail}.`);
   }
   const packagePdfProof: CoverPackagePdfProof = { ...pdfProof, filename: pdf.filename };
   const files: CoverPackageFile[] = panels.map((panel) => ({

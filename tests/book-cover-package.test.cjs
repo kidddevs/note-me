@@ -28,7 +28,22 @@ test("spec sheet captures print, colour, and handoff details", () => {
 });
 
 test("spec sheet and proof report capture generated PDF validation", () => {
-  const proof = { filename: "quiet-hour-full-wrap-print.pdf", bytes: 123456, pageCount: 1 };
+  const proof = {
+    filename: "quiet-hour-full-wrap-print.pdf",
+    bytes: 123456,
+    pageCount: 1,
+    version: "1.6",
+    expectedPdfx: true,
+    hasMediaBox: true,
+    hasTrimBox: true,
+    hasBleedBox: true,
+    hasArtBox: true,
+    hasOutputIntent: true,
+    hasPdfxInfo: true,
+    hasPdfxXmp: true,
+    valid: true,
+    issues: [],
+  };
   const specs = coverSpecsText(book, cover, { pdfx: true, pdfProof: proof });
   assert.match(specs, /PDF PROOF/);
   assert.match(specs, /Verified\s+1 page · 123,456 bytes/);
@@ -37,7 +52,8 @@ test("spec sheet and proof report capture generated PDF validation", () => {
   const report = coverPdfProofText(proof);
   assert.match(report, /Status\s+VERIFIED/);
   assert.match(report, /quiet-hour-full-wrap-print\.pdf/);
-  assert.match(report, /Checks\s+PDF header and page object present/);
+  assert.match(report, /PDF\/X geometry\s+trim · bleed · art boxes present/);
+  assert.match(report, /Output intent\s+sRGB \+ markers present/);
   assert.match(coverPdfProofText(null), /Status\s+FAILED/);
 });
 

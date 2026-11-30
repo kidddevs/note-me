@@ -237,12 +237,13 @@ Spread view. Filtering and revealing are editor view state and create no undo
 entries. The full report still supplies all checks to the production package.
 
 Production packages also include a `*-pdf-proof.txt` companion report. Package
-creation reads the generated cover PDF locally and requires a valid PDF header
-plus exactly one page object before the ZIP is assembled. The result is repeated
-in the specs sheet so a handoff can be checked without opening the archive's
-binary files. This is a structural self-check for NoteMe's generated artifact,
-not a replacement for a printer's PDF/X preflight, colour check, font review,
-or production approval.
+creation reads the generated cover PDF locally and requires a valid PDF header,
+one page object, and a `MediaBox` before the ZIP is assembled. When PDF/X-4 is
+selected, it also checks the trim, bleed, and art boxes, the sRGB output intent,
+and both PDF/X metadata markers. The result is repeated in the specs sheet so a
+handoff can be checked without opening the archive's binary files. This is a
+structural self-check for NoteMe's generated artifact, not a replacement for a
+printer's PDF/X preflight, colour check, font review, or production approval.
 
 ## Print geometry proof — November 30, 2026
 
