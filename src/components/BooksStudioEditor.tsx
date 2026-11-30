@@ -79,6 +79,7 @@ import { BooksInspector, type LayerEntry } from "./BooksStudioInspector";
 import {
   calloutBlockText,
   canvasTextSource,
+  canvasBlockInsertion,
   canvasBlocks,
   chartBlockText,
   chapterBandOrdinal,
@@ -2382,8 +2383,10 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
 
   const insertRichBlock = (block: string) => {
     const value = withFreeY(block, freeInsertionY(editorSelection.start));
-    const cursor = Math.max(0, value.length - 4);
-    replaceSelection(value, cursor, cursor);
+    const start = editorSelection.titleFocused ? content.length : editorSelection.start;
+    const end = editorSelection.titleFocused ? content.length : editorSelection.end;
+    const insertion = canvasBlockInsertion(content, start, end, value);
+    replaceSelection(insertion.replacement, insertion.selectionStart, insertion.selectionEnd);
   };
 
   const insertTable = () => insertRichBlock(tableBlockText(["| Measure | Current | Target |", "| :--- | ---: | ---: |", "| Example | 42 | 60 |"], { caption: "A clear comparison", align: "left", striped: true, compact: false, width: 100 }));

@@ -61,6 +61,11 @@ Implementation contracts:
   including CRLF. Display labels omit canvas layout comments. Its existing key
   format retains those comments when present so saved heading exclusions remain
   compatible; navigating never rewrites them.
+- `canvasBlockInsertion(content, selectionStart, selectionEnd, block)` adds a
+  structured table, chart, or callout on paragraph-safe source boundaries and
+  returns the cursor position before the closing marker. The canvas therefore
+  renders inserted assets as visual objects instead of exposing their portable
+  directive and JSON source as prose.
 
 Use fresh `/cover-preview.html?screen=manuscript` fixtures for search, headings,
 keyboard focus, draft-save failure/retry, delayed-write edits, Replace/undo,

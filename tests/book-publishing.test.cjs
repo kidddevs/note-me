@@ -14,6 +14,7 @@ const {
   bookPrintHtml,
   bookText,
   canvasBlocks,
+  canvasBlockInsertion,
   canvasTextSource,
   formatUpdated,
   imageMarkdown,
@@ -595,6 +596,21 @@ test("canvas paragraph breaks split blocks, keep styles, and create a typing tar
 
   const removed = canvasParagraphBreak(canvasBlocks("Alpha beta gamma")[0], 6, 10);
   assert.deepEqual(canvasBlocks(removed.source).map((part) => part.display), ["Alpha", "gamma"]);
+});
+
+test("structured canvas insertion keeps rich blocks and prose on separate lines", () => {
+  const block = ":::chart\n{\"type\":\"bar\",\"title\":\"Signals\"}\n:::";
+  const content = "## The coast remembers\n\nAn archive of places.";
+  const insertion = canvasBlockInsertion(content, content.length, content.length, block);
+  const next = content.slice(0, content.length) + insertion.replacement;
+  const blocks = canvasBlocks(next);
+  assert.equal(blocks.at(-1).kind, "chart");
+  assert.equal(blocks.at(-1).chart.title, "Signals");
+  assert.match(next, /\n\n:::chart\n[\s\S]+\n:::\s*$/);
+
+  const between = canvasBlockInsertion("Before\n\nAfter", 6, 6, block);
+  const separated = "Before" + between.replacement + "\n\nAfter";
+  assert.deepEqual(canvasBlocks(separated).map((item) => item.kind), ["text", "chart", "text"]);
 });
 
 test("word count ignores empty-paragraph markers and hidden layout metadata", () => {

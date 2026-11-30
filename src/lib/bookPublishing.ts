@@ -1225,6 +1225,20 @@ export function canvasParagraphBreak(block: CanvasBlock, selectionStart: number,
   return { source: `${beforeSource}\n\n${afterSource}`, afterOffset: beforeSource.length + 2 };
 }
 
+/** Keep inserted structured blocks on their own source lines beside prose. */
+export function canvasBlockInsertion(content: string, selectionStart: number, selectionEnd: number, block: string) {
+  const start = Math.max(0, Math.min(content.length, selectionStart));
+  const end = Math.max(start, Math.min(content.length, selectionEnd));
+  const source = block.trim();
+  const before = content.slice(0, start);
+  const after = content.slice(end);
+  const prefix = before && !/\n\s*$/.test(before) ? "\n\n" : "";
+  const suffix = after && !/^\s*\n/.test(after) ? "\n\n" : "";
+  const replacement = `${prefix}${source}${suffix}`;
+  const cursor = prefix.length + Math.max(0, source.length - 4);
+  return { replacement, selectionStart: cursor, selectionEnd: cursor };
+}
+
 export function addTableRow(lines: string[]) {
   const columnCount = splitTableCells(lines[0] ?? "").length;
   return [...lines, `| ${Array.from({ length: Math.max(1, columnCount) }, () => "").join(" | ")} |`];
