@@ -117,6 +117,9 @@ use the same modern `break-*` rules plus legacy aliases in standalone HTML and
 the native print portal; the hidden proof reuses the same selectors with column
 flow. Exported HTML also carries `data-pagination-section` identities for the
 title page, contents, matter, and chapters, matching the proof's section map.
+Alignment blanks use that same switch explicitly: physical print receives a
+page break, while the hidden browser proof reserves one column without relying
+on a legacy alias to imply the engine's flow.
 
 Cover Designer's **Use estimate** action consumes this same reader-facing page
 plan rather than a separate word-only approximation. The Print setup card shows

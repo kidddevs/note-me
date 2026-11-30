@@ -752,7 +752,8 @@ export const PrintBook = memo(function PrintBook({ book, chapters, toc, coverIma
   const coverPageSize = hasCoverDocument(layout.cover) ? `${coverMetricsForPrint.fullWidth}in ${coverMetricsForPrint.fullHeight}in` : trimCssSize(book.trim_size);
   const renderContent = (value: string, prefix: string, page = layout) => wrapFreeLayoutHtml(value, markdownToHtml(value, prefix, page.typography, page.paragraphStyles), book.trim_size);
   const blankPageHeight = Math.max(1, trimHeight - layout.pageMargins.top - layout.pageMargins.bottom);
-  const intentionalBlankCss = `.print-intentional-blank{box-sizing:border-box;min-height:${blankPageHeight}in;height:${blankPageHeight}in;break-before:column;break-after:column;page-break-before:always;page-break-after:always;}`;
+  const intentionalBlankFlow: "page" | "column" = measure ? "column" : "page";
+  const intentionalBlankCss = `.print-intentional-blank{box-sizing:border-box;min-height:${blankPageHeight}in;height:${blankPageHeight}in;}${paginationBreakRule(".print-intentional-blank", "before", intentionalBlankFlow, measure)}${paginationBreakRule(".print-intentional-blank", "after", intentionalBlankFlow, measure)}`;
   const openingSpreadCss = openingSpreadPaginationCss(book.trim_size, { selector: ".book-print-content .opening-spread", reserveTwoPages: true });
   const openingSpreadMeasureCss = measure ? openingSpreadPaginationCss(book.trim_size, { selector: ".book-pagination-measure-root .book-print-content>.opening-spread", reserveTwoPages: true, columnFlow: true, important: true }) : "";
   const measurementBreakCss = measure ? [
