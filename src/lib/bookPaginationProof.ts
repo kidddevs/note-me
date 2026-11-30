@@ -1,4 +1,5 @@
 import type { Book, Chapter } from "./types";
+import type { PdfPageSize } from "./bookPdfProof";
 
 export interface BookPaginationProof {
   filename: string;
@@ -9,6 +10,8 @@ export interface BookPaginationProof {
   includesContents: boolean;
   sourceKey: string;
   savedAt: string;
+  /** Literal PDF MediaBox sizes when the selected proof exposed them. */
+  pageSizes?: PdfPageSize[];
 }
 export interface BookPaginationProofInput {
   filename: string;
@@ -16,6 +19,7 @@ export interface BookPaginationProofInput {
   totalPageCount: number;
   includesCover: boolean;
   includesContents: boolean;
+  pageSizes?: PdfPageSize[];
 }
 
 const PROOF_VERSION = "v1";
@@ -80,7 +84,14 @@ function validProof(value: unknown): value is BookPaginationProof {
     && typeof proof.includesContents === "boolean"
     && typeof proof.sourceKey === "string"
     && proof.sourceKey.startsWith(`${PROOF_VERSION}-`)
-    && typeof proof.savedAt === "string";
+    && typeof proof.savedAt === "string"
+    && (proof.pageSizes === undefined || Array.isArray(proof.pageSizes) && proof.pageSizes.every((page) => page
+      && typeof page.widthPoints === "number"
+      && Number.isFinite(page.widthPoints)
+      && page.widthPoints > 0
+      && typeof page.heightPoints === "number"
+      && Number.isFinite(page.heightPoints)
+      && page.heightPoints > 0));
 }
 
 /** Save the last locally verified print proof without uploading or touching SQLite. */
@@ -93,6 +104,7 @@ export function saveBookPaginationProof(book: Book, chapters: Chapter[], input: 
     interiorPageCount: interiorPageCount(input.totalPageCount, input.includesCover),
     sourceKey: bookPaginationSourceKey(book, chapters),
     savedAt: new Date().toISOString(),
+    ...(input.pageSizes ? { pageSizes: input.pageSizes.map((page) => ({ widthPoints: page.widthPoints, heightPoints: page.heightPoints })) } : {}),
   };
   try {
     window.localStorage.setItem(storageKey(book.id), JSON.stringify(proof));

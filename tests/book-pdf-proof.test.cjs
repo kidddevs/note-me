@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { buildCoverPdf } = require("./.compiled/src/lib/bookCoverPdf.js");
-const { inspectCoverPdfProof, inspectPdfProof, pdfPageParity } = require("./.compiled/src/lib/bookPdfProof.js");
+const { inspectCoverPdfProof, inspectPdfPageSizes, inspectPdfProof, pdfPageParity, pdfPageSizeParity } = require("./.compiled/src/lib/bookPdfProof.js");
 
 test("PDF proof inspection counts page objects without counting the page tree", () => {
   const pdf = new TextEncoder().encode([
@@ -20,6 +20,24 @@ test("PDF proof inspection rejects non-PDF and page-less bytes", () => {
   assert.equal(inspectPdfProof(new TextEncoder().encode("not a PDF")), null);
   assert.equal(inspectPdfProof(new TextEncoder().encode("%PDF-1.7\n%%EOF")), null);
   assert.equal(pdfPageParity(0, 1), "unknown");
+});
+
+test("PDF proof inspection reads literal page geometry when it is available", () => {
+  const pdf = new TextEncoder().encode([
+    "%PDF-1.7",
+    "1 0 obj << /Type /Page /MediaBox [0 0 900 1200] >> endobj",
+    "2 0 obj << /Type /Page /MediaBox [0 0 432 648] >> endobj",
+    "3 0 obj << /Type /Page /MediaBox [0 0 432 648] >> endobj",
+    "%%EOF",
+  ].join("\n"));
+  assert.deepEqual(inspectPdfPageSizes(pdf), [
+    { widthPoints: 900, heightPoints: 1200 },
+    { widthPoints: 432, heightPoints: 648 },
+    { widthPoints: 432, heightPoints: 648 },
+  ]);
+  assert.equal(pdfPageSizeParity(inspectPdfPageSizes(pdf), "6x9", true), "match");
+  assert.equal(pdfPageSizeParity([{ widthPoints: 400, heightPoints: 648 }], "6x9"), "mismatch");
+  assert.equal(pdfPageSizeParity([], "6x9"), "unknown");
 });
 
 test("cover PDF proof checks geometry and optional PDF/X metadata", () => {

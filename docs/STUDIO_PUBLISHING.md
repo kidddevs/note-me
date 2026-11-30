@@ -170,6 +170,12 @@ spine calculation, but does not silently change the saved cover design. This is
 intentionally a page-count parity signal, not a PDF/X or print-shop preflight:
 the native print engine still owns final line wrapping, and NoteMe never
 uploads or copies the selected PDF.
+When an uncompressed PDF exposes literal `/MediaBox` values, the proof also
+compares interior page geometry with the selected trim size and warns when the
+system paper size appears to differ. Missing or compressed geometry remains
+explicitly unavailable; it is not treated as a pass. Section identities still
+come from the separate browser proof because ordinary PDF page objects do not
+carry NoteMe's manuscript section ranges.
 
 Browser section measurements are stored separately from PDF proofs in local
 browser storage. They are discarded from the visible map whenever the source

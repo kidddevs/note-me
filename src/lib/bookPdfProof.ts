@@ -3,6 +3,13 @@ export interface PdfProof {
   pageCount: number;
 }
 
+export interface PdfPageSize {
+  widthPoints: number;
+  heightPoints: number;
+}
+
+export type PdfPageSizeParity = "match" | "mismatch" | "unknown";
+
 export interface CoverPdfProof extends PdfProof {
   version: string;
   expectedPdfx: boolean;
@@ -33,6 +40,53 @@ export function inspectPdfProof(bytes: Uint8Array): PdfProof | null {
   const pageCount = (source.match(/\/Type\s*\/Page\b/g) ?? []).length;
   if (pageCount < 1) return null;
   return { bytes: bytes.byteLength, pageCount };
+}
+
+/** Read literal MediaBox dimensions from uncompressed page dictionaries when available. */
+export function inspectPdfPageSizes(bytes: Uint8Array): PdfPageSize[] {
+  if (bytes.length < 8) return [];
+  const header = new TextDecoder("latin1").decode(bytes.slice(0, 8));
+  if (!header.startsWith("%PDF-")) return [];
+
+  const source = new TextDecoder("latin1").decode(bytes);
+  const pageSizes: PdfPageSize[] = [];
+  const objectPattern = /(?:\d+\s+\d+\s+obj\b)([\s\S]*?)endobj\b/g;
+  let object: RegExpExecArray | null;
+  while ((object = objectPattern.exec(source))) {
+    const dictionary = object[1];
+    if (!/\/Type\s*\/Page\b/.test(dictionary)) continue;
+    const box = /\/MediaBox\s*\[\s*([-+]?\d*\.?\d+)\s+([-+]?\d*\.?\d+)\s+([-+]?\d*\.?\d+)\s+([-+]?\d*\.?\d+)\s*\]/.exec(dictionary);
+    if (!box) continue;
+    const left = Number.parseFloat(box[1]);
+    const bottom = Number.parseFloat(box[2]);
+    const right = Number.parseFloat(box[3]);
+    const top = Number.parseFloat(box[4]);
+    const widthPoints = right - left;
+    const heightPoints = top - bottom;
+    if (Number.isFinite(widthPoints) && widthPoints > 0 && Number.isFinite(heightPoints) && heightPoints > 0) {
+      pageSizes.push({ widthPoints, heightPoints });
+    }
+  }
+  return pageSizes;
+}
+
+function trimPoints(trimSize: string) {
+  const [rawWidth, rawHeight] = (trimSize || "6x9").split("x").map((part) => Number.parseFloat(part));
+  return {
+    widthPoints: (Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : 6) * 72,
+    heightPoints: (Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 9) * 72,
+  };
+}
+
+/** Compare interior PDF MediaBoxes with the book's selected trim size. */
+export function pdfPageSizeParity(pageSizes: PdfPageSize[], trimSize: string, includesCover = false): PdfPageSizeParity {
+  const interior = includesCover ? pageSizes.slice(1) : pageSizes;
+  if (interior.length === 0) return "unknown";
+  const expected = trimPoints(trimSize);
+  const tolerance = 1;
+  return interior.every((page) => Math.abs(page.widthPoints - expected.widthPoints) <= tolerance && Math.abs(page.heightPoints - expected.heightPoints) <= tolerance)
+    ? "match"
+    : "mismatch";
 }
 
 /**

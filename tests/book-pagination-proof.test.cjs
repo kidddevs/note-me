@@ -58,11 +58,13 @@ test("pagination proofs round-trip locally and reject stale manuscript or editio
       totalPageCount: 12,
       includesCover: true,
       includesContents: true,
+      pageSizes: [{ widthPoints: 432, heightPoints: 648 }],
     });
 
     assert.equal(proof.totalPageCount, 12);
     assert.equal(proof.interiorPageCount, 11);
-    assert.equal(readBookPaginationProof(book, sectionList, { includesCover: true, includesContents: true }).interiorPageCount, 11);
+    assert.deepEqual(proof.pageSizes, [{ widthPoints: 432, heightPoints: 648 }]);
+    assert.deepEqual(readBookPaginationProof(book, sectionList, { includesCover: true, includesContents: true }).pageSizes, [{ widthPoints: 432, heightPoints: 648 }]);
     assert.equal(readBookPaginationProof(book, sectionList, { includesCover: false }), null);
     assert.equal(readBookPaginationProof(book, [{ ...sectionList[0], content: "Edited after the proof." }]), null);
   });
