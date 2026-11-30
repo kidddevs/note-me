@@ -155,6 +155,26 @@ test("flat plan expands estimates into facing pages with section ranges", () => 
   assert.equal(plan.spreads.length, plan.estimatedPages === 0 ? 0 : 1 + Math.ceil((plan.estimatedPages - 1) / 2));
 });
 
+test("flat plan adopts complete browser section ranges while retaining estimates", () => {
+  const chapters = [
+    chapter(1, "The Arrival", "Opening pages.", "title_page"),
+    chapter(2, "The Long Road", "A measured section."),
+  ];
+  const estimate = estimateBookPagination(book(), chapters);
+  const ranges = estimate.sections.map((section, index) => ({
+    id: section.id,
+    startPage: index + 1,
+    endPage: index + 1,
+  }));
+  const plan = buildBookFlatPlan(book(), chapters, ranges);
+  assert.equal(plan.pageCount, ranges.length);
+  assert.equal(plan.sections.every((section) => section.rangeSource === "browser"), true);
+  assert.equal(plan.sections[0].estimatedPages >= 1, true);
+  assert.equal(plan.sections[0].pageCount, 1);
+  const lastPage = plan.spreads.at(-1).right ?? plan.spreads.at(-1).left;
+  assert.equal(lastPage.pageNumber, ranges.length);
+});
+
 test("cover page planning uses the same reader-facing estimate as Export Studio", () => {
   const chapters = [
     chapter(1, "The Arrival", "The first story section.", "title_page"),

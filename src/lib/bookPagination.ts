@@ -4,6 +4,7 @@ import { canvasBlocks, chapterPageBand, imageFrameAspectRatio, plainTextContent,
 import { chapterIsOpeningPage } from "./chapterKinds";
 import { parseChapterWorkflow } from "./bookWorkflow";
 import type { Book, Chapter } from "./types";
+import type { BookPaginationSectionRange } from "./bookPaginationMeasure";
 
 export interface BookPaginationSection {
   id: string;
@@ -28,6 +29,8 @@ export type BookFlatPlanStatus = "draft" | "revising" | "ready" | "matter";
 export interface BookFlatPlanSection extends BookPaginationSection {
   startPage: number;
   endPage: number;
+  pageCount: number;
+  rangeSource: "estimate" | "browser";
   status: BookFlatPlanStatus;
 }
 
@@ -46,6 +49,7 @@ export interface BookFlatPlanSpread {
 
 export interface BookFlatPlan {
   estimatedPages: number;
+  pageCount: number;
   spreadCount: number;
   sections: BookFlatPlanSection[];
   spreads: BookFlatPlanSpread[];
@@ -280,25 +284,35 @@ export function estimatedCoverPageCount(book: Book, chapters: Chapter[]) {
  * desk. This is intentionally a planning proof: the browser and system print
  * engines remain authoritative for final line wrapping and page breaks.
  */
-export function buildBookFlatPlan(book: Book, chapters: Chapter[]): BookFlatPlan {
+export function buildBookFlatPlan(book: Book, chapters: Chapter[], measuredRanges: BookPaginationSectionRange[] = []): BookFlatPlan {
   const estimate = estimateBookPagination(book, chapters);
   const workflows = new Map(chapters.map((chapter) => [chapter.id, parseChapterWorkflow(chapter.workflow_json).status]));
+  const measuredById = new Map(measuredRanges.map((range) => [range.id, range]));
+  const hasCompleteBrowserRanges = estimate.sections.length > 0
+    && estimate.sections.every((section) => {
+      const range = measuredById.get(section.id);
+      return range && Number.isInteger(range.startPage) && range.startPage > 0 && Number.isInteger(range.endPage) && range.endPage >= range.startPage;
+    });
   let nextPage = 1;
   const sections: BookFlatPlanSection[] = estimate.sections.map((section) => {
-    const startPage = nextPage;
-    const endPage = startPage + section.estimatedPages - 1;
+    const measured = hasCompleteBrowserRanges ? measuredById.get(section.id) : undefined;
+    const startPage = measured?.startPage ?? nextPage;
+    const endPage = measured?.endPage ?? startPage + section.estimatedPages - 1;
+    const pageCount = endPage - startPage + 1;
     nextPage = endPage + 1;
     return {
       ...section,
       startPage,
       endPage,
+      pageCount,
+      rangeSource: measured ? "browser" : "estimate",
       status: section.chapterId === undefined ? "matter" : workflows.get(section.chapterId) ?? "draft",
     };
   });
 
   const pages: BookFlatPlanPage[] = [];
   for (const section of sections) {
-    for (let sectionPage = 1; sectionPage <= section.estimatedPages; sectionPage++) {
+    for (let sectionPage = 1; sectionPage <= section.pageCount; sectionPage++) {
       const pageNumber = section.startPage + sectionPage - 1;
       pages.push({
         pageNumber,
@@ -319,6 +333,7 @@ export function buildBookFlatPlan(book: Book, chapters: Chapter[]): BookFlatPlan
 
   return {
     estimatedPages: estimate.estimatedPages,
+    pageCount: pages.length,
     spreadCount: spreads.length,
     sections,
     spreads,

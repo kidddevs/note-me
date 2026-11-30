@@ -36,6 +36,15 @@ ordered sections, and closing matter. The Page map labels itself
 **Export-aligned** so writers can use its ranges to review section order without
 mistaking the estimate for engine-measured final pages.
 
+Print editions can now opt into **Measure browser proof** from the Page map. The
+print portal is laid out in fixed trim-sized browser columns and each section's
+fragment rectangles are collapsed into a measured first/last page range. The
+proof is source-keyed and stored locally, then shown as **Browser proof** with
+the original estimate retained for comparison. This closes the section-range
+visibility gap without conflating browser layout with the saved PDF, native
+system print, Word, or Pages; the PDF remains authoritative for final exported
+page totals.
+
 ## Cover tool upgrades — November 7, 2026
 
 The cover editor now has pointer-driven ordered multi-layer dragging, group
@@ -154,11 +163,10 @@ keeps the spread on its own sheet and the interior text selectable. See
 ## Recommended next slices
 
 1. **Pagination parity** — the remaining P0 production gap. The first spread
-   proof and flat-plan slice now exists in Export Studio; next, share a
-   predictable page-break model across the canvas, proof, HTML and print so the
-   map can graduate from an estimate to a verified output contract. The map now
-   carries explicit paragraph breaks and protected text groups into its estimate;
-   exact engine pagination remains the next step.
+   proof and flat-plan slice now exists in Export Studio, and the print Page map
+   can report browser-measured section ranges. Next, share a predictable
+   page-break model across the canvas, browser proof, HTML, and native print so
+   the map can graduate from a browser diagnostic to a verified output contract.
 2. **Print packaging** — bleed and crop/registration marks, PDF preflight, embedded
    font checks, and page-count parity between the canvas and print output.
 3. **More page masters** — photo essay, recipe, advertisement, and opening-spread

@@ -43,6 +43,16 @@ front matter, remaining ordered sections, and closing matter. This keeps the
 planning ranges useful for checking export order even though final line
 wrapping and multi-page overflow remain engine-dependent.
 
+For print editions, the Page map also offers **Measure browser proof**. This
+renders the print portal in an off-screen, fixed-size browser column flow using
+the installed browser fonts and the resolved trim/margin settings. The resulting
+first/last page for every title, contents, matter, and chapter section is saved
+locally against the exact manuscript edition and appears as a **Browser proof**
+range. Re-measure after changing manuscript content, print choices, fonts, or
+layout. It is a section-boundary diagnostic for the current browser engine; it
+does not replace the saved PDF's authoritative final page count or claim parity
+with Word, Pages, or another print engine.
+
 The manuscript canvas now surfaces authored `breakBefore` and `breakAfter`
 paragraph rules as flat **Page break** separators while drafting. The active
 section also shows its estimated page range and links straight to the facing-page
@@ -160,6 +170,11 @@ spine calculation, but does not silently change the saved cover design. This is
 intentionally a page-count parity signal, not a PDF/X or print-shop preflight:
 the native print engine still owns final line wrapping, and NoteMe never
 uploads or copies the selected PDF.
+
+Browser section measurements are stored separately from PDF proofs in local
+browser storage. They are discarded from the visible map whenever the source
+key or resolved cover/contents choices no longer match, so stale ranges cannot
+silently look authoritative.
 
 ### Consumer-app handoff smoke
 

@@ -35,6 +35,7 @@
     "src/lib/bookPublishing.ts",
     "src/lib/bookPdfProof.ts",
     "src/lib/bookPaginationProof.ts",
+    "src/lib/bookPaginationMeasure.ts",
     "src/lib/fontEmbedding.ts",
     "src/lib/bookPagination.ts",
     "src/lib/bookManuscriptSearch.ts",
