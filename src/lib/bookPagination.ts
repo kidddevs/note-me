@@ -34,6 +34,7 @@ export interface BookFlatPlanSection extends BookPaginationSection {
   rangeSource: "estimate" | "browser";
   status: BookFlatPlanStatus;
   alignmentBlankBefore?: boolean;
+  blankReason?: "opening-spread" | "measured-gap";
 }
 
 export interface BookFlatPlanPage {
@@ -312,9 +313,9 @@ export function buildBookFlatPlan(book: Book, chapters: Chapter[], measuredRange
   let nextPage = 1;
   const sections: BookFlatPlanSection[] = [];
   const pages: BookFlatPlanPage[] = [];
-  const blankSection = (pageNumber: number): BookFlatPlanSection => ({
-    id: `blank:opening-spread:${pageNumber}`,
-    label: "Blank page",
+  const blankSection = (pageNumber: number, rangeSource: BookFlatPlanSection["rangeSource"], blankReason: NonNullable<BookFlatPlanSection["blankReason"]>): BookFlatPlanSection => ({
+    id: `blank:${blankReason}:${pageNumber}`,
+    label: blankReason === "opening-spread" ? "Blank page" : "Measured blank page",
     band: "opening",
     openingSpread: false,
     words: 0,
@@ -325,15 +326,23 @@ export function buildBookFlatPlan(book: Book, chapters: Chapter[], measuredRange
     startPage: pageNumber,
     endPage: pageNumber,
     pageCount: 1,
-    rangeSource: "estimate",
+    rangeSource,
     status: "matter",
+    blankReason,
   });
   for (const section of estimate.sections) {
     const measured = hasCompleteBrowserRanges ? measuredById.get(section.id) : undefined;
     let startPage = measured?.startPage ?? nextPage;
-    const alignmentBlankBefore = !measured && section.openingSpread && startPage % 2 === 1;
-    if (alignmentBlankBefore) {
-      const blank = blankSection(startPage);
+    const measuredGap = Boolean(measured && startPage > nextPage);
+    const alignmentBlankBefore = (!measured && section.openingSpread && startPage % 2 === 1)
+      || (measuredGap && section.openingSpread);
+    if (measuredGap) {
+      for (let blankPage = nextPage; blankPage < startPage; blankPage += 1) {
+        const blank = blankSection(blankPage, "browser", "measured-gap");
+        pages.push({ pageNumber: blankPage, side: blankPage % 2 === 0 ? "left" : "right", section: blank, sectionPage: 1, blank: true });
+      }
+    } else if (alignmentBlankBefore) {
+      const blank = blankSection(startPage, "estimate", "opening-spread");
       pages.push({ pageNumber: startPage, side: "right", section: blank, sectionPage: 1, blank: true });
       startPage += 1;
     }

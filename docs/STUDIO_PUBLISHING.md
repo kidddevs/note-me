@@ -62,6 +62,11 @@ layout. It is a section-boundary diagnostic for the current browser engine; it
 does not replace the saved PDF's authoritative final page count or claim parity
 with Word, Pages, or another print engine.
 
+The facing-page map preserves measured blank intervals between those ranges as
+explicit blank pages, so a forced alignment gap cannot silently shift later
+sections into the wrong spread. The map labels these as measured gaps separately
+from the estimate-only blank page reserved before an opening spread.
+
 The manuscript canvas now surfaces authored `breakBefore` and `breakAfter`
 paragraph rules as flat **Page break** separators while drafting. The active
 section also shows its estimated page range and links straight to the facing-page

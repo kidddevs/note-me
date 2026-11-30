@@ -130,7 +130,10 @@ function flatPlanConstraintLabel(section: BookFlatPlanPage["section"]) {
 
 function FlatPlanPage({ page, emptyLabel, onOpenChapter }: { page: BookFlatPlanPage | null; emptyLabel: string; onOpenChapter: (id: number) => void }) {
   if (!page) return <div className="books-flat-plan-page blank" aria-hidden="true"><span>{emptyLabel}</span></div>;
-  if (page.blank) return <div className="books-flat-plan-page blank intentional" aria-label={`Blank page ${page.pageNumber} reserved before opening spread`}><strong>Blank page</strong><small>Reserved before opening spread</small></div>;
+  if (page.blank) {
+    const detail = page.section.blankReason === "measured-gap" ? "Measured gap between sections" : "Reserved before opening spread";
+    return <div className="books-flat-plan-page blank intentional" aria-label={`Blank page ${page.pageNumber} · ${detail}`}><strong>Blank page</strong><small>{detail}</small></div>;
+  }
   const { section } = page;
   return <div className={`books-flat-plan-page ${section.status} ${section.openingSpread ? "opening-spread" : ""}`}>
     <header><span>Page {page.pageNumber}</span><small>{page.sectionPage} / {section.pageCount}</small></header>
