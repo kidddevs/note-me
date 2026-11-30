@@ -762,6 +762,11 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled }:
 
   useEffect(() => {
     const openCommandPalette = () => setCommandOpen(true);
+    const openBooksScreen = (event: Event) => {
+      const next = (event as CustomEvent<StudioScreen>).detail;
+      if (next !== "cover" && next !== "export") return;
+      switchScreen(next);
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -783,9 +788,11 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled }:
       switchScreen(nextScreen);
     };
     window.addEventListener("open-books-palette", openCommandPalette);
+    window.addEventListener("open-books-screen", openBooksScreen);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("open-books-palette", openCommandPalette);
+      window.removeEventListener("open-books-screen", openBooksScreen);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [selectedBookId, selectedBook]);

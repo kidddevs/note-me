@@ -128,7 +128,7 @@ macOS release artifacts are published for both architectures: `NoteMe_<version>_
 
 To check for updates inside the app, use **NoteMe → Check for Updates…**. NoteMe only offers a download action when a GitHub release is newer than the installed version.
 
-On macOS, the native menu also exposes **Release Notes**, **Preferences**, **New Manuscript**, template notes, contextual **Find**, keyboard shortcuts, documentation, and issue reporting. These commands are wired to the same local workspace, modal surfaces, and Books Studio actions as the in-app controls. Menu items follow the active Notes / Books Studio workspace: tab navigation, command palette, `⌘N`, printing, and Find no longer fall through to the wrong surface, and unavailable actions are visibly disabled.
+On macOS, the native menu also exposes **Release Notes**, **Preferences**, **New Manuscript**, template notes, contextual **Find**, keyboard shortcuts, documentation, issue reporting, and direct **Cover Designer** (`⌘6`) / **Export Studio** (`⌘5`) commands. These commands are wired to the same local workspace, modal surfaces, and Books Studio actions as the in-app controls. Menu items follow the active Notes / Books Studio workspace: tab navigation, command palette, `⌘N`, printing, Find, cover design, and export no longer fall through to the wrong surface, and unavailable actions are visibly disabled.
 
 ### Build from source
 

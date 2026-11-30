@@ -111,6 +111,9 @@ export default function App() {
           && activeBookTab.screen === "manuscript"
           && selectedBookId !== null
           && activeChapterId !== null,
+      book_selected: workspace === "books"
+        && activeBookTab?.kind === "book"
+        && selectedBookId !== null,
       note_tab_count: tabs.length,
       book_tab_count: bookTabs.length,
     }).catch(() => {});
@@ -189,6 +192,16 @@ export default function App() {
           window.dispatchEvent(new CustomEvent(
             useWorkspace.getState().mode === "books" ? "open-books-palette" : "open-palette",
           ));
+          break;
+        case "open-cover":
+          if (useWorkspace.getState().mode === "books") {
+            window.dispatchEvent(new CustomEvent("open-books-screen", { detail: "cover" }));
+          }
+          break;
+        case "open-export":
+          if (useWorkspace.getState().mode === "books") {
+            window.dispatchEvent(new CustomEvent("open-books-screen", { detail: "export" }));
+          }
           break;
         case "settings":
           setSettingsOpen(true);

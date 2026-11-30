@@ -53,7 +53,7 @@ Built in `setup_macos_menu` with `tauri::menu`:
 - App menu: About / Check for Updates… / Release Notes / Preferences / Services / Hide / Quit.
 - File: New Note or New Manuscript (⌘N follows the active workspace), New Manuscript… (⌘⌥N), New Tab (⌘T), note templates, import/export, Close Tab (⌘W), Close Window, and Print Note… (⌘P).
 - Edit: undo/redo/cut/copy/paste/select-all (predefined — these keep clipboard shortcuts working in the webview).
-- View: the workspace-aware Command Palette (⌘⇧P), Quick Capture, Clipboard History, Toggle Sidebar (⌘⌃S), Toggle Appearance (⌘⇧T), Notes, Books Studio, Fullscreen.
+- View: the workspace-aware Command Palette (⌘⇧P), Quick Capture, Clipboard History, Toggle Sidebar (⌘⌃S), Toggle Appearance (⌘⇧T), Notes, Books Studio, Cover Designer (⌘6), Export Studio (⌘5), and Fullscreen. Cover Designer and Export Studio are enabled only when a manuscript tab is active.
 - Window: workspace-aware Next/Previous Tab, Minimize, Zoom, and Bring All to Front.
 
 Custom items emit `"menu"` events (or `"global-shortcut"` for capture/clipboard) handled in `App.tsx`. The webview emits a small `"menu-state"` snapshot whenever the workspace, active tab, manuscript section, or note readiness changes; Rust uses it to disable unavailable commands, keep Notes / Books Studio switching honest, and rename the ⌘N item to match the active workspace. Global shortcuts (`⌘⇧N`, `⌘⇧V`) are registered with `tauri-plugin-global-shortcut` and work system-wide.

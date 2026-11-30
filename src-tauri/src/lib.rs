@@ -78,6 +78,7 @@ struct MacosMenuState {
     note_count: usize,
     active_note: bool,
     can_find: bool,
+    book_selected: bool,
     note_tab_count: usize,
     book_tab_count: usize,
 }
@@ -242,6 +243,10 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
+    let cover_designer =
+        MenuItem::with_id(handle, "open-cover", "Cover Designer", true, Some("Cmd+6"))?;
+    let export_studio =
+        MenuItem::with_id(handle, "open-export", "Export Studio", true, Some("Cmd+5"))?;
     let enter_fullscreen = PredefinedMenuItem::fullscreen(handle, None)?;
     let view_menu = Submenu::with_items(
         handle,
@@ -257,6 +262,9 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
             &sep()?,
             &workspace_notes,
             &workspace_books,
+            &sep()?,
+            &cover_designer,
+            &export_studio,
             &sep()?,
             &enter_fullscreen,
         ],
@@ -344,6 +352,8 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         quick_capture.clone(),
         workspace_notes.clone(),
         workspace_books.clone(),
+        cover_designer.clone(),
+        export_studio.clone(),
         next_tab.clone(),
         prev_tab.clone(),
         find.clone(),
@@ -399,9 +409,15 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         let _ = menu_state_items
             .13
             .set_enabled(state.books_ready && !in_books);
-        let _ = menu_state_items.14.set_enabled(tab_count > 1);
-        let _ = menu_state_items.15.set_enabled(tab_count > 1);
-        let _ = menu_state_items.16.set_enabled(state.can_find);
+        let _ = menu_state_items
+            .14
+            .set_enabled(state.books_loaded && state.book_selected);
+        let _ = menu_state_items
+            .15
+            .set_enabled(state.books_loaded && state.book_selected);
+        let _ = menu_state_items.16.set_enabled(tab_count > 1);
+        let _ = menu_state_items.17.set_enabled(tab_count > 1);
+        let _ = menu_state_items.18.set_enabled(state.can_find);
     });
     Ok(())
 }
