@@ -176,7 +176,11 @@ export default function App() {
           }
           break;
         case "workspace-notes":
-          useWorkspace.getState().setMode("notes");
+          if (useWorkspace.getState().mode === "books") {
+            window.dispatchEvent(new CustomEvent("request-books-workspace", { detail: "notes" }));
+          } else {
+            useWorkspace.getState().setMode("notes");
+          }
           break;
         case "workspace-books":
           useWorkspace.getState().setMode("books");

@@ -37,7 +37,12 @@ export function WorkspaceSwitcher() {
 
   const choose = (next: WorkspaceMode) => {
     closeMenu();
-    if (next !== mode) setMode(next);
+    if (next === mode) return;
+    if (mode === "books" && next === "notes") {
+      window.dispatchEvent(new CustomEvent("request-books-workspace", { detail: next }));
+      return;
+    }
+    setMode(next);
   };
 
   useEffect(() => {

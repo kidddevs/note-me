@@ -26,11 +26,14 @@ or alter the manuscript until the user edits text normally.
 
 The navigator's **Section plan** and **Export studio** links, plus the editor's
 Outline, settings and Previous/Next controls, save the latest writing draft before
-leaving. They wait for pending checkpoint restoration and save again if a newer
-draft arrives during a write. A failure retains the draft and current section;
+leaving. The Books Studio sidebar, book shelf, section rail, command palette,
+numeric screen shortcuts, and native macOS destinations use the same handoff when
+they leave or replace an active manuscript. The Notes workspace switch also waits
+when invoked from Books Studio or the native menu. They wait for pending
+checkpoint restoration and save again if a newer draft arrives during a write. A
+failure retains the draft and current section;
 the navigator shows an inline retryable error. These transitions do not create
-manual checkpoints. This guard covers these editor controls; it does not add a
-global navigation guard to unrelated application controls or flush Notes.
+manual checkpoints or flush Notes.
 
 Outline's generated contents now opens headings at their text frames instead of
 only opening the containing section. Normal section actions retain their existing

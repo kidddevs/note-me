@@ -760,12 +760,43 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled }:
     }
   };
 
+  const requestScreen = (next: StudioScreen) => {
+    if (screen === "manuscript" && next !== "manuscript") {
+      window.dispatchEvent(new CustomEvent("request-books-screen", { detail: next }));
+      return;
+    }
+    switchScreen(next);
+  };
+  const requestBook = (bookId: number) => {
+    if (screen === "manuscript") {
+      window.dispatchEvent(new CustomEvent("request-books-book", { detail: bookId }));
+      return;
+    }
+    void openBook(bookId);
+  };
+  const requestChapter = (chapterId: number, destination?: ManuscriptDestination) => {
+    if (screen === "manuscript") {
+      window.dispatchEvent(new CustomEvent("request-books-chapter", { detail: { chapterId, destination } }));
+      return;
+    }
+    openChapter(chapterId, destination);
+  };
+
+  useEffect(() => {
+    const requestWorkspace = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== "notes" || screen === "manuscript") return;
+      useWorkspace.getState().setMode("notes");
+    };
+    window.addEventListener("request-books-workspace", requestWorkspace);
+    return () => window.removeEventListener("request-books-workspace", requestWorkspace);
+  }, [screen]);
+
   useEffect(() => {
     const openCommandPalette = () => setCommandOpen(true);
     const openBooksScreen = (event: Event) => {
       const next = (event as CustomEvent<StudioScreen>).detail;
       if (next !== "outline" && next !== "plan" && next !== "settings" && next !== "cover" && next !== "export") return;
-      switchScreen(next);
+      requestScreen(next);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
@@ -785,7 +816,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled }:
       } as Record<string, StudioScreen>)[event.key];
       if (!nextScreen) return;
       event.preventDefault();
-      switchScreen(nextScreen);
+      requestScreen(nextScreen);
     };
     window.addEventListener("open-books-palette", openCommandPalette);
     window.addEventListener("open-books-screen", openBooksScreen);
@@ -795,7 +826,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled }:
       window.removeEventListener("open-books-screen", openBooksScreen);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [selectedBookId, selectedBook]);
+  }, [screen, selectedBookId, selectedBook]);
 
   if (!loaded) return <div className="books-loading" role="status"><div className="spinner" /><strong>Opening Books Studio</strong><span>Preparing your local manuscript library…</span></div>;
   if (loadError) return <div className="books-loading books-load-error" role="alert"><BookOpen size={26} /><strong>Books Studio could not open</strong><span>{loadError}</span><button className="books-primary-action" onClick={() => void init()}>Try again</button></div>;
@@ -804,21 +835,21 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled }:
       <aside className="books-sidebar">
         <div className="books-sidebar-workspace"><WorkspaceSwitcher /></div>
         <button className="books-new-button" onClick={() => void newBook()} disabled={creatingBook}><Plus size={15} /> {creatingBook ? "Creating…" : "New manuscript"}</button>
-        <ScreenNav screen={screen} hasBook={Boolean(selectedBook)} onChange={switchScreen} />
+        <ScreenNav screen={screen} hasBook={Boolean(selectedBook)} onChange={requestScreen} />
         <div className="books-sidebar-divider" />
         <div className="books-shelf-heading">
           <button className="books-shelf-toggle" onClick={() => setShelfOpen((open) => !open)} aria-expanded={shelfOpen} title={shelfOpen ? "Collapse shelf" : "Expand shelf"}><span>Your shelf</span>{shelfOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}</button>
           <button className="books-shelf-add" onClick={() => void newBook()} title="New manuscript" aria-label="New manuscript" disabled={creatingBook}><Plus size={13} /></button>
         </div>
-         {shelfOpen && <div className="books-sidebar-books">{books.map((book) => <button key={book.id} className={`books-sidebar-book ${book.id === selectedBookId ? "active" : ""}`} onClick={() => void openBook(book.id)}><span>{book.title || "Untitled manuscript"}</span></button>)}{books.length === 0 && <span className="books-no-books">No manuscripts yet</span>}</div>}
-         {selectedBook && <SectionsRail chapters={chapters} activeChapterId={activeChapterId} onSelect={openChapter} onNewChapter={(kind) => void newChapter(kind)} />}
+         {shelfOpen && <div className="books-sidebar-books">{books.map((book) => <button key={book.id} className={`books-sidebar-book ${book.id === selectedBookId ? "active" : ""}`} onClick={() => requestBook(book.id)}><span>{book.title || "Untitled manuscript"}</span></button>)}{books.length === 0 && <span className="books-no-books">No manuscripts yet</span>}</div>}
+         {selectedBook && <SectionsRail chapters={chapters} activeChapterId={activeChapterId} onSelect={requestChapter} onNewChapter={(kind) => void newChapter(kind)} />}
        </aside>
        <main className="books-main">
          {screen !== "manuscript" && screen !== "cover" && <div className="books-main-header"><div className="books-breadcrumb"><button onClick={() => switchScreen("library")}>Books Studio</button>{selectedBook && <><ChevronRight size={13} /><strong>{selectedBook.title || "Untitled manuscript"}</strong></>}</div>{selectedBook && <div className="books-header-actions"><span className={`book-status-pill ${selectedBook.status}`}>{selectedBook.status.replace("revising", "in revision")}</span><button className="books-header-icon" onClick={() => switchScreen("settings")} title="Book settings" aria-label="Book settings"><Settings2 size={15} /></button></div>}</div>}
-            {!selectedBook && screen !== "library" ? <div className="books-no-selection"><ArrowLeft size={20} /><h2>Choose a manuscript first.</h2><button className="books-primary-action" onClick={() => switchScreen("library")}>Back to library</button></div> : screen === "library" ? <LibraryScreen books={books} selectedBookId={selectedBookId} creating={creatingBook} deletingBookId={deletingBookId} onNew={() => void newBook()} onOpen={(id) => void openBook(id)} onOpenScreen={(id, next) => void openBookScreen(id, next)} onDelete={(book) => void removeBook(book)} /> : selectedBook && screen === "manuscript" ? <ManuscriptScreen book={selectedBook} chapters={orderedChapters} activeChapter={activeChapter} focusMode={editorFocusMode} onFocusModeChange={setEditorFocusMode} onOpenOutline={() => switchScreen("outline")} onOpenSettings={() => switchScreen("settings")} onNewChapter={() => void newChapter()} onNavigateSection={navigateSection} onOpenChapter={openChapter} location={manuscriptLocation} onLocationHandled={() => setManuscriptLocation(undefined)} onOpenPlan={() => switchScreen("plan")} onOpenExport={() => switchScreen("export")} /> : selectedBook && screen === "cover" ? <CoverScreen book={selectedBook} chapters={orderedChapters} onOpenChapter={openChapter} onNavigate={switchScreen} /> : selectedBook && screen === "outline" ? <OutlineScreen book={selectedBook} chapters={chapters} onNewChapter={(kind) => void newChapter(kind)} onOpenMatter={openMatter} onOpenChapter={openChapter} /> : selectedBook && screen === "plan" ? <PlanScreen book={selectedBook} chapters={chapters} activeChapterId={activeChapterId} onNewChapter={() => void newChapter()} onOpenChapter={openChapter} /> : selectedBook && screen === "settings" ? <SettingsScreen book={selectedBook} chapters={chapters} focus={settingsFocus} /> : selectedBook ? <ExportScreen key={selectedBook.id} book={selectedBook} chapters={chapters} onNavigate={switchScreen} onOpenChapter={openChapter} /> : null}
+            {!selectedBook && screen !== "library" ? <div className="books-no-selection"><ArrowLeft size={20} /><h2>Choose a manuscript first.</h2><button className="books-primary-action" onClick={() => switchScreen("library")}>Back to library</button></div> : screen === "library" ? <LibraryScreen books={books} selectedBookId={selectedBookId} creating={creatingBook} deletingBookId={deletingBookId} onNew={() => void newBook()} onOpen={(id) => void openBook(id)} onOpenScreen={(id, next) => void openBookScreen(id, next)} onDelete={(book) => void removeBook(book)} /> : selectedBook && screen === "manuscript" ? <ManuscriptScreen book={selectedBook} chapters={orderedChapters} activeChapter={activeChapter} focusMode={editorFocusMode} onFocusModeChange={setEditorFocusMode} onOpenOutline={() => switchScreen("outline")} onOpenSettings={() => switchScreen("settings")} onOpenScreen={switchScreen} onOpenBook={(id) => void openBook(id)} onNewChapter={() => void newChapter()} onNavigateSection={navigateSection} onOpenChapter={openChapter} location={manuscriptLocation} onLocationHandled={() => setManuscriptLocation(undefined)} onOpenPlan={() => switchScreen("plan")} onOpenExport={() => switchScreen("export")} /> : selectedBook && screen === "cover" ? <CoverScreen book={selectedBook} chapters={orderedChapters} onOpenChapter={openChapter} onNavigate={switchScreen} /> : selectedBook && screen === "outline" ? <OutlineScreen book={selectedBook} chapters={chapters} onNewChapter={(kind) => void newChapter(kind)} onOpenMatter={openMatter} onOpenChapter={openChapter} /> : selectedBook && screen === "plan" ? <PlanScreen book={selectedBook} chapters={chapters} activeChapterId={activeChapterId} onNewChapter={() => void newChapter()} onOpenChapter={openChapter} /> : selectedBook && screen === "settings" ? <SettingsScreen book={selectedBook} chapters={chapters} focus={settingsFocus} /> : selectedBook ? <ExportScreen key={selectedBook.id} book={selectedBook} chapters={chapters} onNavigate={switchScreen} onOpenChapter={openChapter} /> : null}
           </main>
           {selectedBook && screen !== "export" && <PrintBook book={selectedBook} chapters={chapters} toc={selectedToc} />}
-           <BooksCommandPalette open={commandOpen} bookTitle={selectedBook ? (selectedBook.title || "Untitled manuscript") : undefined} chapters={orderedChapters} onClose={() => setCommandOpen(false)} onNavigate={switchScreen} onNewChapter={(kind) => void newChapter(kind)} onOpenChapter={openChapter} />
+           <BooksCommandPalette open={commandOpen} bookTitle={selectedBook ? (selectedBook.title || "Untitled manuscript") : undefined} chapters={orderedChapters} onClose={() => setCommandOpen(false)} onNavigate={requestScreen} onNewChapter={(kind) => void newChapter(kind)} onOpenChapter={requestChapter} />
            <NewManuscriptDialog open={newBookOpen} creating={creatingBook} onClose={() => setNewBookOpen(false)} onCreate={(template, title) => void createBook(template, title)} />
            {confirmation.dialog}
      </div>
