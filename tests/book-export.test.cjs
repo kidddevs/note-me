@@ -128,6 +128,17 @@ test("pagination accounts for reader-facing visual blocks", () => {
   assert.ok(section.words < visualContent.split(/\s+/).length);
 });
 
+test("pagination uses the full page frame for bleed artwork", () => {
+  const prose = Array(50).fill("word").join(" ");
+  const image = (bleed) => `![A portrait](data:image/png;base64,abc){aspect=portrait width=100${bleed ? " bleed=1" : ""}}`;
+  const sectionFor = (bleed) => estimateBookPagination(book({ toc_enabled: false, layout_json: JSON.stringify({ typography: { paragraph: { columns: 2 } } }) }), [chapter(1, "The Arrival", `${prose}\n\n${image(bleed)}`)])
+    .sections.find((section) => section.chapterId === 1);
+  const inMargins = sectionFor(false);
+  const fullBleed = sectionFor(true);
+  assert.equal(fullBleed.visualBlocks, 1);
+  assert.ok(fullBleed.estimatedPages > inMargins.estimatedPages);
+});
+
 test("pagination does not count chart data as manuscript prose", () => {
   const chart = chapter(1, "Signals", [
     ":::chart",

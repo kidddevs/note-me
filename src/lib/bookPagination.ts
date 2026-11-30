@@ -161,15 +161,19 @@ function visualBlockPageUnits(trimSize: string, layout: BookLayout, content: str
   const geometry = pageGeometry(trimSize, layout);
   const blocks = canvasBlocks(content).filter((block) => block.kind !== "text");
   const units = blocks.reduce((total, block) => {
-    const width = blockWidthPoints(block.presentation.width, block.presentation.bleed, geometry);
+    // Image bleed lives on the image presentation rather than the generic
+    // canvas geometry. Use the effective presentation here so the estimate
+    // reserves the wider page frame instead of the safe-column width.
+    const presentation = block.kind === "image" ? block.image?.presentation ?? block.presentation : block.presentation;
+    const width = blockWidthPoints(presentation.width, presentation.bleed, geometry);
     const spacing = geometry.leading * 2.4;
     if (block.kind === "image") {
-      const presentation = block.image?.presentation;
-      if (!presentation) return total + 0.16;
-      const ratio = imageFrameAspectRatio(presentation) ?? 4 / 3;
+      const imagePresentation = block.image?.presentation;
+      if (!imagePresentation) return total + 0.16;
+      const ratio = imageFrameAspectRatio(imagePresentation) ?? 4 / 3;
       const frameHeight = width / Math.max(0.25, ratio);
-      const caption = presentation.caption || presentation.credit ? geometry.leading * 1.5 : geometry.leading * 0.45;
-      const wrapFactor = presentation.wrap ? 0.64 : 1;
+      const caption = imagePresentation.caption || imagePresentation.credit ? geometry.leading * 1.5 : geometry.leading * 0.45;
+      const wrapFactor = imagePresentation.wrap && !imagePresentation.bleed ? 0.64 : 1;
       return total + Math.max(0.16, ((frameHeight + caption + spacing) / geometry.heightPoints) * wrapFactor);
     }
     if (block.kind === "chart") {

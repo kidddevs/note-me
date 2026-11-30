@@ -29,8 +29,10 @@ preflight, and the file builders read the same resolved edition.
 format handles placed manuscript artwork. It counts artwork blocks and whether
 credits are present. It also shows an estimated interior page count derived from
 trim, margins, body leading, columns, section overrides, and the estimated
-occupancy of reader-facing images, tables, charts, and callouts. That number is
-a planning estimate, not a replacement for the browser or system print proof.
+occupancy of reader-facing images, tables, charts, and callouts. Image occupancy
+uses the effective frame width, including a full-bleed image's wider page frame.
+That number is a planning estimate, not a replacement for the browser or system
+print proof.
 
 Export Studio's **Page map** turns that estimate into a facing-page planning
 proof. It shows the gutter, estimated page ranges, section order, visual-block

@@ -1517,7 +1517,7 @@ export function canvasBlocks(value: string): CanvasBlock[] {
     }
     const image = parseImageLine(line.text);
     if (image) {
-      blocks.push({ kind: "image", start: line.start, end: line.end, source: line.text, display: line.text, editPrefix: "", editSuffix: "", image, presentation: { width: image.presentation.width, align: image.presentation.align, ...(image.presentation.x !== undefined ? { x: image.presentation.x } : {}), ...(image.presentation.y !== undefined ? { y: image.presentation.y } : {}), ...(image.presentation.z !== undefined ? { z: image.presentation.z } : {}) } });
+      blocks.push({ kind: "image", start: line.start, end: line.end, source: line.text, display: line.text, editPrefix: "", editSuffix: "", image, presentation: { width: image.presentation.width, align: image.presentation.align, ...(image.presentation.x !== undefined ? { x: image.presentation.x } : {}), ...(image.presentation.y !== undefined ? { y: image.presentation.y } : {}), ...(image.presentation.z !== undefined ? { z: image.presentation.z } : {}), ...(image.presentation.bleed ? { bleed: true } : {}) } });
       continue;
     }
     const heading = /^(#{1,6})\s+(.+?)(\s*)$/.exec(trimmed);
