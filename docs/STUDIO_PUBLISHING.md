@@ -187,6 +187,14 @@ available; it never stores manuscript contents. The history retains the eight
 most recent handoffs and can be cleared from Export Studio. Print/PDF remains a
 system print flow and is represented by its separate saved-proof check.
 
+The Library's **Batch export** action applies the same preflight and publishing
+pipeline to a selected shelf. Native Tauri opens one destination-folder picker
+and writes each reader file there; the browser fixture starts one download per
+manuscript. Filenames are collision-safe (`title.epub`, `title-2.epub`, and so
+on), and the result sheet reports each successful file or the exact manuscript
+failure without stopping the remaining batch. Successful files also enter the
+same per-manuscript Recent exports history.
+
 ## Print and verification
 
 `PrintBook` renders into a print-only portal. The print action rasterizes a

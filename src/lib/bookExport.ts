@@ -304,6 +304,34 @@ export interface BookExportOptions {
   fontAssets?: SystemFontAsset[];
 }
 
+export interface BookBatchExportResult {
+  bookId: number;
+  title: string;
+  filename?: string;
+  path?: string | null;
+  bytes?: number;
+  error?: string;
+}
+
+export interface BookBatchExportReport {
+  format: BookExportFormat;
+  directory: string | null;
+  results: BookBatchExportResult[];
+}
+
+/** Keep a batch readable when several manuscripts resolve to the same title. */
+export function uniqueBookExportFilename(book: Book, format: BookExportFormat, used: Set<string>) {
+  const option = EXPORT_OPTIONS.find((item) => item.value === format);
+  if (!option) throw new Error(`Unsupported book export format: ${format}`);
+  const base = filenameFor(book, option.extension);
+  const stem = base.endsWith(option.extension) ? base.slice(0, -option.extension.length) : base;
+  let candidate = base;
+  let suffix = 2;
+  while (used.has(candidate.toLocaleLowerCase())) candidate = `${stem}-${suffix++}${option.extension}`;
+  used.add(candidate.toLocaleLowerCase());
+  return candidate;
+}
+
 async function fontOptionsForExport(book: Book, chapters: Chapter[], options: BookExportOptions): Promise<BookPublishingOptions> {
   if (!options.embedFonts) return {};
   const requests = customFontRequests(book, layoutForBook(book), chapters);
@@ -324,29 +352,64 @@ async function fontOptionsForExport(book: Book, chapters: Chapter[], options: Bo
   return { embeddedFonts };
 }
 
-/** Save the resolved edition using the system dialog or the browser downloader. */
-export async function saveBookExport(book: Book, chapters: Chapter[], format: BookExportFormat, options: BookExportOptions = {}): Promise<BookExportReceipt | null> {
+interface BookExportArtifact {
+  filename: string;
+  mime: string;
+  payload: string | Uint8Array;
+  bytes: number;
+}
+
+async function buildBookExportArtifact(book: Book, chapters: Chapter[], format: BookExportFormat, options: BookExportOptions = {}, filename = filenameFor(book, EXPORT_OPTIONS.find((item) => item.value === format)?.extension ?? "")): Promise<BookExportArtifact> {
   const option = EXPORT_OPTIONS.find((item) => item.value === format);
   if (!option) throw new Error(`Unsupported book export format: ${format}`);
-  const filename = filenameFor(book, option.extension);
-  const publishingOptions = await fontOptionsForExport(book, chapters, options);
+  const payload = await bookExportPayload(book, chapters, format, await fontOptionsForExport(book, chapters, options));
+  const bytes = typeof payload === "string" ? new TextEncoder().encode(payload).byteLength : payload.byteLength;
+  return { filename, mime: option.mime, payload, bytes };
+}
+
+/** Save the resolved edition using the system dialog or the browser downloader. */
+export async function saveBookExport(book: Book, chapters: Chapter[], format: BookExportFormat, options: BookExportOptions = {}, filenameOverride?: string): Promise<BookExportReceipt | null> {
+  const option = EXPORT_OPTIONS.find((item) => item.value === format);
+  if (!option) throw new Error(`Unsupported book export format: ${format}`);
+  const artifact = await buildBookExportArtifact(book, chapters, format, options, filenameOverride ?? filenameFor(book, option.extension));
   if (!("__TAURI_INTERNALS__" in window)) {
-    const payload = await bookExportPayload(book, chapters, format, publishingOptions);
-    const blob = new Blob([typeof payload === "string" ? payload : new Uint8Array(payload)], { type: option.mime });
-    downloadBlob(blob, filename);
-    return { filename, path: null, bytes: blob.size };
+    const blob = new Blob([typeof artifact.payload === "string" ? artifact.payload : new Uint8Array(artifact.payload)], { type: artifact.mime });
+    downloadBlob(blob, artifact.filename);
+    return { filename: artifact.filename, path: null, bytes: blob.size };
   }
 
   const { save } = await import("@tauri-apps/plugin-dialog");
-  const path = await save({ defaultPath: filename, filters: [{ name: option.label, extensions: [option.extension.slice(1)] }] });
+  const path = await save({ defaultPath: artifact.filename, filters: [{ name: option.label, extensions: [option.extension.slice(1)] }] });
   if (!path) return null;
-  const payload = await bookExportPayload(book, chapters, format, publishingOptions);
   const { writeFile, writeTextFile } = await import("@tauri-apps/plugin-fs");
-  if (typeof payload === "string") await writeTextFile(path, payload);
-  else await writeFile(path, payload);
+  if (typeof artifact.payload === "string") await writeTextFile(path, artifact.payload);
+  else await writeFile(path, artifact.payload);
   return {
-    filename: path.split(/[\\/]/).pop() || filename,
+    filename: path.split(/[\\/]/).pop() || artifact.filename,
     path,
-    bytes: typeof payload === "string" ? new TextEncoder().encode(payload).length : payload.byteLength,
+    bytes: artifact.bytes,
   };
+}
+
+/** Write one resolved export into a user-selected native directory. */
+export async function saveBookExportToDirectory(book: Book, chapters: Chapter[], format: BookExportFormat, directory: string, options: BookExportOptions = {}, filename?: string): Promise<BookExportReceipt> {
+  if (!("__TAURI_INTERNALS__" in window)) throw new Error("A native export folder is required for directory handoffs.");
+  const folder = directory.trim().replace(/[\\/]+$/, "");
+  if (!folder) throw new Error("Choose a destination folder before exporting.");
+  const artifact = await buildBookExportArtifact(book, chapters, format, options, filename ?? filenameFor(book, EXPORT_OPTIONS.find((item) => item.value === format)?.extension ?? ""));
+  const safeFilename = artifact.filename.replace(/[\\/]/g, "-");
+  const extensionIndex = safeFilename.lastIndexOf(".");
+  const stem = extensionIndex > 0 ? safeFilename.slice(0, extensionIndex) : safeFilename;
+  const extension = extensionIndex > 0 ? safeFilename.slice(extensionIndex) : "";
+  const { exists, writeFile, writeTextFile } = await import("@tauri-apps/plugin-fs");
+  let resolvedFilename = safeFilename;
+  let path = `${folder}/${resolvedFilename}`;
+  let suffix = 2;
+  while (await exists(path)) {
+    resolvedFilename = `${stem}-${suffix++}${extension}`;
+    path = `${folder}/${resolvedFilename}`;
+  }
+  if (typeof artifact.payload === "string") await writeTextFile(path, artifact.payload);
+  else await writeFile(path, artifact.payload);
+  return { filename: resolvedFilename, path, bytes: artifact.bytes };
 }

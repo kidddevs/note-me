@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { bookExportChecks, bookForExport, bookPackageSummary, customFontRequests, estimateBookPagination, estimatedCoverPageCount, groupBookExportChecks } = require("./.compiled/src/lib/bookExport.js");
+const { bookExportChecks, bookForExport, bookPackageSummary, customFontRequests, estimateBookPagination, estimatedCoverPageCount, groupBookExportChecks, uniqueBookExportFilename } = require("./.compiled/src/lib/bookExport.js");
 const { buildBookFlatPlan } = require("./.compiled/src/lib/bookPagination.js");
 const { layoutForBook } = require("./.compiled/src/lib/bookLayout.js");
 
@@ -40,6 +40,13 @@ function book(overrides = {}) {
 function chapter(id, title, content, chapterKind = "chapter") {
   return { id, book_id: 1, chapter_kind: chapterKind, title, content, position: id, toc_include: true, toc_heading_exclusions: [], created_at: "2026-01-01", updated_at: "2026-01-01" };
 }
+
+test("batch export filenames stay collision-safe across a shelf", () => {
+  const used = new Set();
+  assert.equal(uniqueBookExportFilename(book({ title: "A Shared Title" }), "epub", used), "a-shared-title.epub");
+  assert.equal(uniqueBookExportFilename(book({ id: 2, title: "A Shared Title" }), "epub", used), "a-shared-title-2.epub");
+  assert.equal(uniqueBookExportFilename(book({ id: 3, title: "A Shared Title" }), "html", used), "a-shared-title.html");
+});
 
 test("export preflight stays clear for a complete reader package", () => {
   const chapters = [chapter(1, "A Finished Book", "By A. Writer", "title_page"), chapter(2, "The Arrival", "A complete opening chapter.")];

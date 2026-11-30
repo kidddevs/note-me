@@ -40,6 +40,9 @@ import {
   fontCss,
   TRIM_SIZES,
 } from "../lib/bookPublishing";
+import { BOOK_OUTPUT_OPTIONS, bookExportChecks, saveBookExport, saveBookExportToDirectory, uniqueBookExportFilename, type BookBatchExportReport, type BookBatchExportResult } from "../lib/bookExport";
+import { recordBookExport } from "../lib/bookExportHistory";
+import { api } from "../lib/api";
 import { coverMetrics, coverPanelRect, hasCoverDocument } from "../lib/bookCoverDoc";
 import { filterLibraryBooks, libraryCoverColors, libraryStatusCounts, libraryStatusLabel, LIBRARY_SORT_OPTIONS, type LibrarySort, type LibraryStatusFilter } from "../lib/bookLibrary";
 export * from "../lib/bookPublishing";
@@ -471,16 +474,91 @@ function LibraryCover({ book }: { book: Book }) {
   );
 }
 
-export function LibraryScreen({ books, selectedBookId, creating, deletingBookId, onNew, onOpen, onOpenScreen, onDelete }: { books: Book[]; selectedBookId: number | null; creating: boolean; deletingBookId: number | null; onNew: () => void; onOpen: (id: number) => void; onOpenScreen: (id: number, screen: StudioScreen) => void; onDelete: (book: Book) => void }) {
+const BATCH_EXPORT_OPTIONS = BOOK_OUTPUT_OPTIONS.filter((option) => option.value !== "print");
+
+/** Export selected manuscripts through the same publishing and preflight paths as Export Studio. */
+export async function runBookBatchExport(books: Book[], bookIds: number[], format: BookExportFormat): Promise<BookBatchExportReport | null> {
+  const selectedBooks = books.filter((book) => bookIds.includes(book.id));
+  if (selectedBooks.length === 0) return { format, directory: null, results: [] };
+
+  const native = "__TAURI_INTERNALS__" in window;
+  let directory: string | null = null;
+  if (native) {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const selected = await open({ directory: true, multiple: false, title: "Choose batch export folder" });
+    if (typeof selected !== "string" || !selected) return null;
+    directory = selected;
+  }
+
+  const usedFilenames = new Set<string>();
+  const results: BookBatchExportResult[] = [];
+  for (const book of selectedBooks) {
+    const result: BookBatchExportResult = { bookId: book.id, title: book.title || "Untitled manuscript" };
+    try {
+      const chapters = await api.listChapters(book.id);
+      const blockingCheck = bookExportChecks(book, chapters, format).find((check) => check.severity === "error");
+      if (blockingCheck) throw new Error(blockingCheck.detail);
+      const filename = uniqueBookExportFilename(book, format, usedFilenames);
+      const receipt = native
+        ? await saveBookExportToDirectory(book, chapters, format, directory!, {}, filename)
+        : await saveBookExport(book, chapters, format, {}, filename);
+      if (!receipt) throw new Error("Export was cancelled.");
+      recordBookExport(book.id, format, receipt);
+      results.push({ ...result, filename: receipt.filename, path: receipt.path, bytes: receipt.bytes });
+    } catch (error) {
+      results.push({ ...result, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return { format, directory, results };
+}
+
+export function LibraryScreen({ books, selectedBookId, creating, deletingBookId, onNew, onOpen, onOpenScreen, onDelete, onBatchExport }: { books: Book[]; selectedBookId: number | null; creating: boolean; deletingBookId: number | null; onNew: () => void; onOpen: (id: number) => void; onOpenScreen: (id: number, screen: StudioScreen) => void; onDelete: (book: Book) => void; onBatchExport?: (bookIds: number[], format: BookExportFormat) => Promise<BookBatchExportReport | null> }) {
   const [menuBookId, setMenuBookId] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<LibraryStatusFilter>("all");
   const [sort, setSort] = useState<LibrarySort>("recent");
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchFormat, setBatchFormat] = useState<BookExportFormat>("epub");
+  const [batchSelection, setBatchSelection] = useState<number[]>([]);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchReport, setBatchReport] = useState<BookBatchExportReport | null>(null);
+  const [batchError, setBatchError] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
   const filtered = useMemo(() => filterLibraryBooks(books, { query, status, sort }), [books, query, status, sort]);
   const counts = useMemo(() => libraryStatusCounts(books), [books]);
   const hasFilters = Boolean(query.trim()) || status !== "all";
   const clearFilters = () => { setQuery(""); setStatus("all"); setSort("recent"); };
+  const openBatchExport = () => {
+    setMenuBookId(null);
+    setBatchSelection(filtered.map((book) => book.id));
+    setBatchReport(null);
+    setBatchError("");
+    setBatchOpen(true);
+  };
+  const closeBatchExport = () => {
+    if (batchBusy) return;
+    setBatchOpen(false);
+    setBatchReport(null);
+    setBatchError("");
+  };
+  const toggleBatchBook = (bookId: number) => {
+    setBatchSelection((current) => current.includes(bookId) ? current.filter((id) => id !== bookId) : [...current, bookId]);
+  };
+  const submitBatchExport = async () => {
+    if (!onBatchExport || batchSelection.length === 0 || batchBusy) return;
+    setBatchBusy(true);
+    setBatchError("");
+    setBatchReport(null);
+    try {
+      const report = await onBatchExport(batchSelection, batchFormat);
+      if (report) setBatchReport(report);
+    } catch (error) {
+      setBatchError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+  const allBooksSelected = books.length > 0 && batchSelection.length === books.length;
 
   const closeMenu = (restoreFocus = false) => {
     const closingBookId = menuBookId;
@@ -532,6 +610,7 @@ export function LibraryScreen({ books, selectedBookId, creating, deletingBookId,
         </select>
         {hasFilters && <button type="button" className="books-plan-reset" onClick={clearFilters}><X size={14} /> Clear filters</button>}
         <span className="books-library-results" aria-live="polite">{filtered.length} of {books.length}</span>
+        {onBatchExport && <button type="button" className="books-library-batch-export" onClick={openBatchExport}><Download size={14} /> Batch export</button>}
       </div>}
       {books.length === 0 ? (
         <button className="books-empty-card" onClick={onNew}>
@@ -586,6 +665,39 @@ export function LibraryScreen({ books, selectedBookId, creating, deletingBookId,
           })}
         </div>
       )}
+      {batchOpen && onBatchExport && <div className="modal-overlay books-batch-export-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) closeBatchExport(); }}>
+        <section className="books-batch-export-dialog" role="dialog" aria-modal="true" aria-labelledby="books-batch-export-title">
+          <div className="books-batch-export-head">
+            <div>
+              <span className="books-eyebrow"><Download size={13} /> Batch export</span>
+              <h2 id="books-batch-export-title">Send a shelf to readers.</h2>
+              <p>Prepare selected manuscripts with the same publishing checks used by Export Studio.</p>
+            </div>
+            <button className="books-new-close" onClick={closeBatchExport} disabled={batchBusy} aria-label="Close batch export dialog"><X size={15} /></button>
+          </div>
+          {!batchReport ? <>
+            <label className="books-batch-export-format"><span>Output format</span><select value={batchFormat} onChange={(event) => setBatchFormat(event.target.value as BookExportFormat)} disabled={batchBusy}>{BATCH_EXPORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+            <div className="books-batch-export-selection">
+              <div className="books-batch-export-selection-head"><strong>{batchSelection.length} of {books.length} selected</strong><button type="button" onClick={() => setBatchSelection(allBooksSelected ? [] : books.map((book) => book.id))}>{allBooksSelected ? "Clear all" : "Select all"}</button></div>
+              <div className="books-batch-export-list" role="group" aria-label="Manuscripts to export">
+                {books.map((book) => <label key={book.id} className={`books-batch-export-book ${batchSelection.includes(book.id) ? "selected" : ""}`}><input type="checkbox" checked={batchSelection.includes(book.id)} onChange={() => toggleBatchBook(book.id)} disabled={batchBusy} /><span><strong>{book.title || "Untitled manuscript"}</strong><small>{book.genre || "Manuscript"} · {TRIM_SIZES.find((size) => size.value === book.trim_size)?.label ?? book.trim_size}</small></span></label>)}
+              </div>
+            </div>
+            {batchError && <p className="books-batch-export-error" role="alert">{batchError}</p>}
+            <div className="books-batch-export-foot"><button className="books-new-cancel" onClick={closeBatchExport} disabled={batchBusy}>Cancel</button><button className="books-primary-action" onClick={() => void submitBatchExport()} disabled={batchBusy || batchSelection.length === 0}><Download size={14} /> {batchBusy ? "Exporting…" : `Export ${batchSelection.length || "selected"}`}</button></div>
+          </> : <>
+            {(() => {
+              const successful = batchReport.results.filter((result) => !result.error).length;
+              const failed = batchReport.results.length - successful;
+              return <>
+                <div className="books-batch-export-summary"><strong>{successful} exported{failed ? ` · ${failed} failed` : ""}</strong><small>{batchReport.directory ? `Saved to ${batchReport.directory}` : "Downloads started in the browser."}</small></div>
+                <div className="books-batch-export-results" aria-live="polite">{batchReport.results.map((result) => <div key={result.bookId} className={`books-batch-export-result ${result.error ? "failed" : "success"}`}><span className="books-batch-export-result-icon">{result.error ? <X size={13} /> : <Check size={13} />}</span><span><strong>{result.title}</strong><small>{result.error || `${result.filename} · ${Math.max(0, result.bytes ?? 0).toLocaleString()} bytes`}</small></span></div>)}</div>
+                <div className="books-batch-export-foot"><button className="books-primary-action" onClick={closeBatchExport}>Done</button></div>
+              </>;
+            })()}
+          </>}
+        </section>
+      </div>}
     </div>
   );
 }
@@ -869,7 +981,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
        </aside>
        <main className="books-main">
          {screen !== "manuscript" && screen !== "cover" && <div className="books-main-header"><div className="books-breadcrumb"><button onClick={() => switchScreen("library")}>Books Studio</button>{selectedBook && <><ChevronRight size={13} /><strong>{selectedBook.title || "Untitled manuscript"}</strong></>}</div>{selectedBook && <div className="books-header-actions"><span className={`book-status-pill ${selectedBook.status}`}>{selectedBook.status.replace("revising", "in revision")}</span><button className="books-header-icon" onClick={() => switchScreen("settings")} title="Book settings" aria-label="Book settings"><Settings2 size={15} /></button></div>}</div>}
-            {!selectedBook && screen !== "library" ? <div className="books-no-selection"><ArrowLeft size={20} /><h2>Choose a manuscript first.</h2><button className="books-primary-action" onClick={() => switchScreen("library")}>Back to library</button></div> : screen === "library" ? <LibraryScreen books={books} selectedBookId={selectedBookId} creating={creatingBook} deletingBookId={deletingBookId} onNew={() => void newBook()} onOpen={(id) => void openBook(id)} onOpenScreen={(id, next) => void openBookScreen(id, next)} onDelete={(book) => void removeBook(book)} /> : selectedBook && screen === "manuscript" ? <ManuscriptScreen book={selectedBook} chapters={orderedChapters} activeChapter={activeChapter} focusMode={editorFocusMode} onFocusModeChange={setEditorFocusMode} onOpenOutline={() => switchScreen("outline")} onOpenSettings={() => switchScreen("settings")} onOpenScreen={switchScreen} onOpenBook={(id) => void openBook(id)} onNotesAction={onNotesAction} onNewChapter={() => void newChapter()} onNavigateSection={navigateSection} onOpenChapter={openChapter} location={manuscriptLocation} onLocationHandled={() => setManuscriptLocation(undefined)} onOpenPlan={() => switchScreen("plan")} onOpenExport={() => switchScreen("export")} /> : selectedBook && screen === "cover" ? <CoverScreen book={selectedBook} chapters={orderedChapters} onOpenChapter={openChapter} onNavigate={switchScreen} /> : selectedBook && screen === "outline" ? <OutlineScreen book={selectedBook} chapters={chapters} onNewChapter={(kind) => void newChapter(kind)} onOpenMatter={openMatter} onOpenChapter={openChapter} /> : selectedBook && screen === "plan" ? <PlanScreen book={selectedBook} chapters={chapters} activeChapterId={activeChapterId} onNewChapter={() => void newChapter()} onOpenChapter={openChapter} /> : selectedBook && screen === "settings" ? <SettingsScreen book={selectedBook} chapters={chapters} focus={settingsFocus} /> : selectedBook ? <ExportScreen key={selectedBook.id} book={selectedBook} chapters={chapters} onNavigate={switchScreen} onOpenChapter={openChapter} /> : null}
+            {!selectedBook && screen !== "library" ? <div className="books-no-selection"><ArrowLeft size={20} /><h2>Choose a manuscript first.</h2><button className="books-primary-action" onClick={() => switchScreen("library")}>Back to library</button></div> : screen === "library" ? <LibraryScreen books={books} selectedBookId={selectedBookId} creating={creatingBook} deletingBookId={deletingBookId} onNew={() => void newBook()} onOpen={(id) => void openBook(id)} onOpenScreen={(id, next) => void openBookScreen(id, next)} onDelete={(book) => void removeBook(book)} onBatchExport={(ids, format) => runBookBatchExport(books, ids, format)} /> : selectedBook && screen === "manuscript" ? <ManuscriptScreen book={selectedBook} chapters={orderedChapters} activeChapter={activeChapter} focusMode={editorFocusMode} onFocusModeChange={setEditorFocusMode} onOpenOutline={() => switchScreen("outline")} onOpenSettings={() => switchScreen("settings")} onOpenScreen={switchScreen} onOpenBook={(id) => void openBook(id)} onNotesAction={onNotesAction} onNewChapter={() => void newChapter()} onNavigateSection={navigateSection} onOpenChapter={openChapter} location={manuscriptLocation} onLocationHandled={() => setManuscriptLocation(undefined)} onOpenPlan={() => switchScreen("plan")} onOpenExport={() => switchScreen("export")} /> : selectedBook && screen === "cover" ? <CoverScreen book={selectedBook} chapters={orderedChapters} onOpenChapter={openChapter} onNavigate={switchScreen} /> : selectedBook && screen === "outline" ? <OutlineScreen book={selectedBook} chapters={chapters} onNewChapter={(kind) => void newChapter(kind)} onOpenMatter={openMatter} onOpenChapter={openChapter} /> : selectedBook && screen === "plan" ? <PlanScreen book={selectedBook} chapters={chapters} activeChapterId={activeChapterId} onNewChapter={() => void newChapter()} onOpenChapter={openChapter} /> : selectedBook && screen === "settings" ? <SettingsScreen book={selectedBook} chapters={chapters} focus={settingsFocus} /> : selectedBook ? <ExportScreen key={selectedBook.id} book={selectedBook} chapters={chapters} onNavigate={switchScreen} onOpenChapter={openChapter} /> : null}
           </main>
           {selectedBook && screen !== "export" && <PrintBook book={selectedBook} chapters={chapters} toc={selectedToc} />}
            <BooksCommandPalette open={commandOpen} bookTitle={selectedBook ? (selectedBook.title || "Untitled manuscript") : undefined} chapters={orderedChapters} onClose={() => setCommandOpen(false)} onNavigate={requestScreen} onNewChapter={(kind) => void newChapter(kind)} onOpenChapter={requestChapter} />
