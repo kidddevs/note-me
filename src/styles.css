@@ -5646,8 +5646,10 @@ kbd {
   .books-canvas-text-editor { overflow-wrap: anywhere; }
   .books-canvas-text-preview .book-paragraph,
   .books-canvas-text-preview .book-quote,
+  .books-canvas-rich-inner .book-paragraph,
+  .books-canvas-rich-inner .book-quote,
   .books-canvas-text-editor.paragraph,
-  .books-canvas-text-editor.quote { text-align: start; text-align-last: auto; }
+  .books-canvas-text-editor.quote { text-align: start !important; text-align-last: auto !important; }
 }
 
 /* ==========================================================================
