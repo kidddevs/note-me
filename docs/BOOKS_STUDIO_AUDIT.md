@@ -30,6 +30,12 @@ Draft/Revising/Ready state, and opens a chapter directly from its page card or
 section row. This is an editorial planning proof, not a replacement for the
 browser or system print engine's final line wrapping and pagination.
 
+The estimate now follows the same opening sequence as HTML and print: authored
+or synthetic title page, generated contents, standalone front matter, remaining
+ordered sections, and closing matter. The Page map labels itself
+**Export-aligned** so writers can use its ranges to review section order without
+mistaking the estimate for engine-measured final pages.
+
 ## Cover tool upgrades — November 7, 2026
 
 The cover editor now has pointer-driven ordered multi-layer dragging, group

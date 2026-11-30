@@ -108,6 +108,25 @@ test("flat plan expands estimates into facing pages with section ranges", () => 
   assert.equal(plan.spreads.length, plan.estimatedPages === 0 ? 0 : 1 + Math.ceil((plan.estimatedPages - 1) / 2));
 });
 
+test("page map follows the export opening sequence and supplies a synthetic title page", () => {
+  const { bookHtml } = require("./.compiled/src/lib/bookPublishing.js");
+  const chapters = [
+    chapter(1, "The Arrival", "The first story section."),
+    chapter(2, "Title matter", "The authored title copy.", "title_page"),
+    chapter(3, "Masthead", "The issue credits.", "masthead"),
+  ];
+  const authoredPlan = buildBookFlatPlan(book(), chapters);
+  assert.deepEqual(authoredPlan.sections.slice(0, 4).map((section) => section.label), ["Title matter", "Contents", "Masthead", "The Arrival"]);
+
+  const syntheticChapters = [chapter(4, "The Arrival", "The first story section.")];
+  const syntheticPlan = buildBookFlatPlan(book(), syntheticChapters);
+  assert.equal(syntheticPlan.sections[0].id, "matter:title-page");
+  assert.equal(syntheticPlan.sections[0].label, "Title page");
+  const html = bookHtml(book(), syntheticChapters);
+  assert.ok(html.indexOf('class="title-page"') < html.indexOf('class="book-toc"'));
+  assert.ok(html.indexOf('class="book-toc"') < html.indexOf('id="section-4"'));
+});
+
 test("portable exports warn when a manuscript uses an installed font family", () => {
   const custom = book({ font_family: "Avenir Next, Helvetica Neue, sans-serif" });
   const epubChecks = bookExportChecks(custom, [chapter(1, "The Arrival", "A complete opening chapter.")], "epub");

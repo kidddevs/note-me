@@ -1,6 +1,7 @@
 import { layoutForBook, layoutForChapter, type BookLayout } from "./bookLayout";
 import { backMatterSections, buildBookToc, frontMatterSections, orderBookChapters } from "./bookToc";
 import { chapterPageBand, wordCount, type PageBand } from "./bookPublishing";
+import { chapterIsOpeningPage } from "./chapterKinds";
 import { parseChapterWorkflow } from "./bookWorkflow";
 import type { Book, Chapter } from "./types";
 
@@ -119,9 +120,15 @@ export function estimateBookPagination(book: Book, chapters: Chapter[]): BookPag
   const baseLayout = layoutForBook(book);
   const capacity = wordsPerPage(book.trim_size, baseLayout);
   const sections: BookPaginationSection[] = [];
+  const orderedChapters = orderBookChapters(chapters);
+  const titlePageChapter = orderedChapters.find((chapter) => chapterIsOpeningPage(chapter.chapter_kind));
 
-  for (const section of frontMatterSections(book, chapters)) {
-    sections.push(matterSection(section.key, section.title, section.content, "opening", capacity));
+  // Keep the planning order aligned with the explicit title-page, contents,
+  // matter, chapter, and closing sequence used by HTML and print output.
+  if (titlePageChapter) {
+    sections.push(chapterSection(book, titlePageChapter, capacity));
+  } else {
+    sections.push(matterSection("title-page", "Title page", [book.title, book.subtitle, book.author].filter(Boolean).join(" "), "opening", capacity));
   }
 
   const contentsEntries = buildBookToc(book, chapters).length;
@@ -135,7 +142,12 @@ export function estimateBookPagination(book: Book, chapters: Chapter[]): BookPag
     });
   }
 
-  for (const chapter of orderBookChapters(chapters)) {
+  for (const section of frontMatterSections(book, chapters)) {
+    sections.push(matterSection(section.key, section.title, section.content, "opening", capacity));
+  }
+
+  for (const chapter of orderedChapters) {
+    if (chapter.id === titlePageChapter?.id) continue;
     sections.push(chapterSection(book, chapter, capacity));
   }
 

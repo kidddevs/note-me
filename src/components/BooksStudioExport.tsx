@@ -135,8 +135,8 @@ function FlatPlanPreview({ book, chapters, onOpenChapter }: { book: Book; chapte
   }
   return <div className="books-flat-plan-preview">
     <header className="books-flat-plan-heading">
-      <div><span className="books-eyebrow"><LayoutGrid size={13} /> Planning proof</span><h2>Facing-page map</h2><p>{plan.estimatedPages.toLocaleString()} estimated interior pages · {plan.spreadCount.toLocaleString()} spreads</p></div>
-      <span className="books-flat-plan-estimate">Estimate</span>
+      <div><span className="books-eyebrow"><LayoutGrid size={13} /> Planning proof</span><h2>Facing-page map</h2><p>{plan.estimatedPages.toLocaleString()} estimated interior pages · {plan.spreadCount.toLocaleString()} spreads · title → contents → matter → sections</p></div>
+      <span className="books-flat-plan-estimate">Export-aligned</span>
     </header>
     <div className="books-flat-plan-summary"><span><strong>{plan.sections.length}</strong> sections</span><span><strong>{readySections} / {mappedSections}</strong> marked ready</span><span className="books-flat-plan-summary-note">Gutter shown at center</span></div>
     <div className="books-flat-plan-legend" aria-label="Page map status legend">

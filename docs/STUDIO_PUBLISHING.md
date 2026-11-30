@@ -36,7 +36,11 @@ proof. It shows the gutter, estimated page ranges, section order, and each
 chapter's saved Draft/Revising/Ready state; selecting a chapter opens it in the
 manuscript editor. The map intentionally remains separate from the final print
 contract until the browser and system print engines share the same pagination
-model.
+model. Its sequence now follows the reader-facing output contract: authored or
+synthetic title page, generated contents, standalone front matter, remaining
+ordered sections, and closing matter. This keeps the planning ranges useful for
+checking export order even though final line wrapping and multi-page overflow
+remain engine-dependent.
 
 `bookExportChecks` links missing metadata, empty sections and contents gaps to
 settings, writing, or Outline. Portable formats warn when the manuscript uses
