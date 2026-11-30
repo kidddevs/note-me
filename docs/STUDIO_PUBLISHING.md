@@ -102,6 +102,14 @@ wrapping. Section, title-page, contents, and cover boundaries emit modern
 `break-*` rules alongside the legacy `page-break-*` aliases so current and
 older print engines follow the same boundary contract.
 
+Authored paragraph breaks also carry shared `book-break-before` and
+`book-break-after` hooks through the canvas and rendered markup. The hidden
+browser proof translates those hooks from page breaks to column breaks while it
+measures fixed trim-sized columns; standalone HTML and native print retain page
+breaks. This keeps the same authored rule visible in the editor, measurable in
+the browser proof, and printable in the final portal without pretending that
+the browser's line wrapping is the native PDF contract.
+
 Cover Designer's **Use estimate** action consumes this same reader-facing page
 plan rather than a separate word-only approximation. The Print setup card shows
 the current cover-spine page count beside the page-map estimate, including

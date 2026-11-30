@@ -950,6 +950,7 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
     base,
     style.dropCap ? "has-drop-cap" : "",
     preset ? `book-style-${preset.id}` : "",
+    ...paginationStyleClassNames(style),
   ].filter(Boolean).join(" ");
   const styledAttributes = (presentation: RichPresentation, style?: BookTextStyle) => {
     return styleAttribute([
@@ -1058,7 +1059,9 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
         html.push(`<${list}>`);
       }
       const preset = presetFor(presentations[lineIndex]);
-      html.push(`<li${styledAttributes(presentations[lineIndex], preset?.style ?? typography.paragraph)}>${inlineHtml((bullet ?? numbered)![1], freeLayout)}</li>`);
+      const style = preset?.style ?? typography.paragraph;
+      const classes = paginationStyleClassNames(style);
+      html.push(`<li${classes.length ? ` class="${classes.join(" ")}"` : ""}${styledAttributes(presentations[lineIndex], style)}>${inlineHtml((bullet ?? numbered)![1], freeLayout)}</li>`);
     } else if (trimmed.startsWith(">")) {
       flushParagraph();
       closeList();
@@ -2100,6 +2103,14 @@ function paginationStyleDeclarations(style: BookTextStyle) {
     `break-after:${style.breakAfter ? "page" : style.keepWithNext ? "avoid" : "auto"}`,
     `break-before:${style.breakBefore ? "page" : "auto"}`,
   ].join(";");
+}
+
+/** Shared semantic hooks for authored page-break rules across canvas and exports. */
+export function paginationStyleClassNames(style: BookTextStyle) {
+  return [
+    style.breakBefore ? "book-break-before" : "",
+    style.breakAfter ? "book-break-after" : "",
+  ].filter(Boolean);
 }
 
 export function typographyCss(layout: BookLayout, scope = "") {

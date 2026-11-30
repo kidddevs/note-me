@@ -804,6 +804,19 @@ test("role typography carries pagination rules into HTML, EPUB, and scoped print
   assert.match(typographyCss({ ...DEFAULT_BOOK_LAYOUT, typography }, ".book-print-content"), /.book-print-content \.book-paragraph\{[^}]*break-before:page/);
 });
 
+test("pagination break markers share semantic classes with the canvas", () => {
+  const typography = {
+    ...DEFAULT_BOOK_TYPOGRAPHY,
+    paragraph: {
+      ...DEFAULT_BOOK_TYPOGRAPHY.paragraph,
+      breakBefore: true,
+      breakAfter: true,
+    },
+  };
+  const html = markdownToHtml("A paragraph with an authored page boundary.", undefined, typography);
+  assert.match(html, /class="book-paragraph book-break-before book-break-after"/);
+});
+
 test("inline underline and strikethrough survive Markdown rendering", () => {
   const html = markdownToHtml("A ~~struck~~ note with ++underlined++ words.");
   assert.match(html, /<s>struck<\/s>/);

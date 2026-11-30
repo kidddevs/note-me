@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { DEFAULT_BOOK_TYPOGRAPHY, type BookLayout, type BookParagraphStyle, type BookTextRole, type BookTextStyle, type BookTypography } from "./bookLayout";
-import { fontCss } from "./bookPublishing";
+import { fontCss, paginationStyleClassNames } from "./bookPublishing";
 
 export function paragraphStyleById(layout: BookLayout, id?: string) {
   if (!id) return null;
@@ -33,6 +33,7 @@ export function textStyleClasses(style: BookTextStyle | null) {
   if (style.keepWithNext) classes.push("styled-keep-next");
   if (style.breakBefore) classes.push("styled-break-before");
   if (style.breakAfter) classes.push("styled-break-after");
+  classes.push(...paginationStyleClassNames(style));
   if (style.hangingPunctuation) classes.push("styled-hanging-punctuation");
   return classes.join(" ");
 }
