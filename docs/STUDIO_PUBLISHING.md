@@ -49,6 +49,13 @@ the current cover-spine page count beside the page-map estimate, including
 contents, matter, and visual blocks, so a deliberately custom page count remains
 visible as a mismatch instead of silently changing the spine.
 
+Free-layout sections carry their saved X/Y/height/Z frames into styled HTML,
+EPUB, and the system print portal. `wrapFreeLayoutHtml` gives those sections a
+trim-aware relative container and `freeLayoutCss` establishes the matching
+container query coordinate system used by the editor. DOCX intentionally stays
+flow-oriented: Word receives the authored block order and compatible content,
+not arbitrary canvas coordinates.
+
 `bookExportChecks` links missing metadata, empty sections and contents gaps to
 settings, writing, or Outline. Portable formats warn when the manuscript uses
 an installed/custom family. The default keeps only the family name, so the

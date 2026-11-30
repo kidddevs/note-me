@@ -4906,6 +4906,8 @@ textarea:focus-visible,
 .books-interior-preview article h6 { margin: 1.2em 0 .65em; font-family: var(--book-font); line-height: 1.15; }
 .books-interior-preview article p { margin: 0 0 var(--book-paragraph-spacing); text-align: justify; }
 .books-interior-preview article blockquote { margin: 1em 1.5em; font-style: italic; }
+.books-interior-preview .book-free-layout { position: relative; display: block; min-height: 1px; container-type: inline-size; }
+.books-interior-preview .book-free-layout > * { box-sizing: border-box; }
 .books-interior-preview article ul,
 .books-interior-preview article ol { padding-left: 1.4em; }
 .books-interior-preview article img { display: block; max-width: 100%; height: auto; margin: 1em auto; }

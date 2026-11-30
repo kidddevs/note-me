@@ -129,7 +129,7 @@ keeps the spread on its own sheet and the interior text selectable. See
 
 2. **Image craft.** Shared source reuse, focal crop control, photo credits and library source notes are implemented for pages and covers. Caption placement, richer page-image grading and bleed-aware pagination remain.
 3. **Print packaging.** Bleed settings, crop/registration marks, PDF preflight, embedded-font checks, and page-count parity between the canvas and print output.
-4. **Free-layout export fidelity.** Widths and alignment now travel, but free X/Y placement and full-bleed pages still flatten in some exported formats.
+4. **Free-layout export fidelity.** Styled HTML, EPUB and the system print proof now carry saved X/Y/height/Z canvas frames inside a trim-aware page container. DOCX remains a reflowable Word handoff and preserves source order rather than arbitrary canvas coordinates; full-bleed pagination and consumer-specific proof still remain.
 5. **More page masters.** Photo essay, recipe, advertisement, and opening-spread masters on top of the current feature, department, contents, cover, full-bleed, and colophon set.
 
 ### P2 — newsroom and studio workflow

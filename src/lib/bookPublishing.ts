@@ -485,16 +485,44 @@ export function imageFrameAspectRatio(presentation: ImagePresentation): number |
   return presentation.sourceWidth && presentation.sourceHeight ? presentation.sourceWidth / presentation.sourceHeight : undefined;
 }
 
-function imageFrameCss(presentation: ImagePresentation) {
+function publishingPresentationStyles(presentation: RichPresentation | ImagePresentation, freeLayout: boolean, options: { alwaysWidth?: boolean; maxWidth?: boolean; alignMargins?: boolean } = {}) {
+  const width = presentation.bleed ? 100 : presentation.width;
   const styles: string[] = [];
-  if (presentation.height) styles.push(`aspect-ratio:${presentation.width}/${presentation.height}`);
+  if (freeLayout) {
+    const left = presentation.bleed ? 0 : richPresentationLeft(presentation);
+    styles.push(`position:absolute`, `top:${presentation.y ?? 0}cqw`, `left:${left}%`, `width:${width}%`, "max-width:none", "margin:0");
+    if (presentation.height !== undefined) styles.push(`height:${presentation.height}cqw`);
+    if (presentation.z !== undefined) styles.push(`z-index:${Math.round(presentation.z + 100)}`);
+  } else {
+    if (options.maxWidth) styles.push(`max-width:${width}%`);
+    else if (options.alwaysWidth || width !== 100 || presentation.bleed) styles.push(`width:${width}%`);
+    if (options.alignMargins && presentation.x !== undefined) {
+      styles.push(`margin-left:${richPresentationLeft(presentation)}%`, "margin-right:auto");
+    } else if (options.alignMargins && presentation.align === "center") {
+      styles.push("margin-left:auto", "margin-right:auto");
+    } else if (options.alignMargins && presentation.align === "right") {
+      styles.push("margin-left:auto", "margin-right:0");
+    } else if (options.alignMargins && (width !== 100 || presentation.bleed)) {
+      styles.push("margin-left:0", "margin-right:auto");
+    }
+  }
+  return styles;
+}
+
+function styleAttribute(styles: string[]) {
+  return styles.length ? ` style="${styles.join(";")}"` : "";
+}
+
+function imageFrameCss(presentation: ImagePresentation, freeLayout = false) {
+  const styles: string[] = [];
+  if (presentation.height) styles.push(freeLayout ? `height:${presentation.height}cqw` : `aspect-ratio:${presentation.width}/${presentation.height}`);
   if (presentation.backgroundColor) styles.push(`background-color:${presentation.backgroundColor}`);
   if (presentation.cornerRadius !== undefined) styles.push(`border-radius:${presentation.cornerRadius}px`);
   if (presentation.borderWidth) styles.push(`border:${presentation.borderWidth}px ${presentation.borderStyle ?? "solid"} ${/^#[0-9a-f]{3,8}$/i.test(presentation.borderColor ?? "") ? presentation.borderColor : "var(--book-accent,#a56b3e)"}`);
   if (presentation.opacity !== undefined) styles.push(`opacity:${presentation.opacity}`);
   if (presentation.rotation) styles.push(`transform:rotate(${presentation.rotation}deg)`);
   if (presentation.shadow && presentation.shadow !== "none") styles.push(`box-shadow:${presentation.shadow === "soft" ? "0 6px 18px rgba(0,0,0,.12)" : presentation.shadow === "medium" ? "0 12px 30px rgba(0,0,0,.18)" : "0 18px 46px rgba(0,0,0,.26)"}`);
-  return styles.length ? ` style="${styles.join(";")}"` : "";
+  return styleAttribute(styles);
 }
 
 export function parseImageLine(line: string) {
@@ -526,7 +554,7 @@ function inlineTextHtml(value: string) {
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label: string, source: string) => /^(?:https?:\/\/|mailto:|#)/i.test(source) ? `<a href="${source}">${label}</a>` : label);
 }
 
-function inlineHtml(value: string) {
+function inlineHtml(value: string, freeLayout = false) {
   // Parse image sources/details before inline emphasis can alter their attributes.
   let cursor = 0;
   let html = "";
@@ -541,19 +569,20 @@ function inlineHtml(value: string) {
     const presentation = parseImageAttributes(attributes);
     const frameClass = presentation.frame === "none" ? "" : ` frame-${presentation.frame}`;
     const flowClass = `${presentation.wrap ? ` wrap-${presentation.wrap}` : ""}${presentation.bleed ? " bleed" : ""}`;
-    const wrapStyle = presentation.wrap ? `;margin-${presentation.wrap === "left" ? "right" : "left"}:${presentation.wrapGap ?? 1.4}em` : "";
+    const styles = publishingPresentationStyles(presentation, freeLayout, { alwaysWidth: true });
+    if (!freeLayout && presentation.wrap) styles.push(`margin-${presentation.wrap === "left" ? "right" : "left"}:${presentation.wrapGap ?? 1.4}em`);
     const position = `${(presentation.focusX ?? 0.5) * 100}% ${(presentation.focusY ?? 0.5) * 100}%`;
     const caption = [presentation.caption ? escapeHtml(presentation.caption) : "", presentation.credit ? `<span class="book-image-credit">${escapeHtml(presentation.credit)}</span>` : ""].filter(Boolean).join("");
-    html += `<figure class="book-figure align-${presentation.align}${flowClass}" style="width:${presentation.width}%${wrapStyle}"><span class="book-image-frame radius-${presentation.radius} aspect-${presentation.aspect} fit-${presentation.fit}${frameClass}"${imageFrameCss(presentation)}><img class="book-image" src="${escapeHtml(source)}" alt="${escapeHtml(alt)}" loading="lazy" style="object-position:${position}" /></span>${caption ? `<figcaption>${caption}</figcaption>` : ""}</figure>`;
+    html += `<figure class="book-figure align-${presentation.align}${flowClass}"${styleAttribute(styles)}><span class="book-image-frame radius-${presentation.radius} aspect-${presentation.aspect} fit-${presentation.fit}${frameClass}"${imageFrameCss(presentation, freeLayout)}><img class="book-image" src="${escapeHtml(source)}" alt="${escapeHtml(alt)}" loading="lazy" style="object-position:${position}" /></span>${caption ? `<figcaption>${caption}</figcaption>` : ""}</figure>`;
   }
   return html + inlineTextHtml(value.slice(cursor));
 }
 
-function paragraphInlineHtml(value: string, style: BookTextStyle) {
-  if (style.nestedStyle === "none" || style.nestedWords < 1) return inlineHtml(value);
+function paragraphInlineHtml(value: string, style: BookTextStyle, freeLayout = false) {
+  if (style.nestedStyle === "none" || style.nestedWords < 1) return inlineHtml(value, freeLayout);
   let words = style.nestedWords;
   const nestedClass = `book-nested-style nested-${style.nestedStyle}`;
-  return inlineHtml(value).split(/(<[^>]*>)/g).map((part) => {
+  return inlineHtml(value, freeLayout).split(/(<[^>]*>)/g).map((part) => {
     if (part.startsWith("<")) return part;
     return part.replace(/\S+/g, (word) => {
       if (words < 1) return word;
@@ -731,14 +760,14 @@ function tableAlignments(separator: string) {
   return splitTableCells(separator).map((cell): TableAlign => cell.startsWith(":") ? (cell.endsWith(":") ? "center" : "left") : cell.endsWith(":") ? "right" : "left");
 }
 
-function renderTable(lines: string[], options: TableData = { caption: "", align: "left", striped: false, compact: false, width: 100 }) {
+function renderTable(lines: string[], options: TableData = { caption: "", align: "left", striped: false, compact: false, width: 100 }, freeLayout = false) {
   if (lines.length < 2 || !tableSeparator(lines[1])) return `<pre class="rich-block-fallback">${escapeHtml(lines.join("\n"))}</pre>`;
   const headers = splitTableCells(lines[0]);
   const alignments = tableAlignments(lines[1]);
   const rows = lines.slice(2).filter(tableRow).map(splitTableCells);
   const classes = ["rich-table", `align-${options.align}`, options.striped ? "striped" : "", options.compact ? "compact" : ""].filter(Boolean).join(" ");
   const cellStyle = (index: number) => ` style="text-align:${alignments[index] ?? "left"}"`;
-  return `<figure class="rich-table-figure align-${options.align}" style="max-width:${options.width}%">${options.caption ? `<figcaption>${inlineHtml(options.caption)}</figcaption>` : ""}<div class="rich-table-scroll"><table class="${classes}"><thead><tr>${headers.map((header, index) => `<th scope="col"${cellStyle(index)}>${inlineHtml(header)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${headers.map((_header, index) => `<td${cellStyle(index)}>${inlineHtml(row[index] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div></figure>`;
+  return `<figure class="rich-table-figure align-${options.align}"${styleAttribute(publishingPresentationStyles(options, freeLayout, { maxWidth: true }))}>${options.caption ? `<figcaption>${inlineHtml(options.caption)}</figcaption>` : ""}<div class="rich-table-scroll"><table class="${classes}"><thead><tr>${headers.map((header, index) => `<th scope="col"${cellStyle(index)}>${inlineHtml(header)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${headers.map((_header, index) => `<td${cellStyle(index)}>${inlineHtml(row[index] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div></figure>`;
 }
 
 function chartNumber(value: number) {
@@ -754,7 +783,7 @@ function chartDonutPath(cx: number, cy: number, radius: number, start: number, e
   return `M ${cx} ${cy} L ${startX.toFixed(2)} ${startY.toFixed(2)} A ${radius} ${radius} 0 ${largeArc} 1 ${endX.toFixed(2)} ${endY.toFixed(2)} Z`;
 }
 
-function renderChart(data: ChartData) {
+function renderChart(data: ChartData, freeLayout = false) {
   const colors = CHART_PALETTES[data.palette];
   const width = 620;
   const height = data.type === "stat" ? 260 : 330;
@@ -804,17 +833,17 @@ function renderChart(data: ChartData) {
     marks = `<text x="${width / 2}" y="${top + 103}" text-anchor="middle" class="chart-stat-value">${escapeHtml(chartNumber(first))}</text><text x="${width / 2}" y="${top + 135}" text-anchor="middle" class="chart-stat-label">${escapeHtml(data.labels[0] ?? "Value")}</text>`;
   }
   const legend = data.showLegend ? `<div class="rich-chart-legend">${data.series.map((series, index) => `<span><i style="background:${colors[index % colors.length]}"></i>${escapeHtml(series.name)}</span>`).join("")}</div>` : "";
-  return `<figure class="rich-chart rich-chart-${data.type} align-${data.align}" style="max-width:${data.width}%">${data.title ? `<figcaption><strong>${escapeHtml(data.title)}</strong>${data.subtitle ? `<small>${escapeHtml(data.subtitle)}</small>` : ""}</figcaption>` : ""}<svg class="rich-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(data.title || `${data.type} chart`)}">${grid}${marks}${labels}</svg>${legend}</figure>`;
+  return `<figure class="rich-chart rich-chart-${data.type} align-${data.align}"${styleAttribute(publishingPresentationStyles(data, freeLayout, { maxWidth: true }))}>${data.title ? `<figcaption><strong>${escapeHtml(data.title)}</strong>${data.subtitle ? `<small>${escapeHtml(data.subtitle)}</small>` : ""}</figcaption>` : ""}<svg class="rich-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(data.title || `${data.type} chart`)}">${grid}${marks}${labels}</svg>${legend}</figure>`;
 }
 
-function renderCallout(body: string, typography: BookTypography = DEFAULT_BOOK_TYPOGRAPHY) {
+function renderCallout(body: string, typography: BookTypography = DEFAULT_BOOK_TYPOGRAPHY, freeLayout = false) {
   const parsed = richJsonLine(body);
   const options = objectValue(parsed.value) ? parsed.value : {};
   const contentLines = body.split(/\r?\n/).filter((_line, index) => index !== parsed.index);
   const tone = ["note", "tip", "warning", "quote"].includes(String(options.tone)) ? String(options.tone) : "note";
   const title = typeof options.title === "string" ? options.title : "Note";
   const presentation = richPresentationFromValue(options);
-  return `<aside class="rich-callout ${tone} align-${presentation.align}" style="max-width:${presentation.width}%"><strong>${escapeHtml(title)}</strong><div>${markdownToHtml(contentLines.join("\n"), undefined, typography)}</div></aside>`;
+  return `<aside class="rich-callout ${tone} align-${presentation.align}"${styleAttribute(publishingPresentationStyles(presentation, freeLayout, { maxWidth: true }))}><strong>${escapeHtml(title)}</strong><div>${markdownToHtml(contentLines.join("\n"), undefined, typography)}</div></aside>`;
 }
 
 export function tableDataFromValue(value: unknown): TableData {
@@ -833,19 +862,20 @@ export function tableDataFromValue(value: unknown): TableData {
   };
 }
 
-function renderRichBlock(kind: RichBlockKind, body: string, typography: BookTypography = DEFAULT_BOOK_TYPOGRAPHY) {
+function renderRichBlock(kind: RichBlockKind, body: string, typography: BookTypography = DEFAULT_BOOK_TYPOGRAPHY, freeLayout = false) {
   if (kind === "chart") {
     const data = chartDataFromJson(body);
-    return data ? renderChart(data) : `<pre class="rich-block-fallback">${escapeHtml(body)}</pre>`;
+    return data ? renderChart(data, freeLayout) : `<pre class="rich-block-fallback">${escapeHtml(body)}</pre>`;
   }
-  if (kind === "callout") return renderCallout(body, typography);
+  if (kind === "callout") return renderCallout(body, typography, freeLayout);
   const parsed = richJsonLine(body);
   const options = tableDataFromValue(parsed.value);
   const lines = body.split(/\r?\n/).filter((_line, index) => index !== parsed.index);
-  return renderTable(lines, options);
+  return renderTable(lines, options, freeLayout);
 }
 
 export function markdownToHtml(markdown: string, anchorPrefix?: string, typography: BookTypography = DEFAULT_BOOK_TYPOGRAPHY, paragraphStyles: BookParagraphStyle[] = []) {
+  const freeLayout = chapterUsesFreeLayout(markdown);
   const parsedLines = normalizeRichBlockBoundaries(stripCanvasModeMarkers(markdown))
     .replace(/\r\n/g, "\n")
     .split("\n")
@@ -870,18 +900,7 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
     preset ? `book-style-${preset.id}` : "",
   ].filter(Boolean).join(" ");
   const styledAttributes = (presentation: RichPresentation) => {
-    const styles: string[] = [];
-    if (presentation.width !== 100 || presentation.bleed) styles.push(`width:${presentation.bleed ? 100 : presentation.width}%`);
-    if (presentation.x !== undefined) {
-      styles.push(`margin-left:${richPresentationLeft(presentation)}%`, "margin-right:auto");
-    } else if (presentation.align === "center") {
-      styles.push("margin-left:auto", "margin-right:auto");
-    } else if (presentation.align === "right") {
-      styles.push("margin-left:auto", "margin-right:0");
-    } else if (presentation.width !== 100 || presentation.bleed) {
-      styles.push("margin-left:0", "margin-right:auto");
-    }
-    return styles.length ? ` style="${styles.join(";")}"` : "";
+    return styleAttribute(publishingPresentationStyles(presentation, freeLayout, { alignMargins: true }));
   };
 
   const closeList = () => {
@@ -896,7 +915,7 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
       const style = preset?.style ?? typography.paragraph;
       const classes = styledClass("book-paragraph", preset, style);
       if (paragraph.join("").replace(/\u200B/g, "").trim()) {
-        html.push(`<p class="${classes}"${styledAttributes(paragraphPresentation)}>${paragraphInlineHtml(paragraph.join(" "), style)}</p>`);
+        html.push(`<p class="${classes}"${styledAttributes(paragraphPresentation)}>${paragraphInlineHtml(paragraph.join(" "), style, freeLayout)}</p>`);
       }
       paragraph = [];
       paragraphPresentation = DEFAULT_RICH_PRESENTATION;
@@ -908,7 +927,7 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
     const trimmed = line.trim();
     if (richBlock) {
       if (trimmed === richBlock.closing) {
-        html.push(renderRichBlock(richBlock.kind, richBlock.lines.join("\n"), typography));
+        html.push(renderRichBlock(richBlock.kind, richBlock.lines.join("\n"), typography, freeLayout));
         richBlock = null;
       } else {
         richBlock.lines.push(line);
@@ -933,7 +952,7 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
         lineIndex += 1;
       }
       lineIndex -= 1;
-      html.push(renderTable(tableLines));
+      html.push(renderTable(tableLines, undefined, freeLayout));
       continue;
     }
     if (/^(?:```|~~~)/.test(trimmed)) {
@@ -966,7 +985,7 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
       const headingRole = `heading${level}` as BookTextRole;
       const preset = presetFor(presentations[lineIndex]);
       const style = preset?.style ?? typography[headingRole];
-      html.push(`<h${level} class="${styledClass(`book-heading-${level}`, preset, style)}"${id}${styledAttributes(presentations[lineIndex])}>${paragraphInlineHtml(heading[2], style)}</h${level}>`);
+      html.push(`<h${level} class="${styledClass(`book-heading-${level}`, preset, style)}"${id}${styledAttributes(presentations[lineIndex])}>${paragraphInlineHtml(heading[2], style, freeLayout)}</h${level}>`);
     } else if (/^(---|\*\*\*)$/.test(trimmed)) {
       flushParagraph();
       closeList();
@@ -974,7 +993,7 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
     } else if (parseImageLine(line)) {
       flushParagraph();
       closeList();
-      html.push(inlineHtml(trimmed));
+      html.push(inlineHtml(trimmed, freeLayout));
     } else if (bullet || numbered) {
       flushParagraph();
       const nextList = bullet ? "ul" : "ol";
@@ -983,15 +1002,18 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
         list = nextList;
         html.push(`<${list}>`);
       }
-      html.push(`<li>${inlineHtml((bullet ?? numbered)![1])}</li>`);
+      html.push(`<li${styledAttributes(presentations[lineIndex])}>${inlineHtml((bullet ?? numbered)![1], freeLayout)}</li>`);
     } else if (trimmed.startsWith(">")) {
       flushParagraph();
       closeList();
       const preset = presetFor(presentations[lineIndex]);
       const style = preset?.style ?? typography.quote;
-      html.push(`<blockquote class="${styledClass("book-quote", preset, style)}"${styledAttributes(presentations[lineIndex])}>${paragraphInlineHtml(trimmed.replace(/^>\s?/, ""), style)}</blockquote>`);
+      html.push(`<blockquote class="${styledClass("book-quote", preset, style)}"${styledAttributes(presentations[lineIndex])}>${paragraphInlineHtml(trimmed.replace(/^>\s?/, ""), style, freeLayout)}</blockquote>`);
     } else {
-      if (presentations[lineIndex].styleId) paragraphPresentation = presentations[lineIndex];
+      const presentation = presentations[lineIndex];
+      if (presentation.styleId || presentation.width !== 100 || presentation.align !== "left" || presentation.x !== undefined || presentation.y !== undefined || presentation.height !== undefined || presentation.z !== undefined || presentation.bleed) {
+        paragraphPresentation = presentation;
+      }
       paragraph.push(trimmed);
     }
   }
@@ -1476,7 +1498,7 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
   const coverPage = layout.cover.enabled ? coverPageHtml(book, layout) : "";
   const orderedChapters = orderBookChapters(chapters);
   const chapterLayouts = new Map(orderedChapters.map((chapter) => [chapter.id, layoutForChapter(book, chapter)]));
-  const renderMarkdown = (value: string, prefix?: string, pageLayout: BookLayout = layout) => markdownToHtml(value, prefix, pageLayout.typography, pageLayout.paragraphStyles);
+  const renderMarkdown = (value: string, prefix?: string, pageLayout: BookLayout = layout) => wrapFreeLayoutHtml(value, markdownToHtml(value, prefix, pageLayout.typography, pageLayout.paragraphStyles), book.trim_size);
   const pageRules = sectionPageRules(book, orderedChapters, chapterLayouts);
   const subtitle = book.subtitle ? `<p class="subtitle">${escapeHtml(book.subtitle)}</p>` : "";
   const author = book.author ? `<p class="author">${escapeHtml(book.author)}</p>` : "";
@@ -1525,7 +1547,7 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
 ${pageRules}
 ${embeddedFontsCss}
 * { box-sizing: border-box; }
- body { --document-accent: ${layout.accentColor}; margin: 0; color: #24211e; background-color: ${layout.pageColor}; ${pagePatternBackgroundCss(layout)} print-color-adjust: exact; -webkit-print-color-adjust: exact; font-family: ${fontCss(book.font_family)}; font-size: ${book.font_size}pt; line-height: ${book.line_height}; } ${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${coverCss()}
+ body { --document-accent: ${layout.accentColor}; margin: 0; color: #24211e; background-color: ${layout.pageColor}; ${pagePatternBackgroundCss(layout)} print-color-adjust: exact; -webkit-print-color-adjust: exact; font-family: ${fontCss(book.font_family)}; font-size: ${book.font_size}pt; line-height: ${book.line_height}; } ${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${freeLayoutCss(book.trim_size)}${coverCss()}
 .title-page { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; text-align: center; page-break-after: always; }
 h1 { margin: 0; font-size: 2.6em; line-height: 1.05; } .subtitle { margin: 1.3em 0 0; font-size: 1.15em; } .author { margin-top: 5em; font-size: .9em; text-transform: uppercase; letter-spacing: .16em; }
  .chapter, .book-matter { max-width: 100%; } .page-break { page-break-before: always; } .chapter-kicker { color: #8b6a43; font-size: .7em; letter-spacing: .18em; text-transform: uppercase; } h2 { margin: .45em 0 1.6em; font-size: 1.8em; } p { margin: 0 0 ${book.paragraph_spacing}em; text-align: justify; } img { display: block; max-width: 100%; height: auto; margin: 1.4em auto; } blockquote { margin: 1.4em 2em; font-style: italic; } .scene-break { margin: 1.8em 0; text-align: center; letter-spacing: .6em; } .book-toc { page-break-after: always; } .book-toc li { margin: .35em 0; margin-left: calc(var(--toc-indent) * 1.2em); list-style: none; } .book-chrome { margin: 0 0 2em; font-size: .68em; letter-spacing: .08em; text-transform: uppercase; } .book-chrome-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1em; min-height: 1.4em; } .book-chrome-row span:nth-child(2) { text-align: center; } .book-chrome-row span:last-child { text-align: right; } .book-chrome-row.footer { margin-top: .7em; color: #6f6259; }
@@ -1864,7 +1886,7 @@ export async function bookEpub(book: Book, chapters: Chapter[], options: BookPub
   const coverPage = layout.cover.enabled ? await embedBundledCoverImages(coverPageHtml(book, layout)) : "";
   const orderedChapters = orderBookChapters(chapters);
   const chapterLayouts = new Map(orderedChapters.map((chapter) => [chapter.id, layoutForChapter(book, chapter)]));
-  const renderMarkdown = (value: string, prefix?: string, pageLayout: BookLayout = layout) => markdownToHtml(value, prefix, pageLayout.typography, pageLayout.paragraphStyles);
+  const renderMarkdown = (value: string, prefix?: string, pageLayout: BookLayout = layout) => wrapFreeLayoutHtml(value, markdownToHtml(value, prefix, pageLayout.typography, pageLayout.paragraphStyles), book.trim_size);
   const chapterFiles: Record<string, Uint8Array> = {};
   const epubImages = new Map<string, string>();
   const manifest: string[] = [];
@@ -1876,7 +1898,7 @@ export async function bookEpub(book: Book, chapters: Chapter[], options: BookPub
     manifest.push(`<item id="font-${index + 1}" href="fonts/${filename}" media-type="${fontMimeType(font.format)}"/>`);
   });
   const epubFontCss = embeddedFontFaceCss(embeddedFonts, (_font, index) => `fonts/font${index + 1}.${embeddedFonts[index].format}`);
-  const epubCss = `${epubFontCss}body{--document-accent:${layout.accentColor};font-family:${fontCss(book.font_family)};font-size:${book.font_size}pt;line-height:${book.line_height};margin:${layout.pageMargins.top}in ${layout.pageMargins.right}in ${layout.pageMargins.bottom}in ${layout.pageMargins.left}in;background-color:${layout.pageColor};${pagePatternBackgroundCss(layout)}}${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}h1{font-size:1.8em}h2{font-size:1.4em}p{margin-bottom:${book.paragraph_spacing}em}img{display:block;max-width:100%;height:auto;margin:1.4em auto}.title-page{text-align:center;margin-top:30vh}.matter{text-align:left}.book-toc li{margin:.35em 0;margin-left:calc(var(--toc-indent) * 1.2em);list-style:none}.book-chrome{margin:0 0 2em;font-size:.68em;letter-spacing:.08em;text-transform:uppercase}.book-chrome-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1em;min-height:1.4em}.book-chrome-row span:nth-child(2){text-align:center}.book-chrome-row span:last-child{text-align:right}.book-chrome-row.footer{margin-top:.7em;color:#6f6259}${coverCss()}`;
+  const epubCss = `${epubFontCss}body{--document-accent:${layout.accentColor};font-family:${fontCss(book.font_family)};font-size:${book.font_size}pt;line-height:${book.line_height};margin:${layout.pageMargins.top}in ${layout.pageMargins.right}in ${layout.pageMargins.bottom}in ${layout.pageMargins.left}in;background-color:${layout.pageColor};${pagePatternBackgroundCss(layout)}}${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${freeLayoutCss(book.trim_size)}h1{font-size:1.8em}h2{font-size:1.4em}p{margin-bottom:${book.paragraph_spacing}em}img{display:block;max-width:100%;height:auto;margin:1.4em auto}.title-page{text-align:center;margin-top:30vh}.matter{text-align:left}.book-toc li{margin:.35em 0;margin-left:calc(var(--toc-indent) * 1.2em);list-style:none}.book-chrome{margin:0 0 2em;font-size:.68em;letter-spacing:.08em;text-transform:uppercase}.book-chrome-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1em;min-height:1.4em}.book-chrome-row span:nth-child(2){text-align:center}.book-chrome-row span:last-child{text-align:right}.book-chrome-row.footer{margin-top:.7em;color:#6f6259}${coverCss()}`;
   const embedImages = (body: string) => body.replace(/(src="|url\(')(data:(image\/(?:png|jpeg|jpg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/=]+))(?="|'\))/gi, (_match, prefix: string, dataUri: string, mime: string, encoded: string) => {
     const existingPath = epubImages.get(dataUri);
     if (existingPath) return `${prefix}${existingPath}`;
@@ -2057,6 +2079,22 @@ export function manuscriptTitleHtml(title: string, layout: BookLayout, level: 1 
 
 export function imagePresentationCss() {
   return ".book-figure{margin:1.4em auto;max-width:100%}.book-figure.align-left{margin-left:0;margin-right:auto}.book-figure.align-center{margin-left:auto;margin-right:auto}.book-figure.align-right{margin-left:auto;margin-right:0}.book-figure.wrap-left{float:left;margin:.4em 1.4em 1em 0}.book-figure.wrap-right{float:right;margin:.4em 0 1em 1.4em}.book-figure.bleed{width:100%;max-width:none;margin-right:0;margin-left:0}.book-image-frame{display:block;width:100%;max-width:100%;overflow:hidden;box-sizing:border-box}.book-image-frame img{display:block;width:100%;height:auto;margin:0}.book-image-frame.radius-soft{border-radius:7px}.book-image-frame.radius-round{border-radius:18px}.book-image-frame.aspect-square{aspect-ratio:1/1}.book-image-frame.aspect-portrait{aspect-ratio:3/4}.book-image-frame.aspect-landscape{aspect-ratio:4/3}.book-image-frame.aspect-wide{aspect-ratio:16/9}.book-image-frame.fit-cover img{height:100%;object-fit:cover}.book-image-frame.fit-contain img{height:100%;object-fit:contain}.book-image-frame.frame-hairline{padding:5px;border:1px solid #c9c0b4}.book-image-frame.frame-mat{padding:11px;border:1px solid #d8cfc2;background:#f7f2ea}.book-image-credit{display:block;margin-top:.25em;text-align:right;font-size:.9em;font-style:normal}.book-figure figcaption{margin-top:.55em;color:#6f6259;font-size:.72em;font-style:italic;line-height:1.4;text-align:center}";
+}
+
+function freeLayoutAspectRatio(trimSize: string) {
+  const [rawWidth, rawHeight] = trimSize.split("x").map(Number);
+  const width = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : 6;
+  const height = Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 9;
+  return `${width} / ${height}`;
+}
+
+/** CSS contract for sections whose canvas coordinates are expressed in cqw units. */
+export function freeLayoutCss(trimSize = "6x9") {
+  return `.book-free-layout{position:relative;display:block;container-type:inline-size;aspect-ratio:${freeLayoutAspectRatio(trimSize)};min-height:1px;break-inside:avoid;page-break-inside:avoid}.book-free-layout>*{box-sizing:border-box}`;
+}
+
+export function wrapFreeLayoutHtml(content: string, html: string, trimSize = "6x9") {
+  return chapterUsesFreeLayout(content) ? `<div class="book-free-layout" style="aspect-ratio:${freeLayoutAspectRatio(trimSize)}">${html}</div>` : html;
 }
 
 export function bookChromeValues(book: Book, layout: BookLayout, key: string, section: string, band: PageBand, ordinal: number) {

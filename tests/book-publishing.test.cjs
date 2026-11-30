@@ -654,8 +654,41 @@ test("free layout positions and paragraph style references round trip", () => {
   const free = setChapterFreeLayout(`${source}\n\nA second paragraph.`, true);
   assert.equal(chapterUsesFreeLayout(free), true);
   assert.equal(canvasBlocks(free).length, 2);
-  assert.doesNotMatch(markdownToHtml(free), /free-layout/);
+  const rendered = markdownToHtml(free);
+  assert.doesNotMatch(rendered, /free-layout/);
+  assert.match(rendered, /position:absolute/);
+  assert.match(rendered, /top:24cqw/);
+  assert.match(rendered, /left:12%/);
+  assert.match(rendered, /width:60%/);
+  assert.match(rendered, /height:18cqw/);
+  assert.match(rendered, /z-index:105/);
+  const html = bookHtml(book(), [chapter(10, "Feature", free)]);
+  assert.match(html, /class="book-free-layout" style="aspect-ratio:6 \/ 9"/);
+  assert.match(html, /top:24cqw/);
   assert.equal(chapterUsesFreeLayout(setChapterFreeLayout(free, false)), false);
+});
+
+test("free-layout rich blocks travel through HTML, print, and EPUB while DOCX stays reflowable", async () => {
+  const chart = JSON.stringify({ type: "bar", title: "Feature chart", labels: ["A", "B"], series: [{ name: "Value", values: [28, 42] }], width: 60, align: "left", x: 12, y: 24, height: 34, z: 5 });
+  const content = setChapterFreeLayout(`:::chart\n${chart}\n:::\n\nA portable feature note.`, true);
+  const manuscript = book({ layout_json: JSON.stringify({ ...DEFAULT_BOOK_LAYOUT, cover: { ...DEFAULT_BOOK_LAYOUT.cover, enabled: false } }) });
+  const sections = [chapter(21, "Feature", content)];
+  const html = bookHtml(manuscript, sections);
+  const print = bookPrintHtml(manuscript, sections);
+  for (const output of [html, print]) {
+    assert.match(output, /class="book-free-layout"/);
+    assert.match(output, /class="rich-chart rich-chart-bar align-left" style="position:absolute;top:24cqw;left:12%;width:60%;max-width:none;margin:0;height:34cqw;z-index:105"/);
+    assert.match(output, /Feature chart/);
+  }
+  const epub = unzipSync(await bookEpub(manuscript, sections));
+  const xhtml = strFromU8(epub["OEBPS/chapter-21.xhtml"]);
+  assert.match(xhtml, /class="book-free-layout"/);
+  assert.match(xhtml, /top:24cqw/);
+  assert.match(xhtml, /Feature chart/);
+
+  const docx = textFiles(await bookDocx(manuscript, sections));
+  assert.match(visibleText(docx["word/document.xml"]), /A portable feature note/);
+  assert.doesNotMatch(docx["word/document.xml"], /position:absolute|cqw/);
 });
 
 test("canvas typography carries drop caps and nested openings into preview markup", () => {

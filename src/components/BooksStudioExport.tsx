@@ -42,7 +42,7 @@ import { loadSystemFontAssets, type SystemFontAsset } from "../lib/systemFonts";
 import { fontRequestKey, type FontRequest } from "../lib/fontEmbedding";
 import { buildBookFlatPlan, type BookFlatPlanPage } from "../lib/bookPagination";
 import { backMatterSections, buildBookToc, frontMatterSections, matterAnchorId, orderBookChapters, sectionAnchorId, type TocEntry } from "../lib/bookToc";
-import { chapterBandOrdinal, chapterDisplayLabel, chapterHasDistinctTitle, chapterIsOpeningPage, chapterPageBand, chapterTitleHeading, bookMarkdown, bookText, isDocxImageSource, markdownToHtml, manuscriptTitleHtml, parseImageLine, paragraphStylesCss, tocTitle, trimCssSize, TRIM_SIZES } from "../lib/bookPublishing";
+import { chapterBandOrdinal, chapterDisplayLabel, chapterHasDistinctTitle, chapterIsOpeningPage, chapterPageBand, chapterTitleHeading, bookMarkdown, bookText, freeLayoutCss, isDocxImageSource, markdownToHtml, manuscriptTitleHtml, parseImageLine, paragraphStylesCss, tocTitle, trimCssSize, TRIM_SIZES, wrapFreeLayoutHtml } from "../lib/bookPublishing";
 import { notify } from "../store/toast";
 import {
   BooksPageChrome,
@@ -89,12 +89,14 @@ function InteriorPreview({ book, chapters, chapterId, format }: {
     if (!image || isDocxImageSource(image.source)) return line;
     return [image.alt || "Artwork", image.presentation.caption, image.presentation.credit].filter(Boolean).join(" — ");
   }).join("\n") : chapter.content;
+  const renderedContent = markdownToHtml(format === "docx" ? content.replace(/<!--\s*note-me:free-layout\s*-->/gi, "") : content, sectionAnchorId(chapter.id), layout.typography, layout.paragraphStyles);
+  const previewContent = format === "docx" ? renderedContent : wrapFreeLayoutHtml(content, renderedContent, book.trim_size);
   return (
     <div className="books-interior-preview" style={manuscriptStyle({ ...book, layout_json: serializeBookLayout(layout) })}>
       <BooksPageChrome book={book} layout={layout} keyName={layoutSectionKey(band, chapter.id)} section={label} band={band} ordinal={chapterBandOrdinal(chapters, chapterIndex)} />
       {showKicker && <span className="books-preview-kicker">{chapterDisplayLabel(chapter, chapterIndex, chapters)}</span>}
       <div dangerouslySetInnerHTML={{ __html: manuscriptTitleHtml(label, layout) }} />
-      <article dangerouslySetInnerHTML={{ __html: markdownToHtml(content, sectionAnchorId(chapter.id), layout.typography, layout.paragraphStyles) }} />
+      <article dangerouslySetInnerHTML={{ __html: previewContent }} />
     </div>
   );
 }
@@ -520,7 +522,8 @@ export const PrintBook = memo(function PrintBook({ book, chapters, toc, coverIma
   }).join("");
   const coverMetricsForPrint = coverMetrics(book.trim_size, layout.cover);
   const coverPageSize = hasCoverDocument(layout.cover) ? `${coverMetricsForPrint.fullWidth}in ${coverMetricsForPrint.fullHeight}in` : trimCssSize(book.trim_size);
-  const printCss = `@page{size:${trimCssSize(book.trim_size)};margin:${layout.pageMargins.top}in ${layout.pageMargins.right}in ${layout.pageMargins.bottom}in ${layout.pageMargins.left}in;}@page book-cover{size:${coverPageSize};margin:0;}.book-print-cover{page:book-cover;}.book-print-cover .cover-doc{box-shadow:none!important;}@media print{.book-print-cover .cover-doc{width:${coverMetricsForPrint.fullWidth}in!important;height:${coverMetricsForPrint.fullHeight}in!important;}}${namedPageCss}${paragraphStylesCss(layout, ".book-print-content")}`;
+  const renderContent = (value: string, prefix: string, page = layout) => wrapFreeLayoutHtml(value, markdownToHtml(value, prefix, page.typography, page.paragraphStyles), book.trim_size);
+  const printCss = `@page{size:${trimCssSize(book.trim_size)};margin:${layout.pageMargins.top}in ${layout.pageMargins.right}in ${layout.pageMargins.bottom}in ${layout.pageMargins.left}in;}@page book-cover{size:${coverPageSize};margin:0;}.book-print-cover{page:book-cover;}.book-print-cover .cover-doc{box-shadow:none!important;}@media print{.book-print-cover .cover-doc{width:${coverMetricsForPrint.fullWidth}in!important;height:${coverMetricsForPrint.fullHeight}in!important;}}${namedPageCss}${paragraphStylesCss(layout, ".book-print-content")}${freeLayoutCss(book.trim_size)}`;
   const pageStyle = (page: typeof layout, background = page.pageColor) => ({ ...manuscriptStyle({ ...book, layout_json: serializeBookLayout(page) }), backgroundColor: background });
   return createPortal(
     <div className="book-print-root" style={manuscriptStyle(book)}>
@@ -535,19 +538,19 @@ export const PrintBook = memo(function PrintBook({ book, chapters, toc, coverIma
           <div dangerouslySetInnerHTML={{ __html: manuscriptTitleHtml(titlePage?.title || book.title, titleLayout, 1) }} />
           {!titlePage && book.subtitle && <p className="print-subtitle">{book.subtitle}</p>}
           {!titlePage && book.author && <p className="print-author">{book.author}</p>}
-          {titlePage && <div dangerouslySetInnerHTML={{ __html: markdownToHtml(titlePage.content, sectionAnchorId(titlePage.id), titleLayout.typography, titleLayout.paragraphStyles) }} />}
+          {titlePage && <div dangerouslySetInnerHTML={{ __html: renderContent(titlePage.content, sectionAnchorId(titlePage.id), titleLayout) }} />}
         </section>
         {toc.length > 0 && <section className="print-toc print-page-break" style={pageStyle(layout)}><BooksPageChrome book={book} layout={layout} keyName="contents" section={tocTitle(book)} band="contents" ordinal={0} /><h2 className="book-heading-2">{tocTitle(book)}</h2>{toc.map((entry) => <div key={entry.id} style={{ paddingLeft: `${Math.max(0, entry.level - 1) * 14}pt` }}>{entry.label}</div>)}</section>}
-        {front.map((section, index) => <section key={section.title} className="print-matter print-page-break" style={pageStyle(layout)}><BooksPageChrome book={book} layout={layout} keyName="opening" section={section.title} band="opening" ordinal={index} /><h2 className="book-heading-1">{section.title}</h2><div dangerouslySetInnerHTML={{ __html: markdownToHtml(section.content, matterAnchorId(section.key), layout.typography, layout.paragraphStyles) }} /></section>)}
+        {front.map((section, index) => <section key={section.title} className="print-matter print-page-break" style={pageStyle(layout)}><BooksPageChrome book={book} layout={layout} keyName="opening" section={section.title} band="opening" ordinal={index} /><h2 className="book-heading-1">{section.title}</h2><div dangerouslySetInnerHTML={{ __html: renderContent(section.content, matterAnchorId(section.key)) }} /></section>)}
         {contentChapters.map((chapter) => {
           const index = orderedChapters.indexOf(chapter);
           const band = chapterPageBand(chapter);
           const label = chapterTitleHeading(chapter, index, orderedChapters);
           const showKicker = band === "story" && chapterHasDistinctTitle(chapter, index, orderedChapters);
           const chapterLayout = chapterLayouts.get(chapter.id) ?? layout;
-          return <section key={chapter.id} id={sectionAnchorId(chapter.id)} className={`${band === "story" ? "" : "print-matter "}print-page-break book-page-${chapter.id}`} style={pageStyle(chapterLayout)}><BooksPageChrome book={book} layout={chapterLayout} keyName={layoutSectionKey(band, chapter.id)} section={label} band={band} ordinal={chapterBandOrdinal(orderedChapters, index)} />{showKicker && <p className="print-chapter-kicker">{chapterDisplayLabel(chapter, index, orderedChapters)}</p>}<div dangerouslySetInnerHTML={{ __html: manuscriptTitleHtml(label, chapterLayout) }} /><div dangerouslySetInnerHTML={{ __html: markdownToHtml(chapter.content, sectionAnchorId(chapter.id), chapterLayout.typography, chapterLayout.paragraphStyles) }} /></section>;
+          return <section key={chapter.id} id={sectionAnchorId(chapter.id)} className={`${band === "story" ? "" : "print-matter "}print-page-break book-page-${chapter.id}`} style={pageStyle(chapterLayout)}><BooksPageChrome book={book} layout={chapterLayout} keyName={layoutSectionKey(band, chapter.id)} section={label} band={band} ordinal={chapterBandOrdinal(orderedChapters, index)} />{showKicker && <p className="print-chapter-kicker">{chapterDisplayLabel(chapter, index, orderedChapters)}</p>}<div dangerouslySetInnerHTML={{ __html: manuscriptTitleHtml(label, chapterLayout) }} /><div dangerouslySetInnerHTML={{ __html: renderContent(chapter.content, sectionAnchorId(chapter.id), chapterLayout) }} /></section>;
         })}
-        {back.map((section, index) => <section key={section.title} className="print-matter print-page-break" style={pageStyle(layout)}><BooksPageChrome book={book} layout={layout} keyName="closing" section={section.title} band="closing" ordinal={index} /><h2 className="book-heading-1">{section.title}</h2><div dangerouslySetInnerHTML={{ __html: markdownToHtml(section.content, matterAnchorId(section.key), layout.typography, layout.paragraphStyles) }} /></section>)}
+        {back.map((section, index) => <section key={section.title} className="print-matter print-page-break" style={pageStyle(layout)}><BooksPageChrome book={book} layout={layout} keyName="closing" section={section.title} band="closing" ordinal={index} /><h2 className="book-heading-1">{section.title}</h2><div dangerouslySetInnerHTML={{ __html: renderContent(section.content, matterAnchorId(section.key)) }} /></section>)}
       </div>
     </div>,
     document.body,
