@@ -13,6 +13,7 @@ import {
   Images,
   Info,
   Layers,
+  LayoutGrid,
   ListTree,
   LoaderCircle,
   NotebookPen,
@@ -39,6 +40,7 @@ import { coverMetrics, hasCoverDocument, renderCoverCanvas } from "../lib/bookCo
 import { readBookImageSource } from "../lib/bookImageLibrary";
 import { loadSystemFontAssets, type SystemFontAsset } from "../lib/systemFonts";
 import { fontRequestKey, type FontRequest } from "../lib/fontEmbedding";
+import { buildBookFlatPlan, type BookFlatPlanPage } from "../lib/bookPagination";
 import { backMatterSections, buildBookToc, frontMatterSections, matterAnchorId, orderBookChapters, sectionAnchorId, type TocEntry } from "../lib/bookToc";
 import { chapterBandOrdinal, chapterDisplayLabel, chapterHasDistinctTitle, chapterIsOpeningPage, chapterPageBand, chapterTitleHeading, bookMarkdown, bookText, isDocxImageSource, markdownToHtml, manuscriptTitleHtml, parseImageLine, paragraphStylesCss, tocTitle, trimCssSize, TRIM_SIZES } from "../lib/bookPublishing";
 import { notify } from "../store/toast";
@@ -97,6 +99,68 @@ function InteriorPreview({ book, chapters, chapterId, format }: {
   );
 }
 
+function flatPlanBandLabel(band: BookFlatPlanPage["section"]["band"]) {
+  if (band === "opening") return "Opening";
+  if (band === "contents") return "Contents";
+  if (band === "closing") return "Closing";
+  return "Story";
+}
+
+function flatPlanStatusLabel(status: BookFlatPlanPage["section"]["status"]) {
+  if (status === "matter") return "Editorial matter";
+  return status[0].toUpperCase() + status.slice(1);
+}
+
+function FlatPlanPage({ page, emptyLabel, onOpenChapter }: { page: BookFlatPlanPage | null; emptyLabel: string; onOpenChapter: (id: number) => void }) {
+  if (!page) return <div className="books-flat-plan-page blank" aria-hidden="true"><span>{emptyLabel}</span></div>;
+  const { section } = page;
+  return <div className={`books-flat-plan-page ${section.status}`}>
+    <header><span>Page {page.pageNumber}</span><small>{page.sectionPage} / {section.estimatedPages}</small></header>
+    <div className="books-flat-plan-page-copy">
+      <span className="books-flat-plan-band">{flatPlanBandLabel(section.band)}</span>
+      <strong>{section.label}</strong>
+      <small>{section.words.toLocaleString()} words</small>
+    </div>
+    <div className="books-flat-plan-lines" aria-hidden="true"><i /><i /><i /><i /><i className="short" /></div>
+    {section.chapterId !== undefined && <button type="button" onClick={() => onOpenChapter(section.chapterId!)}>Open section <ChevronRight size={11} /></button>}
+  </div>;
+}
+
+function FlatPlanPreview({ book, chapters, onOpenChapter }: { book: Book; chapters: Chapter[]; onOpenChapter: (id: number) => void }) {
+  const plan = useMemo(() => buildBookFlatPlan(book, chapters), [book, chapters]);
+  const readySections = plan.sections.filter((section) => section.status === "ready").length;
+  const mappedSections = plan.sections.filter((section) => section.status !== "matter").length;
+  if (plan.spreads.length === 0) {
+    return <div className="books-preview-empty-state"><LayoutGrid size={20} /><strong>Add a section to build a page map.</strong><span>This planning proof will show facing pages once the manuscript has reader-facing material.</span></div>;
+  }
+  return <div className="books-flat-plan-preview">
+    <header className="books-flat-plan-heading">
+      <div><span className="books-eyebrow"><LayoutGrid size={13} /> Planning proof</span><h2>Facing-page map</h2><p>{plan.estimatedPages.toLocaleString()} estimated interior pages · {plan.spreadCount.toLocaleString()} spreads</p></div>
+      <span className="books-flat-plan-estimate">Estimate</span>
+    </header>
+    <div className="books-flat-plan-summary"><span><strong>{plan.sections.length}</strong> sections</span><span><strong>{readySections} / {mappedSections}</strong> marked ready</span><span className="books-flat-plan-summary-note">Gutter shown at center</span></div>
+    <div className="books-flat-plan-legend" aria-label="Page map status legend">
+      <span><i className="draft" /> Draft</span><span><i className="revising" /> Revising</span><span><i className="ready" /> Ready</span><span><i className="matter" /> Editorial matter</span>
+    </div>
+    <div className="books-flat-plan-spreads" aria-label="Estimated facing-page spreads">
+      {plan.spreads.map((spread) => <article className="books-flat-plan-spread" key={spread.spreadNumber}>
+        <span className="books-flat-plan-spread-label">Spread {String(spread.spreadNumber).padStart(2, "0")}</span>
+        <div className="books-flat-plan-pages"><FlatPlanPage page={spread.left} emptyLabel="Opening verso" onOpenChapter={onOpenChapter} /><span className="books-flat-plan-gutter" aria-hidden="true" /><FlatPlanPage page={spread.right} emptyLabel="Blank recto" onOpenChapter={onOpenChapter} /></div>
+      </article>)}
+    </div>
+    <section className="books-flat-plan-sections" aria-labelledby="books-flat-plan-sections-heading">
+      <div className="books-flat-plan-sections-head"><span className="books-eyebrow">Section map</span><strong id="books-flat-plan-sections-heading">Where the manuscript lands</strong></div>
+      <div className="books-flat-plan-section-list">
+        {plan.sections.map((section) => {
+          const summary = <><span className={`books-flat-plan-section-mark ${section.status}`} /><span><strong>{section.label}</strong><small>pp. {section.startPage}–{section.endPage} · {section.estimatedPages} {section.estimatedPages === 1 ? "page" : "pages"} · {flatPlanStatusLabel(section.status)}</small></span>{section.chapterId !== undefined && <ChevronRight size={12} />}</>;
+          return section.chapterId !== undefined ? <button type="button" key={section.id} onClick={() => onOpenChapter(section.chapterId!)}>{summary}</button> : <div key={section.id}>{summary}</div>;
+        })}
+      </div>
+    </section>
+    <p className="books-flat-plan-note"><Info size={13} /> This is a planning estimate based on trim, margins, typography and section breaks. Use the browser or system print proof for final line wrapping and page parity.</p>
+  </div>;
+}
+
 const OUTPUT_ICONS = {
   epub: BookOpen,
   docx: FileText,
@@ -106,8 +170,8 @@ const OUTPUT_ICONS = {
   print: Printer,
 };
 
-type PreviewMode = "cover" | "interior" | "contents";
-const PREVIEW_LABELS: Record<PreviewMode, string> = { cover: "Cover", interior: "Interior", contents: "Contents" };
+type PreviewMode = "cover" | "interior" | "flat-plan" | "contents";
+const PREVIEW_LABELS: Record<PreviewMode, string> = { cover: "Cover", interior: "Interior", "flat-plan": "Page map", contents: "Contents" };
 const SOURCE_PREVIEW_LIMIT = 16000;
 
 function fontVariantLabel(request: FontRequest) {
@@ -194,6 +258,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   const modes: PreviewMode[] = [
     ...(showCover ? ["cover" as const] : []),
     "interior",
+    "flat-plan",
     ...(toc.length > 0 || format === "epub" ? ["contents" as const] : []),
   ];
   const mode = modes.includes(previewMode) ? previewMode : modes[0];
@@ -392,7 +457,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
           <section className="books-export-preview" aria-label="Output preview">
             <div className="books-preview-toolbar">
               <span>{sourcePreview === null ? "Output preview" : selected.label + " preview"}</span>
-              {sourcePreview === null && <div className="books-preview-mode" role="tablist" aria-label="Preview page" onKeyDown={handleTabListKeyDown}>
+              {sourcePreview === null && <div className="books-preview-mode" role="tablist" aria-label="Preview" onKeyDown={handleTabListKeyDown}>
                 {modes.map((item) => <button type="button" key={item} role="tab" className={mode === item ? "active" : ""} aria-selected={mode === item} tabIndex={mode === item ? 0 : -1} onClick={() => setPreviewMode(item)}>{PREVIEW_LABELS[item]}</button>)}
               </div>}
             </div>
@@ -408,6 +473,8 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
               <div className={"books-preview-cover-art " + (selected.coverPanel === "wrap" && summary.cover === "layered" ? "spread" : "front")}>
                 <CoverArtwork book={edition} layout={layout} panel={selected.coverPanel ?? "front"} />
               </div>
+            ) : mode === "flat-plan" ? (
+              <FlatPlanPreview book={edition} chapters={chapters} onOpenChapter={onOpenChapter} />
             ) : mode === "contents" ? (
               <ContentsPreview book={edition} entries={toc} epub={format === "epub"} />
             ) : (

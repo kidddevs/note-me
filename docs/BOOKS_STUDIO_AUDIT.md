@@ -21,6 +21,15 @@ keyboard navigation, replacement counts and single-step undo for each replacemen
 action. Search stays within each formatting run. Narrow-window controls wrap
 without stretching the editor. See [Manuscript editing](STUDIO_MANUSCRIPT.md).
 
+## Spread proof and flat plan — November 30, 2026
+
+Export Studio now includes a facing-page **Page map** alongside the cover,
+interior, and contents previews. It expands the existing pagination estimate
+into gutter-aware spreads, shows each section's estimated page range and saved
+Draft/Revising/Ready state, and opens a chapter directly from its page card or
+section row. This is an editorial planning proof, not a replacement for the
+browser or system print engine's final line wrapping and pagination.
+
 ## Cover tool upgrades — November 7, 2026
 
 The cover editor now has pointer-driven ordered multi-layer dragging, group
@@ -128,10 +137,10 @@ keeps the spread on its own sheet and the interior text selectable. See
 
 ## Recommended next slices
 
-1. **Spread proof + flat plan** — the P0 production gap. Add a facing-page proof
-   with gutter treatment, a page-map/flat-plan view that reads section order and
-   readiness, and one predictable page-break model shared by canvas, proof, HTML
-   and print.
+1. **Pagination parity** — the remaining P0 production gap. The first spread
+   proof and flat-plan slice now exists in Export Studio; next, share a
+   predictable page-break model across the canvas, proof, HTML and print so the
+   map can graduate from an estimate to a verified output contract.
 2. **Print packaging** — bleed and crop/registration marks, PDF preflight, embedded
    font checks, and page-count parity between the canvas and print output.
 3. **More page masters** — photo essay, recipe, advertisement, and opening-spread

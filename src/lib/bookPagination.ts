@@ -1,6 +1,7 @@
 import { layoutForBook, layoutForChapter, type BookLayout } from "./bookLayout";
 import { backMatterSections, buildBookToc, frontMatterSections, orderBookChapters } from "./bookToc";
 import { chapterPageBand, wordCount, type PageBand } from "./bookPublishing";
+import { parseChapterWorkflow } from "./bookWorkflow";
 import type { Book, Chapter } from "./types";
 
 export interface BookPaginationSection {
@@ -16,6 +17,34 @@ export interface BookPaginationEstimate {
   estimatedPages: number;
   textCapacity: number;
   sections: BookPaginationSection[];
+}
+
+export type BookFlatPlanStatus = "draft" | "revising" | "ready" | "matter";
+
+export interface BookFlatPlanSection extends BookPaginationSection {
+  startPage: number;
+  endPage: number;
+  status: BookFlatPlanStatus;
+}
+
+export interface BookFlatPlanPage {
+  pageNumber: number;
+  side: "left" | "right";
+  section: BookFlatPlanSection;
+  sectionPage: number;
+}
+
+export interface BookFlatPlanSpread {
+  spreadNumber: number;
+  left: BookFlatPlanPage | null;
+  right: BookFlatPlanPage | null;
+}
+
+export interface BookFlatPlan {
+  estimatedPages: number;
+  spreadCount: number;
+  sections: BookFlatPlanSection[];
+  spreads: BookFlatPlanSpread[];
 }
 
 interface TrimDimensions {
@@ -118,5 +147,55 @@ export function estimateBookPagination(book: Book, chapters: Chapter[]): BookPag
     estimatedPages: sections.reduce((total, section) => total + section.estimatedPages, 0),
     textCapacity: capacity,
     sections,
+  };
+}
+
+/**
+ * Expand the pagination estimate into a facing-page map for the publishing
+ * desk. This is intentionally a planning proof: the browser and system print
+ * engines remain authoritative for final line wrapping and page breaks.
+ */
+export function buildBookFlatPlan(book: Book, chapters: Chapter[]): BookFlatPlan {
+  const estimate = estimateBookPagination(book, chapters);
+  const workflows = new Map(chapters.map((chapter) => [chapter.id, parseChapterWorkflow(chapter.workflow_json).status]));
+  let nextPage = 1;
+  const sections: BookFlatPlanSection[] = estimate.sections.map((section) => {
+    const startPage = nextPage;
+    const endPage = startPage + section.estimatedPages - 1;
+    nextPage = endPage + 1;
+    return {
+      ...section,
+      startPage,
+      endPage,
+      status: section.chapterId === undefined ? "matter" : workflows.get(section.chapterId) ?? "draft",
+    };
+  });
+
+  const pages: BookFlatPlanPage[] = [];
+  for (const section of sections) {
+    for (let sectionPage = 1; sectionPage <= section.estimatedPages; sectionPage++) {
+      const pageNumber = section.startPage + sectionPage - 1;
+      pages.push({
+        pageNumber,
+        side: pageNumber % 2 === 0 ? "left" : "right",
+        section,
+        sectionPage,
+      });
+    }
+  }
+
+  const spreads: BookFlatPlanSpread[] = [];
+  if (pages.length > 0) {
+    spreads.push({ spreadNumber: 1, left: null, right: pages[0] });
+    for (let index = 1; index < pages.length; index += 2) {
+      spreads.push({ spreadNumber: spreads.length + 1, left: pages[index], right: pages[index + 1] ?? null });
+    }
+  }
+
+  return {
+    estimatedPages: estimate.estimatedPages,
+    spreadCount: spreads.length,
+    sections,
+    spreads,
   };
 }

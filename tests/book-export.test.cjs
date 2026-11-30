@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { bookExportChecks, bookForExport, bookPackageSummary, customFontRequests, estimateBookPagination, groupBookExportChecks } = require("./.compiled/src/lib/bookExport.js");
+const { buildBookFlatPlan } = require("./.compiled/src/lib/bookPagination.js");
 const { layoutForBook } = require("./.compiled/src/lib/bookLayout.js");
 
 function book(overrides = {}) {
@@ -88,6 +89,23 @@ test("pagination estimate follows trim, typography, and section overrides", () =
   assert.ok(columns.estimatedPages > 0);
   assert.notEqual(columns.textCapacity, standard.textCapacity);
   assert.equal(standard.sections.find((section) => section.chapterId === 1).chapterId, 1);
+});
+
+test("flat plan expands estimates into facing pages with section ranges", () => {
+  const chapters = [
+    { ...chapter(1, "The Arrival", "Opening pages.", "title_page"), workflow_json: JSON.stringify({ status: "ready", wordGoal: 0, dueDate: "" }) },
+    { ...chapter(2, "The Long Road", Array(1800).fill("word").join(" ")), workflow_json: JSON.stringify({ status: "revising", wordGoal: 3000, dueDate: "2027-01-12" }) },
+  ];
+  const plan = buildBookFlatPlan(book(), chapters);
+  assert.equal(plan.spreads[0].left, null);
+  assert.equal(plan.spreads[0].right.pageNumber, 1);
+  assert.equal(plan.spreads[1].left.pageNumber, 2);
+  assert.equal(plan.spreads[1].right.pageNumber, 3);
+  assert.equal(plan.sections[0].startPage, 1);
+  assert.equal(plan.sections.at(-1).endPage, plan.estimatedPages);
+  assert.equal(plan.sections.find((section) => section.chapterId === 1).status, "ready");
+  assert.equal(plan.sections.find((section) => section.chapterId === 2).status, "revising");
+  assert.equal(plan.spreads.length, plan.estimatedPages === 0 ? 0 : 1 + Math.ceil((plan.estimatedPages - 1) / 2));
 });
 
 test("portable exports warn when a manuscript uses an installed font family", () => {
