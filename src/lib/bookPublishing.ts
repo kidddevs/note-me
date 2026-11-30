@@ -141,7 +141,7 @@ export async function imageFileToMarkdown(file: File) {
 }
 
 export function plainTextContent(value: string) {
-  return value
+  return normalizeRichBlockBoundaries(value)
     .replace(/\u200B/g, "")
     .replace(/:::\s*(chart|graph)\s*\n([\s\S]*?)\n:::/gi, (_match, _kind: string, body: string) => {
       const chart = chartDataFromJson(body);
@@ -846,7 +846,7 @@ function renderRichBlock(kind: RichBlockKind, body: string, typography: BookTypo
 }
 
 export function markdownToHtml(markdown: string, anchorPrefix?: string, typography: BookTypography = DEFAULT_BOOK_TYPOGRAPHY, paragraphStyles: BookParagraphStyle[] = []) {
-  const parsedLines = stripCanvasModeMarkers(markdown)
+  const parsedLines = normalizeRichBlockBoundaries(stripCanvasModeMarkers(markdown))
     .replace(/\r\n/g, "\n")
     .split("\n")
     .map((line) => canvasLayoutFromSource(line));
@@ -1027,13 +1027,29 @@ export interface EditorContext {
   presentation?: RichPresentation;
 }
 
+const RICH_BLOCK_TAIL = /^(?:#{1,6}\s+|>\s?|[-+*]\s+|\d+[.)]\s+|!\[[^\]]*\]\(|\|)/;
+
+function splitRichBlockBoundary(text: string, start: number) {
+  const match = /^(\s*:::[ \t]*)/.exec(text);
+  if (!match || !RICH_BLOCK_TAIL.test(text.slice(match[1].length))) return null;
+  const markerEnd = start + match[1].length;
+  return [
+    { text: text.slice(0, match[1].length), start, end: markerEnd },
+    { text: text.slice(match[1].length), start: markerEnd, end: start + text.length },
+  ];
+}
+
+function normalizeRichBlockBoundaries(value: string) {
+  return value.replace(/(^|\n)([ \t]*:::[ \t]*)(?=(?:#{1,6}\s+|>\s?|[-+*]\s+|\d+[.)]\s+|!\[[^\]]*\]\(|\|))/gm, "$1$2\n");
+}
+
 function contentLines(value: string) {
   const lines = value.split("\n");
   let offset = 0;
-  return lines.map((text) => {
+  return lines.flatMap((text) => {
     const line = { text, start: offset, end: offset + text.length };
     offset += text.length + 1;
-    return line;
+    return splitRichBlockBoundary(text, line.start) ?? [line];
   });
 }
 
@@ -1703,7 +1719,7 @@ function docxCalloutParagraph(body: string, layout: BookLayout) {
 }
 
 function docxContentParagraphs(content: string, assets: DocxAssetState, layout: BookLayout) {
-  const lines = content.split(/\r?\n/);
+  const lines = normalizeRichBlockBoundaries(content).split(/\r?\n/);
   const paragraphs: string[] = [];
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];

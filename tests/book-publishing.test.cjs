@@ -613,6 +613,24 @@ test("structured canvas insertion keeps rich blocks and prose on separate lines"
   assert.deepEqual(canvasBlocks(separated).map((item) => item.kind), ["text", "chart", "text"]);
 });
 
+test("attached rich-block boundaries still render as assets instead of prose", async () => {
+  const chart = JSON.stringify({ type: "bar", title: "Signals", labels: ["A"], series: [{ name: "Value", values: [42] }] });
+  const malformed = `## North light\n\n:::chart\n${chart}\n:::## The coast remembers\n\nAn archive of places.`;
+  const blocks = canvasBlocks(malformed);
+  assert.deepEqual(blocks.map((item) => item.kind), ["text", "chart", "text", "text"]);
+  assert.equal(blocks[1].source.endsWith(":::"), true);
+  assert.equal(malformed.slice(blocks[1].end, blocks[1].end + 2), "##");
+
+  const html = markdownToHtml(malformed);
+  assert.match(html, /class="rich-chart rich-chart-bar/);
+  assert.match(html, /class="book-heading-2"/);
+  assert.doesNotMatch(html, /rich-block-fallback/);
+
+  const word = textFiles(await bookDocx(book(), [chapter(1, "North light", malformed)]));
+  assert.doesNotMatch(word["word/document.xml"], /:::chart/);
+  assert.ok(word["word/media/image1.svg"]);
+});
+
 test("word count ignores empty-paragraph markers and hidden layout metadata", () => {
   const content = `A considered line. <!-- note-me:layout width=60 align=left x=18 -->\n\n\u200B <!-- note-me:layout width=40 align=right -->`;
   assert.equal(wordCount(content), 3);

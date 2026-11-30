@@ -65,7 +65,9 @@ Implementation contracts:
   structured table, chart, or callout on paragraph-safe source boundaries and
   returns the cursor position before the closing marker. The canvas therefore
   renders inserted assets as visual objects instead of exposing their portable
-  directive and JSON source as prose.
+  directive and JSON source as prose. Older drafts with a closing `:::` attached
+  to the next Markdown heading are recognized at the same source offsets and
+  rendered through the same visual-block path.
 
 Use fresh `/cover-preview.html?screen=manuscript` fixtures for search, headings,
 keyboard focus, draft-save failure/retry, delayed-write edits, Replace/undo,
