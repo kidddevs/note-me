@@ -217,7 +217,7 @@ export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOu
       checks.push({
         id: "pdf-page-parity",
         label: "Review saved PDF pagination",
-        detail: `The saved PDF contains ${savedPages.toLocaleString()} pages, while the page map estimates ${estimatedPages.toLocaleString()}. Review the print proof for intentional breaks, overflow, or engine-specific wrapping.`,
+        detail: `The saved PDF contains ${savedPages.toLocaleString()} pages of interior content, while the page map estimates ${estimatedPages.toLocaleString()}. Review the print proof for intentional breaks, overflow, or engine-specific wrapping.`,
         severity: "warning",
         target: "manuscript",
       });

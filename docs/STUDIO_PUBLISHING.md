@@ -50,6 +50,13 @@ map. These markers are editorial cues, not claims about final browser or print
 line wrapping; the saved PDF remains the authoritative count for a finished
 proof.
 
+When Export Studio accepts a saved PDF, it stores a versioned proof locally for
+that manuscript and the exact resolved print edition. The proof keeps both the
+PDF's total page count and its verified interior count; when the optional full
+cover is present, that cover page is excluded from interior parity. The Page
+map surfaces the verified interior total without pretending that its individual
+section ranges have been measured by the print engine.
+
 The estimate also carries paragraph-style `breakBefore` and `breakAfter` rules
 into the section minimum, and reports `keepLines` / `keepWithNext` blocks on the
 spread cards. These signals keep the planning proof honest about authored page
@@ -145,10 +152,14 @@ Test SQLite writes separately through the Rust migration and command tests.
 
 After saving a print proof, Export Studio's **Choose saved PDF** action can read
 the selected file locally and count its `/Type /Page` objects through
-`inspectPdfProof`. A matching count clears the page-map review; a mismatch adds
-a warning that links back to the manuscript. This is intentionally a page-count
-parity signal, not a PDF/X or print-shop preflight: the native print engine still
-owns final line wrapping, and NoteMe never uploads or copies the selected PDF.
+`inspectPdfProof`. A matching interior count clears the page-map review; a
+mismatch adds a warning that links back to the manuscript. The local proof is
+invalidated when the manuscript or resolved print choices change. Cover
+Designer shows the verified interior count and offers **Use verified** for the
+spine calculation, but does not silently change the saved cover design. This is
+intentionally a page-count parity signal, not a PDF/X or print-shop preflight:
+the native print engine still owns final line wrapping, and NoteMe never
+uploads or copies the selected PDF.
 
 ### Consumer-app handoff smoke
 

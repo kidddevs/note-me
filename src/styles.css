@@ -7205,6 +7205,10 @@ button.cover-pill:hover { border-color: var(--book-accent); color: var(--book-ac
 .cover-page-estimate-sync strong { color: var(--text-2); font-size: 8px; font-weight: 700; }
 .cover-page-estimate-sync small { color: var(--text-3); font-size: 7.5px; line-height: 1.35; }
 .cover-page-estimate-sync button { flex-shrink: 0; }
+.cover-page-estimate-sync.verified { grid-template-columns: 15px minmax(0, 1fr) auto; }
+.cover-page-estimate-sync.verified .cover-page-proof-icon { display: flex; align-items: center; justify-content: center; color: var(--success); }
+.cover-page-estimate-sync.verified strong { color: color-mix(in srgb, var(--success) 78%, var(--text-2)); }
+.cover-page-estimate-sync.verified small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cover-page-estimate.is-mismatch { border-color: color-mix(in srgb, var(--warning) 38%, var(--border)); background: color-mix(in srgb, var(--warning) 6%, var(--surface)); }
 .cover-page-estimate.is-mismatch .cover-page-estimate-sync > i { background: var(--warning); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 13%, transparent); }
 .cover-barcode-preview { display: flex; flex-direction: column; gap: 3px; padding: 7px; border-radius: 5px; background: #fff; }

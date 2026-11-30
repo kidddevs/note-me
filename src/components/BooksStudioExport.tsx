@@ -42,6 +42,7 @@ import { loadSystemFontAssets, type SystemFontAsset } from "../lib/systemFonts";
 import { fontRequestKey, type FontRequest } from "../lib/fontEmbedding";
 import { inspectPdfProof, pdfPageParity, type PdfProof } from "../lib/bookPdfProof";
 import { buildBookFlatPlan, type BookFlatPlanPage } from "../lib/bookPagination";
+import { readBookPaginationProof, saveBookPaginationProof, type BookPaginationProof } from "../lib/bookPaginationProof";
 import { backMatterSections, buildBookToc, frontMatterSections, matterAnchorId, orderBookChapters, sectionAnchorId, type TocEntry } from "../lib/bookToc";
 import { chapterBandOrdinal, chapterDisplayLabel, chapterHasDistinctTitle, chapterIsOpeningPage, chapterPageBand, chapterTitleHeading, bookMarkdown, bookText, freeLayoutCss, isDocxImageSource, markdownToHtml, manuscriptTitleHtml, parseImageLine, paragraphStylesCss, tocTitle, trimCssSize, TRIM_SIZES, wrapFreeLayoutHtml } from "../lib/bookPublishing";
 import { notify } from "../store/toast";
@@ -140,8 +141,9 @@ function FlatPlanPage({ page, emptyLabel, onOpenChapter }: { page: BookFlatPlanP
   </div>;
 }
 
-function FlatPlanPreview({ book, chapters, onOpenChapter }: { book: Book; chapters: Chapter[]; onOpenChapter: (id: number) => void }) {
+function FlatPlanPreview({ book, chapters, onOpenChapter, verifiedPageCount }: { book: Book; chapters: Chapter[]; onOpenChapter: (id: number) => void; verifiedPageCount?: number }) {
   const plan = useMemo(() => buildBookFlatPlan(book, chapters), [book, chapters]);
+  const hasVerifiedPageCount = Number.isInteger(verifiedPageCount) && (verifiedPageCount ?? 0) > 0;
   const readySections = plan.sections.filter((section) => section.status === "ready").length;
   const mappedSections = plan.sections.filter((section) => section.status !== "matter").length;
   const visualBlocks = plan.sections.reduce((total, section) => total + section.visualBlocks, 0);
@@ -152,8 +154,8 @@ function FlatPlanPreview({ book, chapters, onOpenChapter }: { book: Book; chapte
   }
   return <div className="books-flat-plan-preview">
     <header className="books-flat-plan-heading">
-      <div><span className="books-eyebrow"><LayoutGrid size={13} /> Planning proof</span><h2>Facing-page map</h2><p>{plan.estimatedPages.toLocaleString()} estimated interior pages · {plan.spreadCount.toLocaleString()} spreads · {visualBlocks.toLocaleString()} visual blocks · {explicitBreaks.toLocaleString()} explicit breaks · title → contents → matter → sections</p></div>
-      <span className="books-flat-plan-estimate">Export-aligned</span>
+      <div><span className="books-eyebrow"><LayoutGrid size={13} /> Planning proof</span><h2>Facing-page map</h2><p>{plan.estimatedPages.toLocaleString()} estimated interior pages{hasVerifiedPageCount ? ` · ${verifiedPageCount!.toLocaleString()} verified interior pages` : ""} · {plan.spreadCount.toLocaleString()} spreads · {visualBlocks.toLocaleString()} visual blocks · {explicitBreaks.toLocaleString()} explicit breaks · title → contents → matter → sections</p></div>
+      <span className="books-flat-plan-estimate">{hasVerifiedPageCount ? "PDF verified" : "Export-aligned"}</span>
     </header>
     <div className="books-flat-plan-summary"><span><strong>{plan.sections.length}</strong> sections</span><span><strong>{readySections} / {mappedSections}</strong> marked ready</span><span><strong>{visualBlocks}</strong> visual blocks</span><span><strong>{explicitBreaks}</strong> explicit breaks</span><span><strong>{protectedBlocks}</strong> protected blocks</span><span className="books-flat-plan-summary-note">Gutter shown at center</span></div>
     <div className="books-flat-plan-legend" aria-label="Page map status legend">
@@ -174,7 +176,7 @@ function FlatPlanPreview({ book, chapters, onOpenChapter }: { book: Book; chapte
         })}
       </div>
     </section>
-    <p className="books-flat-plan-note"><Info size={13} /> This planning estimate includes explicit paragraph breaks and reports keep-together blocks from the saved styles. Use the browser or system print proof for final line wrapping and page parity.</p>
+    <p className="books-flat-plan-note">{hasVerifiedPageCount ? <Check size={13} /> : <Info size={13} />} {hasVerifiedPageCount ? "The saved PDF verifies the interior page total. Section ranges remain planning ranges until a paged engine reports their individual boundaries." : "This planning estimate includes explicit paragraph breaks and reports keep-together blocks from the saved styles. Use the browser or system print proof for final line wrapping and page parity."}</p>
   </div>;
 }
 
@@ -191,7 +193,7 @@ type PreviewMode = "cover" | "interior" | "flat-plan" | "contents";
 const PREVIEW_LABELS: Record<PreviewMode, string> = { cover: "Cover", interior: "Interior", "flat-plan": "Page map", contents: "Contents" };
 const SOURCE_PREVIEW_LIMIT = 16000;
 
-type SelectedPdfProof = PdfProof & { name: string };
+type SelectedPdfProof = PdfProof & Pick<BookPaginationProof, "interiorPageCount" | "includesCover" | "includesContents" | "savedAt"> & { name: string };
 
 function fontVariantLabel(request: FontRequest) {
   const weight = request.weight === 300 ? "Light" : request.weight === 500 ? "Medium" : request.weight === 600 ? "Semibold" : request.weight === 700 ? "Bold" : request.weight === 800 ? "Heavy" : request.weight === 900 ? "Black" : "Regular";
@@ -234,11 +236,43 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   const layout = useMemo(() => layoutForBook(edition), [edition]);
   const summary = useMemo(() => bookPackageSummary(edition, chapters, format), [edition, chapters, format]);
   const toc = useMemo(() => buildBookToc(edition, chapters), [edition, chapters]);
-  const proofSourceKey = useMemo(() => `${format}:${edition.updated_at}:${chapters.map((chapter) => `${chapter.id}:${chapter.title}:${chapter.content}`).join("\u0000")}`, [chapters, edition.updated_at, format]);
+  const proofSourceKey = useMemo(() => JSON.stringify({
+    format,
+    bookId: edition.id,
+    updatedAt: edition.updated_at,
+    tocEnabled: edition.toc_enabled,
+    layout: edition.layout_json,
+    chapters: chapters.map((chapter) => ({
+      id: chapter.id,
+      title: chapter.title,
+      content: chapter.content,
+      position: chapter.position,
+      chapterKind: chapter.chapter_kind,
+      tocInclude: chapter.toc_include,
+      tocHeadingExclusions: chapter.toc_heading_exclusions,
+      layout: chapter.layout_json,
+    })),
+  }), [chapters, edition]);
   useEffect(() => {
-    setPdfProof(null);
     setPdfProofError("");
-  }, [proofSourceKey]);
+    if (format !== "print") {
+      setPdfProof(null);
+      return;
+    }
+    const stored = readBookPaginationProof(edition, chapters, {
+      includesCover: layout.cover.enabled,
+      includesContents: edition.toc_enabled,
+    });
+    setPdfProof(stored ? {
+      name: stored.filename,
+      bytes: stored.bytes,
+      pageCount: stored.totalPageCount,
+      interiorPageCount: stored.interiorPageCount,
+      includesCover: stored.includesCover,
+      includesContents: stored.includesContents,
+      savedAt: stored.savedAt,
+    } : null);
+  }, [chapters, edition, format, layout.cover.enabled, proofSourceKey]);
   const portableFontFormat = format === "epub" || format === "docx" || format === "html";
   useEffect(() => {
     if (!portableFontFormat || summary.customFonts.length === 0) {
@@ -274,8 +308,8 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   const preflight = useMemo(() => bookExportChecks(edition, chapters, format, {
     embedFonts: Boolean(choices.embedFonts),
     embeddedFontRequests: choices.embedFonts ? embeddedFontRequests : [],
-    pdfPageCount: pdfProof?.pageCount,
-  }), [edition, chapters, format, choices.embedFonts, embeddedFontRequests, pdfProof?.pageCount]);
+    pdfPageCount: pdfProof?.interiorPageCount,
+  }), [edition, chapters, format, choices.embedFonts, embeddedFontRequests, pdfProof?.interiorPageCount]);
   const groups = useMemo(() => groupBookExportChecks(preflight), [preflight]);
   const attentionCount = groups.attention.length;
   const orderedChapters = useMemo(() => orderBookChapters(chapters), [chapters]);
@@ -301,7 +335,12 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   const printToc = useMemo(() => buildBookToc(printEdition, chapters), [printEdition, chapters]);
   const blocked = preflight.some((check) => check.severity === "error");
   const ActionIcon = busy ? LoaderCircle : format === "print" ? Printer : Download;
-  const pdfParity = pdfProof ? pdfPageParity(summary.estimatedPages, pdfProof.pageCount) : "unknown";
+  const pdfParity = pdfProof ? pdfPageParity(summary.estimatedPages, pdfProof.interiorPageCount) : "unknown";
+  const proofPageLabel = pdfProof
+    ? pdfProof.includesCover
+      ? `${pdfProof.pageCount.toLocaleString()} total · ${pdfProof.interiorPageCount.toLocaleString()} interior + 1 cover`
+      : `${pdfProof.interiorPageCount.toLocaleString()} interior ${pdfProof.interiorPageCount === 1 ? "page" : "pages"}`
+    : "";
 
   const applyPdfProof = (name: string, bytes: Uint8Array) => {
     const proof = inspectPdfProof(bytes);
@@ -310,7 +349,22 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
       setPdfProofError("That file does not contain a readable PDF page tree. Choose the PDF saved by the print dialog.");
       return;
     }
-    setPdfProof({ name, ...proof });
+    const stored = saveBookPaginationProof(edition, chapters, {
+      filename: name,
+      bytes: proof.bytes,
+      totalPageCount: proof.pageCount,
+      includesCover: layout.cover.enabled,
+      includesContents: edition.toc_enabled,
+    });
+    setPdfProof({
+      name: stored.filename,
+      bytes: stored.bytes,
+      pageCount: stored.totalPageCount,
+      interiorPageCount: stored.interiorPageCount,
+      includesCover: stored.includesCover,
+      includesContents: stored.includesContents,
+      savedAt: stored.savedAt,
+    });
     setPdfProofError("");
   };
 
@@ -512,7 +566,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
               </div>
               {pdfProof ? <div className="books-export-proof-result" role="status">
                 <span className="books-export-proof-icon">{pdfParity === "match" ? <Check size={13} /> : <AlertTriangle size={13} />}</span>
-                <span><strong>{pdfParity === "match" ? "Matches the page map" : "Review the page map"}</strong><small>{pdfProof.name} · {pdfProof.pageCount.toLocaleString()} {pdfProof.pageCount === 1 ? "page" : "pages"} saved · plan estimates {summary.estimatedPages.toLocaleString()}</small></span>
+                <span><strong>{pdfParity === "match" ? "Matches the page map" : "Review the page map"}</strong><small>{pdfProof.name} · {proofPageLabel} saved · plan estimates {summary.estimatedPages.toLocaleString()} interior</small></span>
               </div> : <p className="books-export-proof-note">Native print owns final line wrapping. After choosing Save as PDF, verify the saved file here to compare its real page count with the planning estimate.</p>}
               {pdfProofError && <p className="books-export-proof-error" role="alert">{pdfProofError}</p>}
             </section>}
@@ -555,7 +609,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
                 <CoverArtwork book={edition} layout={layout} panel={selected.coverPanel ?? "front"} />
               </div>
             ) : mode === "flat-plan" ? (
-              <FlatPlanPreview book={edition} chapters={chapters} onOpenChapter={onOpenChapter} />
+              <FlatPlanPreview book={edition} chapters={chapters} onOpenChapter={onOpenChapter} verifiedPageCount={pdfProof?.interiorPageCount} />
             ) : mode === "contents" ? (
               <ContentsPreview book={edition} entries={toc} epub={format === "epub"} />
             ) : (
