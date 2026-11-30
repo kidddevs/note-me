@@ -111,6 +111,13 @@ breaks. This keeps the same authored rule visible in the editor, measurable in
 the browser proof, and printable in the final portal without pretending that
 the browser's line wrapping is the native PDF contract.
 
+The section boundary contract is generated from the same pagination helper as
+those authored hooks. Title, contents, matter, and section boundaries therefore
+use the same modern `break-*` rules plus legacy aliases in standalone HTML and
+the native print portal; the hidden proof reuses the same selectors with column
+flow. Exported HTML also carries `data-pagination-section` identities for the
+title page, contents, matter, and chapters, matching the proof's section map.
+
 Cover Designer's **Use estimate** action consumes this same reader-facing page
 plan rather than a separate word-only approximation. The Print setup card shows
 the current cover-spine page count beside the page-map estimate, including

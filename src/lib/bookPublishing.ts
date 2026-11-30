@@ -98,6 +98,27 @@ export interface OpeningSpreadPaginationCssOptions {
   important?: boolean;
 }
 
+export type PaginationBreakEdge = "before" | "after";
+export type PaginationBreakFlow = "page" | "column";
+
+/**
+ * Keep modern and legacy pagination declarations together across every
+ * publishing surface. Browser measurement swaps page breaks for columns;
+ * the standalone document and native print portal keep physical pages.
+ */
+export function paginationBreakRule(selector: string, edge: PaginationBreakEdge, flow: PaginationBreakFlow = "page", important = false) {
+  const suffix = important ? " !important" : "";
+  const legacyValue = flow === "page" ? "always" : "auto";
+  const declarations = [
+    `break-${edge}: ${flow}${suffix}`,
+    `page-break-${edge}: ${legacyValue}${suffix}`,
+  ];
+  if (flow === "column") {
+    declarations.push(`column-break-${edge}: always${suffix}`, `-webkit-column-break-${edge}: always${suffix}`);
+  }
+  return `${selector} { ${declarations.join("; ")}; }`;
+}
+
 /**
  * Keep an opening spread on a facing pair in print-capable pagination engines.
  * Reflowable HTML/EPUB can keep the base left-page break without reserving a
@@ -1533,7 +1554,7 @@ function tocEntriesText(book: Book, chapters: Chapter[]) {
 function tocEntriesHtml(book: Book, chapters: Chapter[]) {
   const entries = buildBookToc(book, chapters);
   if (entries.length === 0) return "";
-  return `<nav class="book-toc" aria-label="${escapeHtml(tocTitle(book))}"><h2>${escapeHtml(tocTitle(book))}</h2><ol>${entries.map((entry) => `<li style="--toc-indent: ${Math.max(0, entry.level - 1)}"><a href="#${entry.id}">${escapeHtml(entry.label)}</a></li>`).join("")}</ol></nav>`;
+  return `<nav data-pagination-section="contents" class="book-toc" aria-label="${escapeHtml(tocTitle(book))}"><h2>${escapeHtml(tocTitle(book))}</h2><ol>${entries.map((entry) => `<li style="--toc-indent: ${Math.max(0, entry.level - 1)}"><a href="#${entry.id}">${escapeHtml(entry.label)}</a></li>`).join("")}</ol></nav>`;
 }
 
 function chapterNumberFor(chapters: Chapter[], index: number) {
@@ -1594,17 +1615,17 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
   const titlePageHtml = titlePageChapter
      ? (() => {
          const titleLayout = chapterLayouts.get(titlePageChapter.id) ?? layout;
-         return `<section id="${sectionAnchorId(titlePageChapter.id)}" class="title-page book-page-${titlePageChapter.id}" style="${sectionPageStyle(titleLayout)}">${bookChromeHtml(book, titleLayout, layoutSectionKey("opening", titlePageChapter.id), titlePageChapter.title || "Title page", "opening", 0)}${manuscriptTitleHtml(titlePageChapter.title || book.title || "Untitled manuscript", titleLayout, 1)}${renderMarkdown(titlePageChapter.content, sectionAnchorId(titlePageChapter.id), titleLayout)}</section>`;
+         return `<section id="${sectionAnchorId(titlePageChapter.id)}" data-pagination-section="chapter:${titlePageChapter.id}" class="title-page book-page-${titlePageChapter.id}" style="${sectionPageStyle(titleLayout)}">${bookChromeHtml(book, titleLayout, layoutSectionKey("opening", titlePageChapter.id), titlePageChapter.title || "Title page", "opening", 0)}${manuscriptTitleHtml(titlePageChapter.title || book.title || "Untitled manuscript", titleLayout, 1)}${renderMarkdown(titlePageChapter.content, sectionAnchorId(titlePageChapter.id), titleLayout)}</section>`;
        })()
-    : `<section class="title-page">${bookChromeHtml(book, layout, layoutSectionKey("opening"), "Title page", "opening", 0)}${manuscriptTitleHtml(book.title || "Untitled manuscript", layout, 1)}${subtitle}${author}</section>`;
+    : `<section data-pagination-section="matter:title-page" class="title-page">${bookChromeHtml(book, layout, layoutSectionKey("opening"), "Title page", "opening", 0)}${manuscriptTitleHtml(book.title || "Untitled manuscript", layout, 1)}${subtitle}${author}</section>`;
   const frontMatterHtml = frontMatterSections(book, chapters).map((section, index) => `
-    <section id="${matterAnchorId(section.key)}" class="book-matter page-break">
+    <section id="${matterAnchorId(section.key)}" data-pagination-section="matter:${section.key}" class="book-matter page-break">
        ${bookChromeHtml(book, layout, "opening", section.title, "opening", index)}
         <h2 class="book-heading-1">${escapeHtml(section.title)}</h2>
         ${renderMarkdown(section.content, matterAnchorId(section.key))}
      </section>`).join("\n");
   const backMatterHtml = backMatterSections(book, chapters).map((section, index) => `
-    <section id="${matterAnchorId(section.key)}" class="book-matter page-break">
+    <section id="${matterAnchorId(section.key)}" data-pagination-section="matter:${section.key}" class="book-matter page-break">
        ${bookChromeHtml(book, layout, "closing", section.title, "closing", index)}
         <h2 class="book-heading-1">${escapeHtml(section.title)}</h2>
         ${renderMarkdown(section.content, matterAnchorId(section.key))}
@@ -1616,7 +1637,7 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
     const showKicker = band === "story" && chapterHasDistinctTitle(chapter, orderedIndex, orderedChapters);
     const chapterLayout = chapterLayouts.get(chapter.id) ?? layout;
     return `
-     <section id="${sectionAnchorId(chapter.id)}" data-page-composition="${chapterLayout.pageComposition}" class="${band === "story" ? "chapter" : "book-matter"}${chapterLayout.pageComposition === "opening-spread" ? " opening-spread" : ""} book-page-${chapter.id} ${index ? "page-break" : ""}" style="${sectionPageStyle(chapterLayout)}">
+     <section id="${sectionAnchorId(chapter.id)}" data-pagination-section="chapter:${chapter.id}" data-page-composition="${chapterLayout.pageComposition}" class="${band === "story" ? "chapter" : "book-matter"}${chapterLayout.pageComposition === "opening-spread" ? " opening-spread" : ""} book-page-${chapter.id} ${index ? "page-break" : ""}" style="${sectionPageStyle(chapterLayout)}">
         ${bookChromeHtml(book, chapterLayout, layoutSectionKey(band, chapter.id), libraryLabel, band, chapterBandOrdinal(orderedChapters, orderedIndex))}
         ${showKicker ? `<p class="chapter-kicker">${chapterDisplayLabel(chapter, orderedIndex, orderedChapters)}</p>` : ""}
         ${manuscriptTitleHtml(libraryLabel, chapterLayout)}
@@ -1626,6 +1647,11 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
   const contentsHtml = tocEntriesHtml(book, chapters);
   const contentsWithChrome = contentsHtml ? `${bookChromeHtml(book, layout, "contents", tocTitle(book), "contents", 0)}${contentsHtml}` : "";
   const embeddedFontsCss = embeddedFontFaceCss(options.embeddedFonts ?? [], (font) => `data:${fontMimeType(font.format)};base64,${bytesToBase64(font.bytes)}`);
+  const paginationCss = [
+    paginationBreakRule(".title-page", "after"),
+    paginationBreakRule(".page-break", "before"),
+    paginationBreakRule(".book-toc", "after"),
+  ].join(" ");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${title}</title>
 <style>
@@ -1634,10 +1660,10 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
 ${pageRules}
 ${embeddedFontsCss}
 * { box-sizing: border-box; }
- body { --document-accent: ${layout.accentColor}; margin: 0; color: #24211e; background-color: ${layout.pageColor}; ${pagePatternBackgroundCss(layout)} print-color-adjust: exact; -webkit-print-color-adjust: exact; font-family: ${fontCss(book.font_family)}; font-size: ${book.font_size}pt; line-height: ${book.line_height}; } ${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${richBlockCss(layout)}${freeLayoutCss(book.trim_size)}${coverCss()} .opening-spread { break-before: left; page-break-before: left; }
-.title-page { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; text-align: center; break-after: page; page-break-after: always; }
+ body { --document-accent: ${layout.accentColor}; margin: 0; color: #24211e; background-color: ${layout.pageColor}; ${pagePatternBackgroundCss(layout)} print-color-adjust: exact; -webkit-print-color-adjust: exact; font-family: ${fontCss(book.font_family)}; font-size: ${book.font_size}pt; line-height: ${book.line_height}; } ${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${richBlockCss(layout)}${freeLayoutCss(book.trim_size)}${coverCss()} .opening-spread { break-before: left; page-break-before: left; } ${paginationCss}
+ .title-page { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; text-align: center; }
 h1 { margin: 0; font-size: 2.6em; line-height: 1.05; } .subtitle { margin: 1.3em 0 0; font-size: 1.15em; } .author { margin-top: 5em; font-size: .9em; text-transform: uppercase; letter-spacing: .16em; }
- .chapter, .book-matter { max-width: 100%; } .page-break { break-before: page; page-break-before: always; } .chapter-kicker { color: #8b6a43; font-size: .7em; letter-spacing: .18em; text-transform: uppercase; } h2 { margin: .45em 0 1.6em; font-size: 1.8em; } p { margin: 0 0 ${book.paragraph_spacing}em; text-align: justify; } img { display: block; max-width: 100%; height: auto; margin: 1.4em auto; } blockquote { margin: 1.4em 2em; font-style: italic; } .scene-break { margin: 1.8em 0; text-align: center; letter-spacing: .6em; } .book-toc { break-after: page; page-break-after: always; } .book-toc li { margin: .35em 0; margin-left: calc(var(--toc-indent) * 1.2em); list-style: none; } .book-chrome { margin: 0 0 2em; font-size: .68em; letter-spacing: .08em; text-transform: uppercase; } .book-chrome-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1em; min-height: 1.4em; } .book-chrome-row span:nth-child(2) { text-align: center; } .book-chrome-row span:last-child { text-align: right; } .book-chrome-row.footer { margin-top: .7em; color: #6f6259; }
+ .chapter, .book-matter { max-width: 100%; } .chapter-kicker { color: #8b6a43; font-size: .7em; letter-spacing: .18em; text-transform: uppercase; } h2 { margin: .45em 0 1.6em; font-size: 1.8em; } p { margin: 0 0 ${book.paragraph_spacing}em; text-align: justify; } img { display: block; max-width: 100%; height: auto; margin: 1.4em auto; } blockquote { margin: 1.4em 2em; font-style: italic; } .scene-break { margin: 1.8em 0; text-align: center; letter-spacing: .6em; } .book-toc li { margin: .35em 0; margin-left: calc(var(--toc-indent) * 1.2em); list-style: none; } .book-chrome { margin: 0 0 2em; font-size: .68em; letter-spacing: .08em; text-transform: uppercase; } .book-chrome-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1em; min-height: 1.4em; } .book-chrome-row span:nth-child(2) { text-align: center; } .book-chrome-row span:last-child { text-align: right; } .book-chrome-row.footer { margin-top: .7em; color: #6f6259; }
 </style></head><body>
 ${coverPage}
 ${titlePageHtml}
@@ -2314,6 +2340,6 @@ export function bookChromeHtml(book: Book, layout: BookLayout, key: string, sect
 }
 export function bookPrintHtml(book: Book, chapters: Chapter[]) {
   const layout = layoutForBook(book);
-  const printStyles = `<style id="noteme-print-contract">@media print { html, body { background-color: ${layout.pageColor}; print-color-adjust: exact; -webkit-print-color-adjust: exact; } .title-page { break-after: page; page-break-after: always; } .page-break { break-before: page; page-break-before: always; } ${openingSpreadPaginationCss(book.trim_size, { reserveTwoPages: true })} }</style>`;
+  const printStyles = `<style id="noteme-print-contract">@media print { html, body { background-color: ${layout.pageColor}; print-color-adjust: exact; -webkit-print-color-adjust: exact; } ${paginationBreakRule(".title-page", "after")} ${paginationBreakRule(".page-break", "before")} ${openingSpreadPaginationCss(book.trim_size, { reserveTwoPages: true })} }</style>`;
   return bookHtml(book, chapters).replace("</head>", `${printStyles}</head>`);
 }

@@ -36,6 +36,7 @@ const {
   fontCss,
   normalizeFontFamily,
   openingSpreadPaginationCss,
+  paginationBreakRule,
 } = require("./.compiled/src/lib/bookPublishing.js");
 const { DEFAULT_BOOK_LAYOUT, DEFAULT_BOOK_TYPOGRAPHY, parseBookLayout, serializeBookLayout } = require("./.compiled/src/lib/bookLayout.js");
 const { fontAssetMatches } = require("./.compiled/src/lib/fontEmbedding.js");
@@ -385,6 +386,15 @@ test("print HTML adds an explicit print contract to the styled book document", (
   assert.match(output, /\.title-page \{ break-after: page; page-break-after: always; \}/);
   assert.match(output, /\.page-break \{ break-before: page; page-break-before: always; \}/);
   assert.match(output, /@page \{ size: 6in 9in/);
+});
+
+test("pagination boundary rules share page and browser-column contracts", () => {
+  assert.equal(paginationBreakRule(".page-break", "before"), ".page-break { break-before: page; page-break-before: always; }");
+  const measured = paginationBreakRule(".proof .page-break", "before", "column", true);
+  assert.match(measured, /break-before: column !important/);
+  assert.match(measured, /page-break-before: auto !important/);
+  assert.match(measured, /column-break-before: always !important/);
+  assert.match(measured, /-webkit-column-break-before: always !important/);
 });
 
 test("opening spreads carry a left-page print contract", () => {
@@ -829,6 +839,16 @@ test("pagination break markers share semantic classes with the canvas", () => {
   };
   const html = markdownToHtml("A paragraph with an authored page boundary.", undefined, typography);
   assert.match(html, /class="book-paragraph book-break-before book-break-after"/);
+});
+
+test("reader-facing HTML exposes the same stable pagination section identities", () => {
+  const html = bookHtml(book(), [
+    chapter(1, "The Arrival", "A title page.", "title_page"),
+    chapter(2, "The Story", "A story section."),
+  ]);
+  assert.match(html, /data-pagination-section="chapter:1"/);
+  assert.match(html, /data-pagination-section="contents"/);
+  assert.match(html, /data-pagination-section="chapter:2"/);
 });
 
 test("inline underline and strikethrough survive Markdown rendering", () => {
