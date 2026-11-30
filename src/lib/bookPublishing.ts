@@ -774,6 +774,35 @@ function chartNumber(value: number) {
   return Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/, "");
 }
 
+function chartLabelLines(value: string, maxCharacters: number) {
+  const normalized = value.trim().replace(/\s+/g, " ");
+  if (!normalized) return [""];
+  const limit = Math.max(4, Math.floor(maxCharacters));
+  const lines: string[] = [];
+  let current = "";
+  for (const word of normalized.split(" ")) {
+    const characters = Array.from(word);
+    if (characters.length > limit) {
+      if (current) lines.push(current);
+      while (characters.length > limit) lines.push(characters.splice(0, limit).join(""));
+      current = characters.join("");
+      continue;
+    }
+    if (!current) {
+      current = word;
+    } else if (Array.from(current).length + 1 + characters.length <= limit) {
+      current += ` ${word}`;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  if (lines.length <= 2) return lines;
+  const remainder = Array.from(lines.slice(1).join(" "));
+  return [lines[0], `${remainder.slice(0, Math.max(1, limit - 1)).join("")}…`];
+}
+
 function chartDonutPath(cx: number, cy: number, radius: number, start: number, end: number) {
   const startX = cx + radius * Math.cos(start);
   const startY = cy + radius * Math.sin(start);
@@ -795,7 +824,14 @@ function renderChart(data: ChartData, freeLayout = false) {
   const chartHeight = height - top - bottom;
   const maxValue = Math.max(1, ...data.series.flatMap((series) => series.values.map((value) => Math.abs(value))));
   const scaleY = (value: number) => top + chartHeight - (value / maxValue) * chartHeight;
-  const labels = data.labels.map((label, index) => `<text x="${(left + (index + 0.5) * (chartWidth / data.labels.length)).toFixed(1)}" y="${height - 13}" text-anchor="middle" class="chart-label">${escapeHtml(label)}</text>`).join("");
+  const labelMaxCharacters = Math.max(4, Math.floor((chartWidth / Math.max(1, data.labels.length) - 12) / 7));
+  const labels = data.labels.map((label, index) => {
+    const x = (left + (index + 0.5) * (chartWidth / data.labels.length)).toFixed(1);
+    const lines = chartLabelLines(label, labelMaxCharacters);
+    const y = height - (lines.length > 1 ? 27 : 13);
+    const tspans = lines.map((line, lineIndex) => `<tspan x="${x}" dy="${lineIndex ? 14 : 0}">${escapeHtml(line)}</tspan>`).join("");
+    return `<text x="${x}" y="${y}" text-anchor="middle" class="chart-label" aria-label="${escapeHtml(label)}">${tspans}</text>`;
+  }).join("");
   const grid = data.showGrid && data.type !== "donut" ? Array.from({ length: 5 }, (_item, index) => {
     const value = maxValue * (index / 4);
     const y = scaleY(value);

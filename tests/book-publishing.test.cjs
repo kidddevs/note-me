@@ -649,6 +649,18 @@ test("attached rich-block boundaries still render as assets instead of prose", a
   assert.ok(word["word/media/image1.svg"]);
 });
 
+test("chart labels wrap and truncate inside bounded SVG cells", () => {
+  const chart = JSON.stringify({
+    type: "bar",
+    title: "Long labels",
+    labels: ["A long editorial label for charts now", "Second", "Third", "Fourth"],
+    series: [{ name: "Value", values: [28, 42, 35, 54] }],
+  });
+  const html = markdownToHtml(`:::chart\n${chart}\n:::`);
+  assert.match(html, /aria-label="A long editorial label for charts now"/);
+  assert.match(html, /<tspan[^>]*>A long editorial<\/tspan>[\s\S]*<tspan[^>]*>label for chart…<\/tspan>/);
+});
+
 test("word count ignores empty-paragraph markers and hidden layout metadata", () => {
   const content = `A considered line. <!-- note-me:layout width=60 align=left x=18 -->\n\n\u200B <!-- note-me:layout width=40 align=right -->`;
   assert.equal(wordCount(content), 3);
