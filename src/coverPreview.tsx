@@ -21,6 +21,7 @@ import { useBooks } from "./store/books";
 import { notify } from "./store/toast";
 import type { ManuscriptDestination, ManuscriptLocation } from "./lib/bookManuscriptNavigation";
 import type { Book, Chapter } from "./lib/types";
+import type { BooksNotesAction } from "./lib/workspaceActions";
 
 // Development fixture only. It never opens a native database or uses real book ids.
 if (!import.meta.env.DEV) throw new Error("The cover preview is available only in development.");
@@ -67,7 +68,7 @@ function Preview() {
       ] as const).map(([value, label, Icon]) => <button key={value} type="button" aria-pressed={screen === value} onClick={() => setScreen(value)}><Icon size={14} />{label}</button>)}</nav>
       <div className="app-body books-studio">
         {screen === "library" ? <LibraryScreen books={[currentBook]} selectedBookId={PREVIEW_BOOK_ID} creating={false} deletingBookId={null} onNew={() => undefined} onOpen={() => { const id = activeChapterId ?? chapters[0]?.id; if (id !== undefined) openChapter(id); }} onOpenScreen={(_id, next) => setScreen(next)} onDelete={() => undefined} />
-          : screen === "manuscript" ? <ManuscriptScreen book={currentBook} chapters={chapters} activeChapter={activeChapter} focusMode={focusMode} onFocusModeChange={setFocusMode} onOpenOutline={() => setScreen("outline")} onOpenSettings={() => setScreen("settings")} onOpenScreen={(next) => setScreen(next)} onOpenBook={() => undefined} onNewChapter={newChapter} onOpenChapter={openChapter} location={manuscriptLocation} onLocationHandled={() => setManuscriptLocation(undefined)} onOpenPlan={() => setScreen("plan")} onOpenExport={() => setScreen("export")} onNavigateSection={(direction) => { const index = chapters.findIndex((chapter) => chapter.id === activeChapterId); const next = chapters[index + direction]; if (next) openChapter(next.id); }} />
+          : screen === "manuscript" ? <ManuscriptScreen book={currentBook} chapters={chapters} activeChapter={activeChapter} focusMode={focusMode} onFocusModeChange={setFocusMode} onOpenOutline={() => setScreen("outline")} onOpenSettings={() => setScreen("settings")} onOpenScreen={(next) => setScreen(next)} onOpenBook={() => undefined} onNotesAction={(_action: BooksNotesAction) => undefined} onNewChapter={newChapter} onOpenChapter={openChapter} location={manuscriptLocation} onLocationHandled={() => setManuscriptLocation(undefined)} onOpenPlan={() => setScreen("plan")} onOpenExport={() => setScreen("export")} onNavigateSection={(direction) => { const index = chapters.findIndex((chapter) => chapter.id === activeChapterId); const next = chapters[index + direction]; if (next) openChapter(next.id); }} />
           : screen === "plan" ? <PlanScreen book={currentBook} chapters={chapters} activeChapterId={activeChapterId} onNewChapter={newChapter} onOpenChapter={openChapter} />
           : screen === "outline" ? <OutlineScreen book={currentBook} chapters={chapters} onNewChapter={newChapter} onOpenChapter={openChapter} onOpenMatter={() => setScreen("settings")} />
           : screen === "settings" ? <SettingsScreen book={currentBook} chapters={chapters} />

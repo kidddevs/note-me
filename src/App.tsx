@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TitleBar, TabContextMenu } from "./components/TitleBar";
@@ -28,6 +28,7 @@ import { api } from "./lib/api";
 import { bootSurfaceForSettings, RELEASE_NOTES_SEEN_VERSION_KEY, WELCOME_SEEN_VERSION_KEY, type BootSurface } from "./lib/appBoot";
 import { CURRENT_VERSION } from "./lib/releaseNotes";
 import { openExternal } from "./lib/openExternal";
+import type { BooksNotesAction } from "./lib/workspaceActions";
 
 const BooksStudio = lazy(() => import("./components/BooksStudio").then(({ BooksStudio: Studio }) => ({ default: Studio })));
 const DOCUMENTATION_URL = "https://github.com/kidddevs/note-me#readme";
@@ -90,6 +91,25 @@ export default function App() {
   const lastClip = useRef("");
   const pendingFileOpens = useRef<string[]>([]);
 
+  const performNotesAction = useCallback((action: BooksNotesAction) => {
+    useWorkspace.getState().setMode("notes");
+    if (action.type === "template") {
+      void createFromTemplate(action.template);
+    } else if (action.type === "import-files") {
+      void importFilesAsNotes(action.paths);
+    } else {
+      void exportAllNotes();
+    }
+  }, []);
+
+  const requestBooksNotesAction = useCallback((action: BooksNotesAction) => {
+    if (useWorkspace.getState().mode === "books") {
+      window.dispatchEvent(new CustomEvent("request-books-notes-action", { detail: action }));
+      return;
+    }
+    performNotesAction(action);
+  }, [performNotesAction]);
+
   useEffect(() => {
     useWorkspace.getState().init();
     useTheme.getState().init().then(() => {
@@ -145,8 +165,7 @@ export default function App() {
         pendingFileOpens.current.push(...paths);
         return;
       }
-      useWorkspace.getState().setMode("notes");
-      void importFilesAsNotes(paths);
+      requestBooksNotesAction({ type: "import-files", paths });
     }).then((u) => unlisteners.push(u));
     listen<string>("menu", (e) => {
       switch (e.payload) {
@@ -257,13 +276,13 @@ export default function App() {
           else useTabs.getState().activateRelative(-1);
           break;
         case "export-all":
-          exportAllNotes();
+          requestBooksNotesAction({ type: "export-all" });
           break;
         case "print-note":
           window.print();
           break;
         case "import-files":
-          importFilesAsNotes();
+          requestBooksNotesAction({ type: "import-files" });
           break;
         case "help-docs":
           void openExternal(DOCUMENTATION_URL);
@@ -272,28 +291,24 @@ export default function App() {
           void openExternal(ISSUE_URL);
           break;
         case "new-daily":
-          useWorkspace.getState().setMode("notes");
-          void createFromTemplate("daily");
+          requestBooksNotesAction({ type: "template", template: "daily" });
           break;
         case "new-meeting":
-          useWorkspace.getState().setMode("notes");
-          void createFromTemplate("meeting");
+          requestBooksNotesAction({ type: "template", template: "meeting" });
           break;
         case "new-journal":
-          useWorkspace.getState().setMode("notes");
-          void createFromTemplate("journal");
+          requestBooksNotesAction({ type: "template", template: "journal" });
           break;
       }
     }).then((u) => unlisteners.push(u));
     return () => unlisteners.forEach((u) => u());
-  }, []);
+  }, [requestBooksNotesAction]);
 
   useEffect(() => {
     if (!loaded || pendingFileOpens.current.length === 0) return;
     const paths = pendingFileOpens.current.splice(0);
-    useWorkspace.getState().setMode("notes");
-    void importFilesAsNotes(paths);
-  }, [loaded]);
+    requestBooksNotesAction({ type: "import-files", paths });
+  }, [loaded, requestBooksNotesAction]);
 
   useEffect(() => {
     if (!themeReady || !loaded) return;
@@ -386,7 +401,7 @@ export default function App() {
         notify("info", "Drop images onto the editor to attach them");
         return;
       }
-      importFilesAsNotes(paths);
+      requestBooksNotesAction({ type: "import-files", paths });
     };
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("drop", onDrop);
@@ -394,7 +409,7 @@ export default function App() {
       window.removeEventListener("dragover", onDragOver);
       window.removeEventListener("drop", onDrop);
     };
-  }, []);
+  }, [requestBooksNotesAction]);
 
   return (
     <div className="app">
@@ -404,7 +419,7 @@ export default function App() {
         {workspace === "books" ? (
           <>
             <Suspense fallback={<div className="books-loading"><div className="spinner" /><span>Opening Books Studio...</span></div>}>
-              <BooksStudio openNewBookRequest={newBookRequest} onNewBookRequestHandled={() => setNewBookRequest(0)} />
+              <BooksStudio openNewBookRequest={newBookRequest} onNewBookRequestHandled={() => setNewBookRequest(0)} onNotesAction={performNotesAction} />
             </Suspense>
             {clipboardOpen && <ClipboardPanel />}
           </>

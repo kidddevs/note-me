@@ -46,6 +46,7 @@
     "src/lib/bookWorkflow.ts",
     "src/lib/bookWorkflowWrites.ts",
     "src/lib/bookStudioClose.ts",
+    "src/lib/workspaceActions.ts",
     "src/store/books.ts",
     "src/lib/bookTemplates.ts",
     "src/lib/bookToc.ts",

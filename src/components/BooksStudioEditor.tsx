@@ -70,6 +70,7 @@ import { registerBookStudioCloseTask } from "../lib/bookStudioClose";
 import { htmlToMarkdown } from "../lib/richtext";
 import { useBooks } from "../store/books";
 import type { BookTabScreen } from "../store/bookTabs";
+import { isBooksNotesAction, type BooksNotesAction } from "../lib/workspaceActions";
 import { useWorkspace } from "../store/workspace";
 import { useTheme } from "../store/theme";
 import { measurementUnitShort, rulerLabel, rulerMajorInches } from "../lib/measurements";
@@ -928,7 +929,7 @@ function ScrollableBar({ className, ariaLabel, children }: { className: string; 
   </div>;
 }
 
-export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onFocusModeChange, onOpenOutline, onOpenSettings, onOpenScreen, onOpenBook, onNewChapter, onNavigateSection, onOpenChapter, onOpenPlan, onOpenExport, location, onLocationHandled }: { book: Book; chapters: Chapter[]; activeChapter: Chapter | null; focusMode: boolean; onFocusModeChange: (focused: boolean) => void; onOpenOutline: () => void; onOpenSettings: () => void; onOpenScreen: (screen: BookTabScreen) => void; onOpenBook: (bookId: number) => void; onNewChapter: () => void; onNavigateSection: (direction: -1 | 1) => void; onOpenChapter: (id: number, destination?: ManuscriptDestination) => void; onOpenPlan: () => void; onOpenExport: () => void; location?: ManuscriptLocation; onLocationHandled?: () => void }) {
+export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onFocusModeChange, onOpenOutline, onOpenSettings, onOpenScreen, onOpenBook, onNotesAction, onNewChapter, onNavigateSection, onOpenChapter, onOpenPlan, onOpenExport, location, onLocationHandled }: { book: Book; chapters: Chapter[]; activeChapter: Chapter | null; focusMode: boolean; onFocusModeChange: (focused: boolean) => void; onOpenOutline: () => void; onOpenSettings: () => void; onOpenScreen: (screen: BookTabScreen) => void; onOpenBook: (bookId: number) => void; onNotesAction: (action: BooksNotesAction) => void; onNewChapter: () => void; onNavigateSection: (direction: -1 | 1) => void; onOpenChapter: (id: number, destination?: ManuscriptDestination) => void; onOpenPlan: () => void; onOpenExport: () => void; location?: ManuscriptLocation; onLocationHandled?: () => void }) {
   const updateChapter = useBooks((state) => state.updateChapter);
   const restoreChapterSnapshot = useBooks((state) => state.restoreChapterSnapshot);
   const updateChapterLayout = useBooks((state) => state.updateChapterLayout);
@@ -1381,6 +1382,16 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     window.addEventListener("request-books-workspace", requestWorkspace);
     return () => window.removeEventListener("request-books-workspace", requestWorkspace);
   }, []);
+
+  useEffect(() => {
+    const requestNotesAction = (event: Event) => {
+      const action = (event as CustomEvent<unknown>).detail;
+      if (!isBooksNotesAction(action)) return;
+      navigateFromToolbar(() => onNotesAction(action));
+    };
+    window.addEventListener("request-books-notes-action", requestNotesAction);
+    return () => window.removeEventListener("request-books-notes-action", requestNotesAction);
+  }, [onNotesAction]);
 
   useEffect(() => registerBookStudioCloseTask({
     hasChanges: () => Boolean(restorePendingRef.current) || draftRef.current.id !== null && draftRef.current.dirty,
