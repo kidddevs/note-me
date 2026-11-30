@@ -239,3 +239,13 @@ handoff:
 Record consumer-app results separately from browser-fixture and native Tauri
 database validation. Do not save changes back into the synthetic export during
 this smoke pass.
+
+Latest isolated handoff smoke (2026-11-30): the synthetic `The Salt Archive`
+DOCX opened in Microsoft Word for Mac in Compatibility Mode without a repair
+prompt, with the title page, editable text, and selected Georgia/Title styling
+visible. The same DOCX imported into Pages with the title page, Contents, and
+`North light` section visible. Styled HTML opened in Safari with the title,
+linked Contents, feature/chart image, photo essay, and closing notes visible.
+No consumer app saved changes back into the synthetic files. This confirms the
+filesystem handoff; it does not establish pagination parity, so the saved PDF
+remains authoritative.

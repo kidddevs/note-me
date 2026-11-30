@@ -949,6 +949,7 @@ function renderRichBlock(kind: RichBlockKind, body: string, typography: BookTypo
   const parsed = richJsonLine(body);
   const options = tableDataFromValue(parsed.value);
   const lines = body.split(/\r?\n/).filter((_line, index) => index !== parsed.index);
+  if (lines.length < 2 || !tableSeparator(lines[1])) return richBlockFallback(kind, body, fallback);
   return renderTable(lines, options, freeLayout);
 }
 

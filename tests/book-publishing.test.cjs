@@ -682,6 +682,18 @@ test("editor rich-block previews hide malformed portable source behind a repair 
   assert.match(exportPreview, /not valid chart data/);
 });
 
+test("invalid table blocks recover quietly in the editor and preserve source in exports", () => {
+  const malformed = ":::table\n| Name |\nnot a separator\n:::";
+  const editorPreview = markdownToHtml(malformed, undefined, undefined, [], { richBlockFallback: "placeholder" });
+  assert.match(editorPreview, /class="rich-block-placeholder rich-block-placeholder-table"/);
+  assert.match(editorPreview, /Table preview unavailable/);
+  assert.doesNotMatch(editorPreview, /not a separator/);
+
+  const exportPreview = markdownToHtml(malformed);
+  assert.match(exportPreview, /class="rich-block-fallback"/);
+  assert.match(exportPreview, /not a separator/);
+});
+
 test("chart labels wrap and truncate inside bounded SVG cells", () => {
   const chart = JSON.stringify({
     type: "bar",
