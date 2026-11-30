@@ -10,6 +10,9 @@ use std::path::Path;
 use tauri::{AppHandle, Emitter, Manager, TitleBarStyle, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
 
+#[cfg(target_os = "macos")]
+use tauri::Listener;
+
 use commands::*;
 use fonts::{list_system_font_assets, list_system_fonts, read_system_font_asset};
 
@@ -63,6 +66,20 @@ fn setup_global_shortcuts(app: &AppHandle) -> Result<(), Box<dyn std::error::Err
 
     app.plugin(plugin)?;
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Default, serde::Deserialize)]
+struct MacosMenuState {
+    workspace: String,
+    notes_ready: bool,
+    books_ready: bool,
+    books_loaded: bool,
+    note_count: usize,
+    active_note: bool,
+    can_find: bool,
+    note_tab_count: usize,
+    book_tab_count: usize,
 }
 
 #[cfg(target_os = "macos")]
@@ -157,6 +174,13 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         ],
     )?;
 
+    let find = MenuItem::with_id(
+        handle,
+        "find",
+        "Find in Current Note or Section…",
+        true,
+        Some("Cmd+F"),
+    )?;
     let edit_menu = Submenu::with_items(
         handle,
         "Edit",
@@ -170,13 +194,7 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
             &PredefinedMenuItem::paste(handle, None)?,
             &PredefinedMenuItem::select_all(handle, None)?,
             &sep()?,
-            &MenuItem::with_id(
-                handle,
-                "find",
-                "Find in Current Note or Section…",
-                true,
-                Some("Cmd+F"),
-            )?,
+            &find,
         ],
     )?;
 
@@ -310,6 +328,81 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         ],
     )?;
     app.set_menu(menu)?;
+
+    let menu_state_items = (
+        new_note.clone(),
+        new_book.clone(),
+        new_tab.clone(),
+        new_daily.clone(),
+        new_meeting.clone(),
+        new_journal.clone(),
+        import_files.clone(),
+        export_all.clone(),
+        close_tab.clone(),
+        print_note.clone(),
+        palette.clone(),
+        quick_capture.clone(),
+        workspace_notes.clone(),
+        workspace_books.clone(),
+        next_tab.clone(),
+        prev_tab.clone(),
+        find.clone(),
+    );
+    app.listen("menu-state", move |event| {
+        let Ok(state) = serde_json::from_str::<MacosMenuState>(event.payload()) else {
+            return;
+        };
+        let in_books = state.workspace == "books";
+        let ready = if in_books {
+            state.books_loaded
+        } else {
+            state.notes_ready
+        };
+        let tab_count = if in_books {
+            state.book_tab_count
+        } else {
+            state.note_tab_count
+        };
+
+        let _ = menu_state_items.0.set_text(if in_books {
+            "New Manuscript…"
+        } else {
+            "New Note"
+        });
+        let _ = menu_state_items.0.set_enabled(if in_books {
+            state.books_ready
+        } else {
+            state.notes_ready
+        });
+        let _ = menu_state_items.1.set_enabled(state.books_ready);
+        let _ = menu_state_items.2.set_enabled(if in_books {
+            state.books_ready
+        } else {
+            state.notes_ready
+        });
+        let _ = menu_state_items.3.set_enabled(state.notes_ready);
+        let _ = menu_state_items.4.set_enabled(state.notes_ready);
+        let _ = menu_state_items.5.set_enabled(state.notes_ready);
+        let _ = menu_state_items.6.set_enabled(state.notes_ready);
+        let _ = menu_state_items
+            .7
+            .set_enabled(state.notes_ready && state.note_count > 0);
+        let _ = menu_state_items.8.set_enabled(tab_count > 1);
+        let _ = menu_state_items.9.set_enabled(state.active_note);
+        let _ = menu_state_items.10.set_enabled(ready);
+        let _ = menu_state_items
+            .11
+            .set_enabled(state.notes_ready && !in_books);
+        let _ = menu_state_items
+            .12
+            .set_enabled(state.notes_ready && in_books);
+        let _ = menu_state_items
+            .13
+            .set_enabled(state.books_ready && !in_books);
+        let _ = menu_state_items.14.set_enabled(tab_count > 1);
+        let _ = menu_state_items.15.set_enabled(tab_count > 1);
+        let _ = menu_state_items.16.set_enabled(state.can_find);
+    });
     Ok(())
 }
 

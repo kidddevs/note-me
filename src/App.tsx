@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { TitleBar, TabContextMenu } from "./components/TitleBar";
 import { Sidebar } from "./components/Sidebar";
@@ -18,6 +18,8 @@ import { WelcomeSplash } from "./components/WelcomeSplash";
 import { ReleaseNotesModal } from "./components/ReleaseNotesModal";
 import { useNotes, openNoteInTab } from "./store/notes";
 import { useTabs } from "./store/tabs";
+import { useBookTabs } from "./store/bookTabs";
+import { useBooks } from "./store/books";
 import { useTheme } from "./store/theme";
 import { useWorkspace } from "./store/workspace";
 import { notify } from "./store/toast";
@@ -69,6 +71,13 @@ export default function App() {
   const tabs = useTabs((s) => s.tabs);
   const activeId = useTabs((s) => s.activeId);
   const activeTab = tabs.find((t) => t.id === activeId);
+  const bookTabs = useBookTabs((s) => s.tabs);
+  const activeBookTabId = useBookTabs((s) => s.activeId);
+  const activeBookTab = bookTabs.find((tab) => tab.id === activeBookTabId);
+  const booksReady = useBooks((s) => s.loaded);
+  const selectedBookId = useBooks((s) => s.selectedBookId);
+  const activeChapterId = useBooks((s) => s.activeChapterId);
+  const noteCount = useNotes((s) => s.notes.length + s.archived.length);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -87,6 +96,37 @@ export default function App() {
       useNotes.getState().init();
     });
   }, []);
+
+  useEffect(() => {
+    void emit("menu-state", {
+      workspace,
+      notes_ready: loaded,
+      books_ready: true,
+      books_loaded: booksReady,
+      note_count: noteCount,
+      active_note: workspace === "notes" && activeTab?.kind === "note",
+      can_find: workspace === "notes"
+        ? activeTab?.kind === "note"
+        : activeBookTab?.kind === "book"
+          && activeBookTab.screen === "manuscript"
+          && selectedBookId !== null
+          && activeChapterId !== null,
+      note_tab_count: tabs.length,
+      book_tab_count: bookTabs.length,
+    }).catch(() => {});
+  }, [
+    activeBookTab?.kind,
+    activeBookTab?.screen,
+    activeChapterId,
+    activeTab?.kind,
+    bookTabs.length,
+    booksReady,
+    loaded,
+    noteCount,
+    selectedBookId,
+    tabs.length,
+    workspace,
+  ]);
 
   useEffect(() => {
     const unlisteners: (() => void)[] = [];
@@ -112,16 +152,25 @@ export default function App() {
           void getCurrentWindow().close().catch((error) => notify("error", "Could not close the window", String(error)));
           break;
         case "new-note":
-          useWorkspace.getState().setMode("notes");
-          useNotes.getState().createNote().then((n) => n && openNoteInTab(n));
+          if (useWorkspace.getState().mode === "books") {
+            useWorkspace.getState().setMode("books");
+            setNewBookRequest((request) => request + 1);
+          } else {
+            useWorkspace.getState().setMode("notes");
+            useNotes.getState().createNote().then((n) => n && openNoteInTab(n));
+          }
           break;
         case "new-book":
           useWorkspace.getState().setMode("books");
           setNewBookRequest((request) => request + 1);
           break;
         case "new-tab":
-          useWorkspace.getState().setMode("notes");
-          useTabs.getState().openHome();
+          if (useWorkspace.getState().mode === "books") {
+            useBookTabs.getState().openLibrary();
+          } else {
+            useWorkspace.getState().setMode("notes");
+            useTabs.getState().openHome();
+          }
           break;
         case "workspace-notes":
           useWorkspace.getState().setMode("notes");
@@ -130,10 +179,16 @@ export default function App() {
           useWorkspace.getState().setMode("books");
           break;
         case "close-tab":
-          useTabs.getState().closeTab(useTabs.getState().activeId ?? "");
+          if (useWorkspace.getState().mode === "books") {
+            useBookTabs.getState().closeTab(useBookTabs.getState().activeId ?? "");
+          } else {
+            useTabs.getState().closeTab(useTabs.getState().activeId ?? "");
+          }
           break;
         case "palette":
-          window.dispatchEvent(new CustomEvent("open-palette"));
+          window.dispatchEvent(new CustomEvent(
+            useWorkspace.getState().mode === "books" ? "open-books-palette" : "open-palette",
+          ));
           break;
         case "settings":
           setSettingsOpen(true);
@@ -162,10 +217,12 @@ export default function App() {
           useTheme.getState().toggleSidebar();
           break;
         case "next-tab":
-          useTabs.getState().activateRelative(1);
+          if (useWorkspace.getState().mode === "books") useBookTabs.getState().activateRelative(1);
+          else useTabs.getState().activateRelative(1);
           break;
         case "prev-tab":
-          useTabs.getState().activateRelative(-1);
+          if (useWorkspace.getState().mode === "books") useBookTabs.getState().activateRelative(-1);
+          else useTabs.getState().activateRelative(-1);
           break;
         case "export-all":
           exportAllNotes();
