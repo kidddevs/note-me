@@ -170,8 +170,8 @@ export const BOOK_TEMPLATES: BookTemplate[] = [
     coverColor: "#29231e",
     chapters: [
       { kind: "title_page", title: "Untitled photo book", content: "Photographs by Your Name", pageMaster: "cover" },
-      { kind: "photo_essay", title: "Rooms in Light", content: "Add photographs, captions, and short passages. Use Design canvas to place full-bleed plates and text frames.", pageMaster: "feature" },
-      { kind: "photo_essay", title: "Coastline", content: "A second visual sequence. Let the edit carry the argument.", pageMaster: "feature" },
+      { kind: "photo_essay", title: "Rooms in Light", content: "Add photographs, captions, and short passages. Use Design canvas to place full-bleed plates and text frames.", pageMaster: "opening-spread" },
+      { kind: "photo_essay", title: "Coastline", content: "A second visual sequence. Let the edit carry the argument.", pageMaster: "photo-essay" },
       { kind: "colophon", title: "Colophon", content: "Made with NoteMe. Printed on uncoated paper." },
     ],
   },
@@ -191,8 +191,8 @@ export const BOOK_TEMPLATES: BookTemplate[] = [
     coverColor: "#b04a31",
     chapters: [
       { kind: "title_page", title: "Untitled recipe book", content: "Recipes and notes by Your Name" },
-      { kind: "recipe", title: "Tomato season", content: "**Serves 4**\n\nA dish for the weeks when tomatoes are better than almost anything else.\n\n**Ingredients**\n\n- Ripe tomatoes\n- Good olive oil\n- Salt, pepper, and a little vinegar\n\n**Method**\n\n1. Slice the tomatoes and season them early.\n2. Let them sit until they release their juices.\n3. Finish with oil, vinegar, and torn herbs.", pageMaster: "department" },
-      { kind: "recipe", title: "Bread, patience", content: "A recipe that rewards waiting.\n\nWrite the method in short, calm steps. Keep ingredients and quantities easy to scan.", pageMaster: "department" },
+      { kind: "recipe", title: "Tomato season", content: "**Serves 4**\n\nA dish for the weeks when tomatoes are better than almost anything else.\n\n**Ingredients**\n\n- Ripe tomatoes\n- Good olive oil\n- Salt, pepper, and a little vinegar\n\n**Method**\n\n1. Slice the tomatoes and season them early.\n2. Let them sit until they release their juices.\n3. Finish with oil, vinegar, and torn herbs.", pageMaster: "recipe" },
+      { kind: "recipe", title: "Bread, patience", content: "A recipe that rewards waiting.\n\nWrite the method in short, calm steps. Keep ingredients and quantities easy to scan.", pageMaster: "recipe" },
       { kind: "colophon", title: "Colophon", content: "A note on the kitchen, the season, and the people who shared the table." },
     ],
   },

@@ -130,13 +130,14 @@ function flatPlanConstraintLabel(section: BookFlatPlanPage["section"]) {
 
 function FlatPlanPage({ page, emptyLabel, onOpenChapter }: { page: BookFlatPlanPage | null; emptyLabel: string; onOpenChapter: (id: number) => void }) {
   if (!page) return <div className="books-flat-plan-page blank" aria-hidden="true"><span>{emptyLabel}</span></div>;
+  if (page.blank) return <div className="books-flat-plan-page blank intentional" aria-label={`Blank page ${page.pageNumber} reserved before opening spread`}><strong>Blank page</strong><small>Reserved before opening spread</small></div>;
   const { section } = page;
-  return <div className={`books-flat-plan-page ${section.status}`}>
+  return <div className={`books-flat-plan-page ${section.status} ${section.openingSpread ? "opening-spread" : ""}`}>
     <header><span>Page {page.pageNumber}</span><small>{page.sectionPage} / {section.pageCount}</small></header>
     <div className="books-flat-plan-page-copy">
-      <span className="books-flat-plan-band">{flatPlanBandLabel(section.band)}</span>
+      <span className="books-flat-plan-band">{section.openingSpread ? "Opening spread" : flatPlanBandLabel(section.band)}</span>
       <strong>{section.label}</strong>
-      <small>{section.words.toLocaleString()} words · {flatPlanVisualLabel(section.visualBlocks)} · {flatPlanConstraintLabel(section)}</small>
+      <small>{section.openingSpread ? "Facing-page unit · " : ""}{section.words.toLocaleString()} words · {flatPlanVisualLabel(section.visualBlocks)} · {flatPlanConstraintLabel(section)}</small>
     </div>
     <div className="books-flat-plan-lines" aria-hidden="true"><i /><i /><i /><i /><i className="short" /></div>
     {section.chapterId !== undefined && <button type="button" onClick={() => onOpenChapter(section.chapterId!)}>Open section <ChevronRight size={11} /></button>}
@@ -160,6 +161,7 @@ function FlatPlanPreview({ book, chapters, onOpenChapter, verifiedPageCount, bro
   const visualBlocks = plan.sections.reduce((total, section) => total + section.visualBlocks, 0);
   const explicitBreaks = plan.sections.reduce((total, section) => total + section.forcedBreaks, 0);
   const protectedBlocks = plan.sections.reduce((total, section) => total + section.protectedBlocks, 0);
+  const openingSpreads = plan.sections.filter((section) => section.openingSpread).length;
   if (plan.spreads.length === 0) {
     return <div className="books-preview-empty-state"><LayoutGrid size={20} /><strong>Add a section to build a page map.</strong><span>This planning proof will show facing pages once the manuscript has reader-facing material.</span></div>;
   }
@@ -171,7 +173,7 @@ function FlatPlanPreview({ book, chapters, onOpenChapter, verifiedPageCount, bro
         {onMeasureBrowserProof && <button type="button" className="books-flat-plan-measure" onClick={onMeasureBrowserProof} disabled={measuringBrowserProof}><ScanLine size={13} />{measuringBrowserProof ? "Measuring…" : hasBrowserProof ? "Re-measure" : "Measure browser proof"}</button>}
       </div>
     </header>
-    <div className="books-flat-plan-summary"><span><strong>{plan.sections.length}</strong> sections</span><span><strong>{readySections} / {mappedSections}</strong> marked ready</span><span><strong>{visualBlocks}</strong> visual blocks</span><span><strong>{explicitBreaks}</strong> explicit breaks</span><span><strong>{protectedBlocks}</strong> protected blocks</span><span className="books-flat-plan-summary-note">Gutter shown at center</span></div>
+    <div className="books-flat-plan-summary"><span><strong>{plan.sections.length}</strong> sections</span><span><strong>{readySections} / {mappedSections}</strong> marked ready</span><span><strong>{visualBlocks}</strong> visual blocks</span><span><strong>{explicitBreaks}</strong> explicit breaks</span><span><strong>{protectedBlocks}</strong> protected blocks</span>{openingSpreads > 0 && <span><strong>{openingSpreads}</strong> opening {openingSpreads === 1 ? "spread" : "spreads"}</span>}<span className="books-flat-plan-summary-note">Gutter shown at center</span></div>
     <div className="books-flat-plan-legend" aria-label="Page map status legend">
       <span><i className="draft" /> Draft</span><span><i className="revising" /> Revising</span><span><i className="ready" /> Ready</span><span><i className="matter" /> Editorial matter</span>
     </div>
@@ -186,12 +188,12 @@ function FlatPlanPreview({ book, chapters, onOpenChapter, verifiedPageCount, bro
       <div className="books-flat-plan-section-list">
         {plan.sections.map((section) => {
           const rangeSource = section.rangeSource === "browser" ? `${section.pageCount} measured ${section.pageCount === 1 ? "page" : "pages"} · ${section.estimatedPages} estimated` : `${section.estimatedPages} ${section.estimatedPages === 1 ? "page" : "pages"} estimated`;
-          const summary = <><span className={`books-flat-plan-section-mark ${section.status}`} /><span><strong>{section.label}</strong><small>pp. {section.startPage}–{section.endPage} · {rangeSource} · {flatPlanVisualLabel(section.visualBlocks)} · {flatPlanConstraintLabel(section)} · {flatPlanStatusLabel(section.status)}</small></span>{section.chapterId !== undefined && <ChevronRight size={12} />}</>;
+          const summary = <><span className={`books-flat-plan-section-mark ${section.status}`} /><span><strong>{section.label}</strong><small>pp. {section.startPage}–{section.endPage} · {rangeSource} · {section.openingSpread ? "opening spread · " : ""}{flatPlanVisualLabel(section.visualBlocks)} · {flatPlanConstraintLabel(section)} · {flatPlanStatusLabel(section.status)}</small></span>{section.chapterId !== undefined && <ChevronRight size={12} />}</>;
           return section.chapterId !== undefined ? <button type="button" key={section.id} onClick={() => onOpenChapter(section.chapterId!)}>{summary}</button> : <div key={section.id}>{summary}</div>;
         })}
       </div>
     </section>
-    <p className="books-flat-plan-note">{hasBrowserProof || hasVerifiedPageCount ? <Check size={13} /> : <Info size={13} />} {hasBrowserProof ? "Browser proof maps each section's current boundaries with the installed type and layout. The saved PDF remains authoritative for the final exported page total." : hasVerifiedPageCount ? "The saved PDF verifies the interior page total. Section ranges remain planning ranges until a browser proof maps their individual boundaries." : "This planning estimate includes explicit paragraph breaks and reports keep-together blocks from the saved styles. Measure a browser proof or use system print for final line wrapping and page parity."}</p>
+    <p className="books-flat-plan-note">{hasBrowserProof || hasVerifiedPageCount ? <Check size={13} /> : <Info size={13} />} {openingSpreads > 0 ? "Opening-spread sections reserve a facing pair in the plan; any required alignment page is shown explicitly. Browser proof or system print remains authoritative for final line wrapping and exported page totals." : hasBrowserProof ? "Browser proof maps each section's current boundaries with the installed type and layout. The saved PDF remains authoritative for the final exported page total." : hasVerifiedPageCount ? "The saved PDF verifies the interior page total. Section ranges remain planning ranges until a browser proof maps their individual boundaries." : "This planning estimate includes explicit paragraph breaks and reports keep-together blocks from the saved styles. Measure a browser proof or use system print for final line wrapping and page parity."}</p>
   </div>;
 }
 
@@ -800,7 +802,7 @@ export const PrintBook = memo(function PrintBook({ book, chapters, toc, coverIma
           const label = chapterTitleHeading(chapter, index, orderedChapters);
           const showKicker = band === "story" && chapterHasDistinctTitle(chapter, index, orderedChapters);
           const chapterLayout = chapterLayouts.get(chapter.id) ?? layout;
-          return <section key={chapter.id} id={sectionAnchorId(chapter.id)} data-pagination-section={`chapter:${chapter.id}`} className={`${band === "story" ? "" : "print-matter "}print-page-break book-page-${chapter.id}`} style={pageStyle(chapterLayout)}><BooksPageChrome book={book} layout={chapterLayout} keyName={layoutSectionKey(band, chapter.id)} section={label} band={band} ordinal={chapterBandOrdinal(orderedChapters, index)} />{showKicker && <p className="print-chapter-kicker">{chapterDisplayLabel(chapter, index, orderedChapters)}</p>}<div dangerouslySetInnerHTML={{ __html: manuscriptTitleHtml(label, chapterLayout) }} /><div dangerouslySetInnerHTML={{ __html: renderContent(chapter.content, sectionAnchorId(chapter.id), chapterLayout) }} /></section>;
+          return <section key={chapter.id} id={sectionAnchorId(chapter.id)} data-pagination-section={`chapter:${chapter.id}`} data-page-composition={chapterLayout.pageComposition} className={`${band === "story" ? "" : "print-matter "}print-page-break book-page-${chapter.id}${chapterLayout.pageComposition === "opening-spread" ? " opening-spread" : ""}`} style={pageStyle(chapterLayout)}><BooksPageChrome book={book} layout={chapterLayout} keyName={layoutSectionKey(band, chapter.id)} section={label} band={band} ordinal={chapterBandOrdinal(orderedChapters, index)} />{showKicker && <p className="print-chapter-kicker">{chapterDisplayLabel(chapter, index, orderedChapters)}</p>}<div dangerouslySetInnerHTML={{ __html: manuscriptTitleHtml(label, chapterLayout) }} /><div dangerouslySetInnerHTML={{ __html: renderContent(chapter.content, sectionAnchorId(chapter.id), chapterLayout) }} /></section>;
         })}
         {back.map((section, index) => <section key={section.title} data-pagination-section={`matter:${section.key}`} className="print-matter print-page-break" style={pageStyle(layout)}><BooksPageChrome book={book} layout={layout} keyName="closing" section={section.title} band="closing" ordinal={index} /><h2 className="book-heading-1">{section.title}</h2><div dangerouslySetInnerHTML={{ __html: renderContent(section.content, matterAnchorId(section.key)) }} /></section>)}
       </div>

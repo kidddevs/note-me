@@ -1569,7 +1569,7 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
     const showKicker = band === "story" && chapterHasDistinctTitle(chapter, orderedIndex, orderedChapters);
     const chapterLayout = chapterLayouts.get(chapter.id) ?? layout;
     return `
-     <section id="${sectionAnchorId(chapter.id)}" class="${band === "story" ? "chapter" : "book-matter"} book-page-${chapter.id} ${index ? "page-break" : ""}" style="${sectionPageStyle(chapterLayout)}">
+     <section id="${sectionAnchorId(chapter.id)}" data-page-composition="${chapterLayout.pageComposition}" class="${band === "story" ? "chapter" : "book-matter"}${chapterLayout.pageComposition === "opening-spread" ? " opening-spread" : ""} book-page-${chapter.id} ${index ? "page-break" : ""}" style="${sectionPageStyle(chapterLayout)}">
         ${bookChromeHtml(book, chapterLayout, layoutSectionKey(band, chapter.id), libraryLabel, band, chapterBandOrdinal(orderedChapters, orderedIndex))}
         ${showKicker ? `<p class="chapter-kicker">${chapterDisplayLabel(chapter, orderedIndex, orderedChapters)}</p>` : ""}
         ${manuscriptTitleHtml(libraryLabel, chapterLayout)}
@@ -2036,7 +2036,7 @@ export async function bookEpub(book: Book, chapters: Chapter[], options: BookPub
     const label = chapterTitleHeading(chapter, index, orderedChapters);
     const showKicker = band === "story" && chapterHasDistinctTitle(chapter, index, orderedChapters);
     const chapterLayout = chapterLayouts.get(chapter.id) ?? layout;
-     addSection(id, label, `<section id="${sectionAnchorId(chapter.id)}">${bookChromeHtml(book, chapterLayout, layoutSectionKey(band, chapter.id), label, band, chapterBandOrdinal(orderedChapters, index))}${showKicker ? `<p>${escapeHtml(chapterDisplayLabel(chapter, index, orderedChapters))}</p>` : ""}${manuscriptTitleHtml(label, chapterLayout, 1)}${renderMarkdown(chapter.content, sectionAnchorId(chapter.id), chapterLayout)}</section>`, chapterLayout);
+     addSection(id, label, `<section id="${sectionAnchorId(chapter.id)}" data-page-composition="${chapterLayout.pageComposition}" class="${chapterLayout.pageComposition === "opening-spread" ? "opening-spread" : ""}">${bookChromeHtml(book, chapterLayout, layoutSectionKey(band, chapter.id), label, band, chapterBandOrdinal(orderedChapters, index))}${showKicker ? `<p>${escapeHtml(chapterDisplayLabel(chapter, index, orderedChapters))}</p>` : ""}${manuscriptTitleHtml(label, chapterLayout, 1)}${renderMarkdown(chapter.content, sectionAnchorId(chapter.id), chapterLayout)}</section>`, chapterLayout);
   });
   const back = backMatterSections(book, chapters);
    if (back.length) addSection("back-matter", "Back matter", `<section class="matter">${back.map((section, index) => `<section id="${matterAnchorId(section.key)}">${bookChromeHtml(book, layout, "closing", section.title, "closing", index)}<h1 class="book-heading-1">${escapeHtml(section.title)}</h1>${renderMarkdown(section.content, matterAnchorId(section.key))}</section>`).join("")}</section>`);

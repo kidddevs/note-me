@@ -553,8 +553,8 @@ function DocumentPanel({ layout, bookLayout, sectionLayoutActive, sectionKind, s
     </div>
     {scope === "section" && <InspectorSection icon={<LayoutTemplate size={14} />} title="Page master" summary={sectionLayoutActive ? "Custom page for this section" : "Inherits the book page"} defaultOpen>
       <div className="design-master-grid">
-        {SECTION_PAGE_MASTERS.map((master) => <button key={master.id} className={`design-master-card ${suggestedMaster === master.id ? "suggested" : ""}`} onClick={() => onApplySectionPageMaster(master.id)} title={master.description}>
-          <span className="design-master-swatch" style={{ background: master.layout.pageColor, borderColor: master.layout.accentColor }} aria-hidden="true"><i style={{ borderColor: master.layout.accentColor }} /><i style={{ borderColor: master.layout.accentColor }} /><i style={{ borderColor: master.layout.accentColor }} /></span>
+        {SECTION_PAGE_MASTERS.map((master) => <button key={master.id} className={`design-master-card ${suggestedMaster === master.id ? "suggested" : ""} ${master.layout.pageComposition === "opening-spread" ? "opening-spread" : ""}`} onClick={() => onApplySectionPageMaster(master.id)} title={master.description}>
+          <span className={`design-master-swatch ${master.layout.pageComposition === "opening-spread" ? "opening-spread" : ""}`} style={{ background: master.layout.pageColor, borderColor: master.layout.accentColor }} aria-hidden="true"><i style={{ borderColor: master.layout.accentColor }} /><i style={{ borderColor: master.layout.accentColor }} /><i style={{ borderColor: master.layout.accentColor }} /></span>
           <span><strong>{master.label}</strong><small>{master.description}</small></span>
         </button>)}
       </div>

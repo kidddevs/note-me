@@ -90,6 +90,8 @@ test("paper patterns normalize and clamp to useful journal settings", () => {
   assert.equal(parseBookLayout(JSON.stringify({ pagePatternSpacing: 9 })).pagePatternSpacing, 0.6);
   assert.equal(parseBookLayout("{}").freeMargins, false);
   assert.equal(parseBookLayout(JSON.stringify({ freeMargins: true })).freeMargins, true);
+  assert.equal(parseBookLayout(JSON.stringify({ pageComposition: "opening-spread" })).pageComposition, "opening-spread");
+  assert.equal(parseBookLayout(JSON.stringify({ pageComposition: "invalid" })).pageComposition, "single");
 });
 
 test("page margins normalize per edge and fall back to the book margin", () => {
@@ -287,7 +289,7 @@ test("page masters produce deterministic section page fields", () => {
   assert.deepEqual(cover.footer, { left: "", center: "", right: "" });
   assert.deepEqual(
     SECTION_PAGE_MASTERS.map((master) => master.id),
-    ["feature", "photo-essay", "department", "recipe", "cover", "contents", "full-bleed", "advertisement", "colophon"],
+    ["feature", "photo-essay", "opening-spread", "department", "recipe", "cover", "contents", "full-bleed", "advertisement", "colophon"],
   );
   assert.equal(suggestedSectionPageMaster("photo_essay"), "photo-essay");
   assert.equal(suggestedSectionPageMaster("recipe"), "recipe");
@@ -300,6 +302,13 @@ test("page masters produce deterministic section page fields", () => {
   assert.equal(photoEssay.accentColor, "#6f7f6d");
   assert.equal(photoEssay.freeMargins, true);
   assert.deepEqual(photoEssay.pageMargins, { top: 0.45, right: 0.45, bottom: 0.55, left: 0.45 });
+
+  const openingSpread = sectionPageMasterLayout(bookLayout, "opening-spread");
+  assert.equal(openingSpread.pageComposition, "opening-spread");
+  assert.equal(openingSpread.freeMargins, true);
+  assert.deepEqual(openingSpread.pageMargins, { top: 0.5, right: 0.45, bottom: 0.6, left: 0.45 });
+
+  assert.equal(sectionPageMasterLayout(openingSpread, "photo-essay").pageComposition, "single");
 
   const recipe = sectionPageMasterLayout(bookLayout, "recipe");
   assert.equal(recipe.pagePattern, "ruled");

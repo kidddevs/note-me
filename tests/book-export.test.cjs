@@ -175,6 +175,29 @@ test("flat plan adopts complete browser section ranges while retaining estimates
   assert.equal(lastPage.pageNumber, ranges.length);
 });
 
+test("opening-spread sections reserve a facing pair and align it after a blank page when needed", () => {
+  const chapters = [
+    chapter(1, "Title matter", "The title page.", "title_page"),
+    chapter(2, "A regular section", "A single page of ordinary copy."),
+    { ...chapter(3, "The opening", "A visual opener.", "feature"), layout_json: JSON.stringify({ pageComposition: "opening-spread" }) },
+  ];
+  const edition = book({ toc_enabled: false });
+  const estimate = estimateBookPagination(edition, chapters);
+  const opening = estimate.sections.find((section) => section.chapterId === 3);
+  assert.equal(opening.openingSpread, true);
+  assert.equal(opening.estimatedPages, 2);
+  assert.equal(estimate.estimatedPages, 5);
+
+  const plan = buildBookFlatPlan(edition, chapters);
+  assert.equal(plan.pageCount, 5);
+  assert.equal(plan.spreads[1].right.blank, true);
+  assert.equal(plan.spreads[1].right.section.label, "Blank page");
+  assert.equal(plan.spreads[2].left.section.chapterId, 3);
+  assert.equal(plan.spreads[2].right.section.chapterId, 3);
+  assert.equal(plan.spreads[2].left.section.openingSpread, true);
+  assert.equal(plan.spreads[2].right.section.openingSpread, true);
+});
+
 test("cover page planning uses the same reader-facing estimate as Export Studio", () => {
   const chapters = [
     chapter(1, "The Arrival", "The first story section.", "title_page"),

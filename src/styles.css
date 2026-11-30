@@ -4306,6 +4306,14 @@ textarea:focus-visible,
   border-radius: 0;
   background: var(--book-paper);
 }
+.books-page-sheet.opening-spread {
+  outline: 1px solid color-mix(in srgb, var(--book-accent) 32%, transparent);
+  outline-offset: 7px;
+}
+.books-page-composition-note { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: 100%; margin: -10px 0 13px; padding: 5px 7px; border: 1px solid color-mix(in srgb, var(--book-accent) 28%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--book-accent) 8%, transparent); color: var(--book-accent); font-family: var(--font); font-size: 8px; letter-spacing: .02em; }
+.books-page-composition-note > span { display: grid; gap: 1px; min-width: 0; }
+.books-page-composition-note strong { font-size: 8px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.books-page-composition-note small { overflow: hidden; color: var(--text-3); font-size: 8px; letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; }
 .books-page-sheet.paper-ruled,
 .page-pattern-swatch.paper-ruled {
   background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--page-pattern-step) - 1px), var(--page-pattern-color) calc(var(--page-pattern-step) - 1px), var(--page-pattern-color) var(--page-pattern-step));
@@ -4884,6 +4892,10 @@ textarea:focus-visible,
 .books-flat-plan-page:first-child { border-right: 0; }
 .books-flat-plan-page:last-child { border-left: 0; }
 .books-flat-plan-page.blank { align-items: center; justify-content: center; border-style: dashed; background: var(--surface); color: var(--text-4); font-size: 8px; text-align: center; }
+.books-flat-plan-page.blank.intentional { display: grid; gap: 4px; }
+.books-flat-plan-page.blank.intentional strong { color: var(--text-3); font-size: 9px; font-weight: 700; }
+.books-flat-plan-page.blank.intentional small { color: var(--text-4); font-size: 8px; }
+.books-flat-plan-page.opening-spread { border-color: color-mix(in srgb, var(--book-accent) 52%, var(--border-strong)); box-shadow: inset 0 2px 0 var(--book-accent), var(--shadow-xs); }
 .books-flat-plan-page header { display: flex; align-items: center; justify-content: space-between; gap: 5px; padding-bottom: 5px; border-bottom: 1px solid color-mix(in srgb, var(--book-accent) 22%, transparent); font-size: 8px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
 .books-flat-plan-page header small { color: var(--book-muted); font-size: 7px; font-weight: 500; letter-spacing: 0; }
 .books-flat-plan-page-copy { display: grid; min-width: 0; gap: 4px; }
@@ -6238,6 +6250,8 @@ kbd {
 .design-master-swatch i:nth-child(1) { top: 11px; }
 .design-master-swatch i:nth-child(2) { top: 20px; }
 .design-master-swatch i:nth-child(3) { top: 29px; }
+.design-master-swatch.opening-spread { width: 38px; background-image: linear-gradient(90deg, transparent 47%, color-mix(in srgb, currentColor 28%, transparent) 48%, color-mix(in srgb, currentColor 28%, transparent) 52%, transparent 53%); }
+.design-master-swatch.opening-spread::after { position: absolute; inset: 4px 3px; border: 1px solid color-mix(in srgb, currentColor 24%, transparent); content: ""; pointer-events: none; }
 .design-master-card > span:last-child { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
 .design-master-card strong { color: var(--text); font-size: 11px; font-weight: 680; }
 .design-master-card small { color: var(--text-4); font-size: 11px; line-height: 1.35; }

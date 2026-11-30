@@ -10,6 +10,7 @@ export interface BookPaginationSection {
   id: string;
   label: string;
   band: PageBand;
+  openingSpread: boolean;
   chapterId?: number;
   words: number;
   visualBlocks: number;
@@ -39,6 +40,7 @@ export interface BookFlatPlanPage {
   side: "left" | "right";
   section: BookFlatPlanSection;
   sectionPage: number;
+  blank?: boolean;
 }
 
 export interface BookFlatPlanSpread {
@@ -104,10 +106,10 @@ function wordsPerPage(trimSize: string, layout: BookLayout) {
   return Math.max(40, Math.floor(linesPerPage * wordsPerLine * columns * 0.9 * spacingFactor));
 }
 
-function pagesForSection(words: number, capacity: number, hasTitle: boolean, visualPageUnits = 0, forcedBreaks = 0) {
+function pagesForSection(words: number, capacity: number, hasTitle: boolean, visualPageUnits = 0, forcedBreaks = 0, openingSpread = false) {
   const titleAllowance = hasTitle ? Math.max(20, Math.round(capacity * 0.06)) : 0;
   const contentPages = Math.ceil((words + titleAllowance) / capacity + visualPageUnits);
-  return Math.max(1, contentPages, forcedBreaks + 1);
+  return Math.max(1, openingSpread ? 2 : 1, contentPages, forcedBreaks + 1);
 }
 
 function readerWordCount(content: string) {
@@ -188,10 +190,11 @@ function chapterSection(book: Book, chapter: Chapter, capacity: number): BookPag
     chapterId: chapter.id,
     label: chapter.title.trim() || "Untitled section",
     band: chapterPageBand(chapter),
+    openingSpread: layout.pageComposition === "opening-spread",
     words,
     visualBlocks: visual.visualBlocks,
     ...constraints,
-    estimatedPages: pagesForSection(words, sectionCapacity || capacity, Boolean(chapter.title.trim()), visual.visualPageUnits, constraints.forcedBreaks),
+    estimatedPages: pagesForSection(words, sectionCapacity || capacity, Boolean(chapter.title.trim()), visual.visualPageUnits, constraints.forcedBreaks, layout.pageComposition === "opening-spread"),
   };
 }
 
@@ -203,11 +206,22 @@ function matterSection(key: string, title: string, content: string, band: PageBa
     id: `matter:${key}`,
     label: title,
     band,
+    openingSpread: false,
     words,
     visualBlocks: visual.visualBlocks,
     ...constraints,
     estimatedPages: pagesForSection(words, capacity, true, visual.visualPageUnits, constraints.forcedBreaks),
   };
+}
+
+function estimatedPageCount(sections: BookPaginationSection[]) {
+  let total = 0;
+  for (const section of sections) {
+    const nextPage = total + 1;
+    if (section.openingSpread && nextPage % 2 === 1) total += 1;
+    total += section.estimatedPages;
+  }
+  return total;
 }
 
 /**
@@ -236,6 +250,7 @@ export function estimateBookPagination(book: Book, chapters: Chapter[]): BookPag
       id: "contents",
       label: book.toc_title.trim() || "Contents",
       band: "contents",
+      openingSpread: false,
       words: contentsEntries,
       visualBlocks: 0,
       forcedBreaks: 0,
@@ -258,7 +273,7 @@ export function estimateBookPagination(book: Book, chapters: Chapter[]): BookPag
   }
 
   return {
-    estimatedPages: sections.reduce((total, section) => total + section.estimatedPages, 0),
+    estimatedPages: estimatedPageCount(sections),
     textCapacity: capacity,
     sections,
   };
@@ -294,13 +309,35 @@ export function buildBookFlatPlan(book: Book, chapters: Chapter[], measuredRange
       return range && Number.isInteger(range.startPage) && range.startPage > 0 && Number.isInteger(range.endPage) && range.endPage >= range.startPage;
     });
   let nextPage = 1;
-  const sections: BookFlatPlanSection[] = estimate.sections.map((section) => {
+  const sections: BookFlatPlanSection[] = [];
+  const pages: BookFlatPlanPage[] = [];
+  const blankSection = (pageNumber: number): BookFlatPlanSection => ({
+    id: `blank:opening-spread:${pageNumber}`,
+    label: "Blank page",
+    band: "opening",
+    openingSpread: false,
+    words: 0,
+    visualBlocks: 0,
+    forcedBreaks: 0,
+    protectedBlocks: 0,
+    estimatedPages: 1,
+    startPage: pageNumber,
+    endPage: pageNumber,
+    pageCount: 1,
+    rangeSource: "estimate",
+    status: "matter",
+  });
+  for (const section of estimate.sections) {
     const measured = hasCompleteBrowserRanges ? measuredById.get(section.id) : undefined;
-    const startPage = measured?.startPage ?? nextPage;
+    let startPage = measured?.startPage ?? nextPage;
+    if (!measured && section.openingSpread && startPage % 2 === 1) {
+      const blank = blankSection(startPage);
+      pages.push({ pageNumber: startPage, side: "right", section: blank, sectionPage: 1, blank: true });
+      startPage += 1;
+    }
     const endPage = measured?.endPage ?? startPage + section.estimatedPages - 1;
     const pageCount = endPage - startPage + 1;
-    nextPage = endPage + 1;
-    return {
+    const planSection: BookFlatPlanSection = {
       ...section,
       startPage,
       endPage,
@@ -308,26 +345,35 @@ export function buildBookFlatPlan(book: Book, chapters: Chapter[], measuredRange
       rangeSource: measured ? "browser" : "estimate",
       status: section.chapterId === undefined ? "matter" : workflows.get(section.chapterId) ?? "draft",
     };
-  });
-
-  const pages: BookFlatPlanPage[] = [];
-  for (const section of sections) {
-    for (let sectionPage = 1; sectionPage <= section.pageCount; sectionPage++) {
-      const pageNumber = section.startPage + sectionPage - 1;
+    sections.push(planSection);
+    for (let sectionPage = 1; sectionPage <= pageCount; sectionPage++) {
+      const pageNumber = startPage + sectionPage - 1;
       pages.push({
         pageNumber,
         side: pageNumber % 2 === 0 ? "left" : "right",
-        section,
+        section: planSection,
         sectionPage,
       });
     }
+    nextPage = Math.max(nextPage, endPage + 1);
   }
 
   const spreads: BookFlatPlanSpread[] = [];
   if (pages.length > 0) {
-    spreads.push({ spreadNumber: 1, left: null, right: pages[0] });
-    for (let index = 1; index < pages.length; index += 2) {
-      spreads.push({ spreadNumber: spreads.length + 1, left: pages[index], right: pages[index + 1] ?? null });
+    const bySpread = new Map<number, { left: BookFlatPlanPage | null; right: BookFlatPlanPage | null }>();
+    for (const page of pages) {
+      // Keep page one as the opening recto, then pair page two with three,
+      // four with five, and so on. This preserves the existing title-page
+      // proof while allowing an opening-spread section to land on a true pair.
+      const spreadNumber = page.pageNumber === 1 ? 1 : Math.floor((page.pageNumber + 2) / 2);
+      const spread = bySpread.get(spreadNumber) ?? { left: null, right: null };
+      spread[page.side] = page;
+      bySpread.set(spreadNumber, spread);
+    }
+    const lastSpread = Math.max(...bySpread.keys());
+    for (let spreadNumber = 1; spreadNumber <= lastSpread; spreadNumber++) {
+      const spread = bySpread.get(spreadNumber) ?? { left: null, right: null };
+      spreads.push({ spreadNumber, left: spread.left, right: spread.right });
     }
   }
 

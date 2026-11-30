@@ -6,6 +6,7 @@ export type BookChromePosition = "left" | "center" | "right";
 export type BookPageNumberStyle = "arabic" | "roman-lower" | "roman-upper" | "custom";
 export type BookPageStartSection = "opening" | "contents" | "story" | "closing";
 export type BookPagePattern = "blank" | "ruled" | "dotted" | "grid" | "planner";
+export type BookPageComposition = "single" | "opening-spread";
 export type BookTextAlign = "left" | "center" | "right" | "justify";
 export type BookTextFontStyle = "normal" | "italic";
 export type BookNestedStyle = "none" | "small-caps" | "bold" | "italic" | "accent";
@@ -224,6 +225,7 @@ export interface BookLayout {
   pagePattern: BookPagePattern;
   pagePatternColor: string;
   pagePatternSpacing: number;
+  pageComposition: BookPageComposition;
   baselineGrid: BookBaselineGrid;
   publication: BookPublication;
   cover: BookCoverDesign;
@@ -552,6 +554,7 @@ export const DEFAULT_BOOK_LAYOUT: BookLayout = {
   pagePattern: "blank",
   pagePatternColor: "#c9c0b4",
   pagePatternSpacing: 0.28,
+  pageComposition: "single",
   baselineGrid: { enabled: false, spacing: 0.167, color: "#c9c0b4" },
   publication: { volume: "", issue: "", season: "", year: "" },
   cover: DEFAULT_BOOK_COVER,
@@ -927,6 +930,7 @@ export function parseBookLayout(value?: string, typographyFallback: BookTypograp
     pagePattern: pagePattern(source.pagePattern, DEFAULT_BOOK_LAYOUT.pagePattern),
     pagePatternColor: color(source.pagePatternColor, DEFAULT_BOOK_LAYOUT.pagePatternColor),
     pagePatternSpacing: decimal(source.pagePatternSpacing, DEFAULT_BOOK_LAYOUT.pagePatternSpacing, 0.15, 0.6),
+    pageComposition: source.pageComposition === "opening-spread" ? "opening-spread" : DEFAULT_BOOK_LAYOUT.pageComposition,
     baselineGrid: baselineGrid(source.baselineGrid, DEFAULT_BOOK_LAYOUT.baselineGrid),
     publication: publication(source.publication, DEFAULT_BOOK_LAYOUT.publication),
     cover: coverDesign(source.cover, DEFAULT_BOOK_LAYOUT.cover),
@@ -986,7 +990,7 @@ export interface BookSectionPageMaster {
   id: string;
   label: string;
   description: string;
-  layout: Pick<BookLayout, "pageColor" | "accentColor" | "pagePattern" | "pageMargins" | "freeMargins">
+  layout: Pick<BookLayout, "pageColor" | "accentColor" | "pagePattern" | "pageMargins" | "pageComposition" | "freeMargins">
     & Partial<Pick<BookLayout, "baselineGrid" | "pagePatternColor" | "pagePatternSpacing" | "header" | "footer" | "pageNumbering">>;
 }
 
@@ -995,25 +999,31 @@ export const SECTION_PAGE_MASTERS: BookSectionPageMaster[] = [
     id: "feature",
     label: "Feature opener",
     description: "Generous outer margins and warm paper for the feature well.",
-    layout: { pageColor: "#fffdf8", accentColor: "#b04a31", pagePattern: "blank", pageMargins: { top: 0.7, right: 0.6, bottom: 0.75, left: 0.8 }, freeMargins: false },
+    layout: { pageColor: "#fffdf8", accentColor: "#b04a31", pagePattern: "blank", pageMargins: { top: 0.7, right: 0.6, bottom: 0.75, left: 0.8 }, pageComposition: "single", freeMargins: false },
   },
   {
     id: "photo-essay",
     label: "Photo essay",
     description: "Visual-first paper with generous bleed room for artwork and captions.",
-    layout: { pageColor: "#f7f4ee", accentColor: "#6f7f6d", pagePattern: "blank", pageMargins: { top: 0.45, right: 0.45, bottom: 0.55, left: 0.45 }, freeMargins: true },
+    layout: { pageColor: "#f7f4ee", accentColor: "#6f7f6d", pagePattern: "blank", pageMargins: { top: 0.45, right: 0.45, bottom: 0.55, left: 0.45 }, pageComposition: "single", freeMargins: true },
+  },
+  {
+    id: "opening-spread",
+    label: "Opening spread",
+    description: "A facing-page opener reserved as one visual unit in the page map.",
+    layout: { pageColor: "#fffdf8", accentColor: "#b04a31", pagePattern: "blank", pageMargins: { top: 0.5, right: 0.45, bottom: 0.6, left: 0.45 }, pageComposition: "opening-spread", freeMargins: true },
   },
   {
     id: "department",
     label: "Department",
     description: "A tinted page with tighter margins for recurring front-of-book sections.",
-    layout: { pageColor: "#f3eadc", accentColor: "#356b5b", pagePattern: "blank", pageMargins: { top: 0.55, right: 0.55, bottom: 0.6, left: 0.6 }, freeMargins: false },
+    layout: { pageColor: "#f3eadc", accentColor: "#356b5b", pagePattern: "blank", pageMargins: { top: 0.55, right: 0.55, bottom: 0.6, left: 0.6 }, pageComposition: "single", freeMargins: false },
   },
   {
     id: "recipe",
     label: "Recipe card",
     description: "Warm, structured paper with a quiet rule for ingredients and method.",
-    layout: { pageColor: "#fffaf3", accentColor: "#b04a31", pagePattern: "ruled", pagePatternColor: "#e3d4c5", pagePatternSpacing: 0.34, pageMargins: { top: 0.55, right: 0.65, bottom: 0.7, left: 0.65 }, freeMargins: false },
+    layout: { pageColor: "#fffaf3", accentColor: "#b04a31", pagePattern: "ruled", pagePatternColor: "#e3d4c5", pagePatternSpacing: 0.34, pageMargins: { top: 0.55, right: 0.65, bottom: 0.7, left: 0.65 }, pageComposition: "single", freeMargins: false },
   },
   {
     id: "cover",
@@ -1024,6 +1034,7 @@ export const SECTION_PAGE_MASTERS: BookSectionPageMaster[] = [
       accentColor: "#b04a31",
       pagePattern: "blank",
       pageMargins: { top: 0.35, right: 0.35, bottom: 0.35, left: 0.35 },
+      pageComposition: "single",
       freeMargins: true,
       header: { left: "", center: "", right: "" },
       footer: { left: "", center: "", right: "" },
@@ -1034,13 +1045,13 @@ export const SECTION_PAGE_MASTERS: BookSectionPageMaster[] = [
     id: "contents",
     label: "Contents",
     description: "A crisp white page with room for the issue map and editor's picks.",
-    layout: { pageColor: "#ffffff", accentColor: "#a56b3e", pagePattern: "blank", pageMargins: { top: 0.55, right: 0.6, bottom: 0.65, left: 0.6 }, freeMargins: false },
+    layout: { pageColor: "#ffffff", accentColor: "#a56b3e", pagePattern: "blank", pageMargins: { top: 0.55, right: 0.6, bottom: 0.65, left: 0.6 }, pageComposition: "single", freeMargins: false },
   },
   {
     id: "full-bleed",
     label: "Full bleed",
     description: "Artwork can reach every edge. Use text frames with care.",
-    layout: { pageColor: "#22201d", accentColor: "#d5b58a", pagePattern: "blank", pageMargins: { top: 0.2, right: 0.2, bottom: 0.2, left: 0.2 }, freeMargins: true },
+    layout: { pageColor: "#22201d", accentColor: "#d5b58a", pagePattern: "blank", pageMargins: { top: 0.2, right: 0.2, bottom: 0.2, left: 0.2 }, pageComposition: "single", freeMargins: true },
   },
   {
     id: "advertisement",
@@ -1051,6 +1062,7 @@ export const SECTION_PAGE_MASTERS: BookSectionPageMaster[] = [
       accentColor: "#d5b58a",
       pagePattern: "blank",
       pageMargins: { top: 0.25, right: 0.25, bottom: 0.25, left: 0.25 },
+      pageComposition: "single",
       freeMargins: true,
       header: { left: "", center: "", right: "" },
       footer: { left: "", center: "", right: "" },
@@ -1061,7 +1073,7 @@ export const SECTION_PAGE_MASTERS: BookSectionPageMaster[] = [
     id: "colophon",
     label: "Colophon",
     description: "A quiet closing page with generous margins and warm stock.",
-    layout: { pageColor: "#fffaf3", accentColor: "#a56b3e", pagePattern: "blank", pageMargins: { top: 0.9, right: 0.8, bottom: 0.9, left: 0.8 }, freeMargins: false },
+    layout: { pageColor: "#fffaf3", accentColor: "#a56b3e", pagePattern: "blank", pageMargins: { top: 0.9, right: 0.8, bottom: 0.9, left: 0.8 }, pageComposition: "single", freeMargins: false },
   },
 ];
 

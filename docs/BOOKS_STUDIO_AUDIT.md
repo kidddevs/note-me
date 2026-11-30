@@ -139,7 +139,7 @@ keeps the spread on its own sheet and the interior text selectable. See
 2. **Image craft.** Shared source reuse, focal crop control, photo credits and library source notes are implemented for pages and covers. Caption placement, richer page-image grading and bleed-aware pagination remain.
 3. **Print packaging.** Bleed settings, crop/registration marks, PDF preflight, embedded-font checks, and page-count parity between the canvas and print output.
 4. **Free-layout export fidelity.** Styled HTML, EPUB and the system print proof now carry saved X/Y/height/Z canvas frames inside a trim-aware page container. DOCX remains a reflowable Word handoff and preserves source order rather than arbitrary canvas coordinates; full-bleed pagination and consumer-specific proof still remain.
-5. **More page masters.** Photo essay, recipe, advertisement, and opening-spread masters on top of the current feature, department, contents, cover, full-bleed, and colophon set.
+5. **Opening-spread mechanics.** The opening-spread master and facing-pair planning contract now exist; a two-page editing canvas and final printer/consumer pagination parity remain.
 
 ### P2 — newsroom and studio workflow
 
@@ -156,8 +156,8 @@ keeps the spread on its own sheet and the interior text selectable. See
 - **Typographic depth**: ligatures, oldstyle/lining/tabular figures, hanging punctuation, last-line alignment, widows/orphans, keep-lines, page breaks, and a non-printing baseline grid with leading snap.
 - **Export fidelity**: applied paragraph styles now emit scoped CSS for HTML, EPUB, and print, including drop caps, rules, shading, widths, and alignment. Text blocks keep their designed width and placement in exported markup.
 - **Issue metadata**: volume, issue, season, and year with `{{volume}}`, `{{issue}}`, `{{season}}`, `{{year}}`, and `{{issueLine}}` running-head tokens.
-- **Section page masters**: per-section paper, accent, margins, baseline grid, free margins, nine magazine masters, suggested masters by section kind, apply-to-book and apply-to-kind actions, rail badges, and per-section page rules in HTML/EPUB/print.
-- **Section-specific page masters**: photo essay, recipe, and advertisement presets now join the shared master registry with visual-first margins, ruled recipe paper, chrome-free ad pages, and automatic section-kind suggestions. Opening-spread mechanics remain a separate pagination/spread-system gap.
+- **Section page masters**: per-section paper, accent, margins, baseline grid, free margins, ten magazine masters, suggested masters by section kind, apply-to-book and apply-to-kind actions, rail badges, and per-section page rules in HTML/EPUB/print.
+- **Section-specific page masters**: photo essay, recipe, advertisement, and opening-spread presets now join the shared master registry. Opening spreads persist as a section composition, reserve a facing pair in the Page map, show any alignment page explicitly, and emit composition metadata into HTML/EPUB/print previews; final browser/print pagination remains authoritative.
 - **Section running furniture**: each section can carry its own three-slot running header and footer, page-number visibility, placement, style, start number, and custom format. Furniture resolves in the canvas, export preview, HTML, EPUB, and print, with a one-click return to the book chrome.
 - **Cover studio**: a full-wrap Photoshop-style designer with front/spine/back artboards, layered text/image/shape/line/ornament/barcode objects, a 23-face type library plus installed-font overrides, with fit-to-frame, curved text, and highlight markers, an image lab with graded presets, tone and hue controls, duotone tint, focal-point crop with direct in-frame panning, shape masks, flips, and a persistent local image library, an eyedropper with a reusable document palette, image palette extraction, and saved brand palettes, sixteen blend modes, grid snapping, layer-level drop shadows, outer glows, gradient fade masks, shape clipping masks, copy/paste layer styles, and a saved style library, eight tiling pattern fills, gradient presets with reverse, a fourteen-shape library with visual quick-pick, blend modes, opacity, lock/visibility, collapsible layer groups with inherited visibility/locking and drag-to-group, live layer thumbnails, search, cross-cover copy/paste, and a right-click layer menu, multi-selection with align/distribute, draggable rulers and persistent custom guides, smart layer snapping, zoom, preview, a `?` shortcuts/tools guide, undo/redo with a labelled clickable history timeline persisted per book across sessions, six complete wrap templates plus a persistent saved-template library with cross-trim reflow and `.bookcover` import/export, page-count-driven spine math with paper stock, movable ISBN/EAN-13 barcode or custom barcode image, 150/300 DPI full-wrap and individual panel downloads with optional proof watermarking, print-ready PDF with crop marks, fold marks, colour bar, slug, and optional PDF/X-4 sRGB output intent, a draggable paperback or hardcover 3D book mockup with square/wide/story/transparent marketing-image exports, one-click production-package ZIPs with print PDF, panels, mockup, specs, and a full preflight report, a print preflight panel for ISBN, barcode, bleed, safe-zone, spine, image sources, and effective image DPI with one-click barcode, safe-zone, spine-type, resolution, and check-digit fixes, full-wrap print, and an optional cover page in HTML and EPUB exports.
 
@@ -170,9 +170,8 @@ keeps the spread on its own sheet and the interior text selectable. See
    the map can graduate from a browser diagnostic to a verified output contract.
 2. **Print packaging** — bleed and crop/registration marks, PDF preflight, embedded
    font checks, and page-count parity between the canvas and print output.
-3. **More page masters** — photo essay, recipe, advertisement, and opening-spread
-   systems on top of the current feature, department, contents, cover, full-bleed
-   and colophon masters.
+3. **Opening-spread mechanics** — share the saved composition with a true two-page
+   editing canvas and final browser/print pagination parity.
 4. **Editorial review** — comments, tracked changes, and compare-two-checkpoints
    views for collaborator handoff.
 5. **Library & export follow-ons** — saved shelf views, export history, and batch
