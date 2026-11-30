@@ -145,7 +145,7 @@ function paginationRuleWarning(book: Book, layout: ReturnType<typeof layoutForBo
   };
 }
 
-export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOutputFormat = "html", options: { embedFonts?: boolean; embeddedFontFamilies?: string[]; embeddedFontRequests?: FontRequest[] } = {}): BookExportCheck[] {
+export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOutputFormat = "html", options: { embedFonts?: boolean; embeddedFontFamilies?: string[]; embeddedFontRequests?: FontRequest[]; pdfPageCount?: number } = {}): BookExportCheck[] {
   const checks: BookExportCheck[] = [];
   const title = book.title.trim();
 
@@ -209,6 +209,20 @@ export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOu
 
   const paginationWarning = paginationRuleWarning(book, layout, chapters);
   if (paginationWarning) checks.push(paginationWarning);
+
+  if (format === "print" && Number.isFinite(options.pdfPageCount) && (options.pdfPageCount ?? 0) > 0) {
+    const estimatedPages = estimateBookPagination(book, chapters).estimatedPages;
+    const savedPages = options.pdfPageCount ?? 0;
+    if (estimatedPages > 0 && savedPages !== estimatedPages) {
+      checks.push({
+        id: "pdf-page-parity",
+        label: "Review saved PDF pagination",
+        detail: `The saved PDF contains ${savedPages.toLocaleString()} pages, while the page map estimates ${estimatedPages.toLocaleString()}. Review the print proof for intentional breaks, overflow, or engine-specific wrapping.`,
+        severity: "warning",
+        target: "manuscript",
+      });
+    }
+  }
 
   return checks;
 }

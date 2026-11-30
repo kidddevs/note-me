@@ -235,6 +235,15 @@ test("preflight surfaces contradictory pagination rules", () => {
   assert.match(check.detail, /force a break/);
 });
 
+test("print preflight reports a saved PDF page-count mismatch", () => {
+  const chapters = [chapter(1, "The Arrival", "A complete opening chapter.")];
+  const estimate = estimateBookPagination(book(), chapters).estimatedPages;
+  const check = bookExportChecks(book(), chapters, "print", { pdfPageCount: estimate + 1 }).find((item) => item.id === "pdf-page-parity");
+  assert.equal(check.severity, "warning");
+  assert.match(check.detail, new RegExp(`saved PDF contains ${estimate + 1} pages`));
+  assert.equal(bookExportChecks(book(), chapters, "print", { pdfPageCount: estimate }).some((item) => item.id === "pdf-page-parity"), false);
+});
+
 test("preflight groups attention items above finishing suggestions", () => {
   const checks = bookExportChecks(book({ author: "", description: "" }), [chapter(1, "The Arrival", "A complete opening chapter.")]);
   const groups = groupBookExportChecks(checks);

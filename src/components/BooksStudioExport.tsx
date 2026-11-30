@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
   AlertTriangle,
@@ -40,6 +40,7 @@ import { coverMetrics, hasCoverDocument, renderCoverCanvas } from "../lib/bookCo
 import { readBookImageSource } from "../lib/bookImageLibrary";
 import { loadSystemFontAssets, type SystemFontAsset } from "../lib/systemFonts";
 import { fontRequestKey, type FontRequest } from "../lib/fontEmbedding";
+import { inspectPdfProof, pdfPageParity, type PdfProof } from "../lib/bookPdfProof";
 import { buildBookFlatPlan, type BookFlatPlanPage } from "../lib/bookPagination";
 import { backMatterSections, buildBookToc, frontMatterSections, matterAnchorId, orderBookChapters, sectionAnchorId, type TocEntry } from "../lib/bookToc";
 import { chapterBandOrdinal, chapterDisplayLabel, chapterHasDistinctTitle, chapterIsOpeningPage, chapterPageBand, chapterTitleHeading, bookMarkdown, bookText, freeLayoutCss, isDocxImageSource, markdownToHtml, manuscriptTitleHtml, parseImageLine, paragraphStylesCss, tocTitle, trimCssSize, TRIM_SIZES, wrapFreeLayoutHtml } from "../lib/bookPublishing";
@@ -190,6 +191,8 @@ type PreviewMode = "cover" | "interior" | "flat-plan" | "contents";
 const PREVIEW_LABELS: Record<PreviewMode, string> = { cover: "Cover", interior: "Interior", "flat-plan": "Page map", contents: "Contents" };
 const SOURCE_PREVIEW_LIMIT = 16000;
 
+type SelectedPdfProof = PdfProof & { name: string };
+
 function fontVariantLabel(request: FontRequest) {
   const weight = request.weight === 300 ? "Light" : request.weight === 500 ? "Medium" : request.weight === 600 ? "Semibold" : request.weight === 700 ? "Bold" : request.weight === 800 ? "Heavy" : request.weight === 900 ? "Black" : "Regular";
   return `${request.family} · ${weight}${request.style === "italic" ? " italic" : ""}`;
@@ -216,9 +219,12 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   const [receipt, setReceipt] = useState<BookExportReceipt | null>(null);
   const [exportError, setExportError] = useState("");
   const [printCover, setPrintCover] = useState<{ book: Book; source: string } | null>(null);
+  const [pdfProof, setPdfProof] = useState<SelectedPdfProof | null>(null);
+  const [pdfProofError, setPdfProofError] = useState("");
   const [fontAssets, setFontAssets] = useState<SystemFontAsset[]>([]);
   const [fontAssetsLoaded, setFontAssetsLoaded] = useState(false);
   const screenRef = useRef<HTMLDivElement>(null);
+  const pdfInputRef = useRef<HTMLInputElement>(null);
   const saving = useRef(false);
   const formatName = useId();
 
@@ -228,6 +234,11 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   const layout = useMemo(() => layoutForBook(edition), [edition]);
   const summary = useMemo(() => bookPackageSummary(edition, chapters, format), [edition, chapters, format]);
   const toc = useMemo(() => buildBookToc(edition, chapters), [edition, chapters]);
+  const proofSourceKey = useMemo(() => `${format}:${edition.updated_at}:${chapters.map((chapter) => `${chapter.id}:${chapter.title}:${chapter.content}`).join("\u0000")}`, [chapters, edition.updated_at, format]);
+  useEffect(() => {
+    setPdfProof(null);
+    setPdfProofError("");
+  }, [proofSourceKey]);
   const portableFontFormat = format === "epub" || format === "docx" || format === "html";
   useEffect(() => {
     if (!portableFontFormat || summary.customFonts.length === 0) {
@@ -263,7 +274,8 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   const preflight = useMemo(() => bookExportChecks(edition, chapters, format, {
     embedFonts: Boolean(choices.embedFonts),
     embeddedFontRequests: choices.embedFonts ? embeddedFontRequests : [],
-  }), [edition, chapters, format, choices.embedFonts, embeddedFontRequests]);
+    pdfPageCount: pdfProof?.pageCount,
+  }), [edition, chapters, format, choices.embedFonts, embeddedFontRequests, pdfProof?.pageCount]);
   const groups = useMemo(() => groupBookExportChecks(preflight), [preflight]);
   const attentionCount = groups.attention.length;
   const orderedChapters = useMemo(() => orderBookChapters(chapters), [chapters]);
@@ -289,6 +301,47 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   const printToc = useMemo(() => buildBookToc(printEdition, chapters), [printEdition, chapters]);
   const blocked = preflight.some((check) => check.severity === "error");
   const ActionIcon = busy ? LoaderCircle : format === "print" ? Printer : Download;
+  const pdfParity = pdfProof ? pdfPageParity(summary.estimatedPages, pdfProof.pageCount) : "unknown";
+
+  const applyPdfProof = (name: string, bytes: Uint8Array) => {
+    const proof = inspectPdfProof(bytes);
+    if (!proof) {
+      setPdfProof(null);
+      setPdfProofError("That file does not contain a readable PDF page tree. Choose the PDF saved by the print dialog.");
+      return;
+    }
+    setPdfProof({ name, ...proof });
+    setPdfProofError("");
+  };
+
+  const choosePdfProof = async () => {
+    setPdfProofError("");
+    try {
+      if ("__TAURI_INTERNALS__" in window) {
+        const { open } = await import("@tauri-apps/plugin-dialog");
+        const selectedPath = await open({ multiple: false, directory: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+        if (!selectedPath || Array.isArray(selectedPath)) return;
+        const { readFile } = await import("@tauri-apps/plugin-fs");
+        const bytes = await readFile(selectedPath);
+        applyPdfProof(selectedPath.split(/[\\/]/).pop() || "Selected PDF", bytes);
+        return;
+      }
+      pdfInputRef.current?.click();
+    } catch (error) {
+      setPdfProofError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const handlePdfInput = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      applyPdfProof(file.name, new Uint8Array(await file.arrayBuffer()));
+    } catch (error) {
+      setPdfProofError(error instanceof Error ? error.message : String(error));
+    }
+  };
 
   const handleExport = async () => {
     if (saving.current || blocked) return;
@@ -451,6 +504,18 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
               </div>
               <p className="books-export-format-note">{selected.note}</p>
             </section>
+            {format === "print" && <section className={`books-export-proof ${pdfProof ? `is-${pdfParity}` : "pending"}`} aria-labelledby="books-export-proof-heading">
+              <div className="books-export-proof-heading">
+                <div><span className="books-eyebrow"><Printer size={12} /> PDF proof</span><h2 id="books-export-proof-heading">Verify saved pagination</h2></div>
+                <button type="button" className="books-export-proof-button" onClick={() => void choosePdfProof()} disabled={busy}>{pdfProof ? "Choose another PDF" : "Choose saved PDF"}</button>
+                <input ref={pdfInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={(event) => void handlePdfInput(event)} />
+              </div>
+              {pdfProof ? <div className="books-export-proof-result" role="status">
+                <span className="books-export-proof-icon">{pdfParity === "match" ? <Check size={13} /> : <AlertTriangle size={13} />}</span>
+                <span><strong>{pdfParity === "match" ? "Matches the page map" : "Review the page map"}</strong><small>{pdfProof.name} · {pdfProof.pageCount.toLocaleString()} {pdfProof.pageCount === 1 ? "page" : "pages"} saved · plan estimates {summary.estimatedPages.toLocaleString()}</small></span>
+              </div> : <p className="books-export-proof-note">Native print owns final line wrapping. After choosing Save as PDF, verify the saved file here to compare its real page count with the planning estimate.</p>}
+              {pdfProofError && <p className="books-export-proof-error" role="alert">{pdfProofError}</p>}
+            </section>}
             <section className={"books-export-preflight " + (attentionCount ? "needs-attention" : "ready")} aria-labelledby="books-export-preflight-heading">
               <div className="books-export-preflight-heading">
                 <div>

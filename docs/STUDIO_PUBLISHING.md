@@ -134,6 +134,13 @@ Use an isolated Tauri fixture for the native save, cancel, and print dialogs.
 These checks exercise filesystem and printing permissions with sample data.
 Test SQLite writes separately through the Rust migration and command tests.
 
+After saving a print proof, Export Studio's **Choose saved PDF** action can read
+the selected file locally and count its `/Type /Page` objects through
+`inspectPdfProof`. A matching count clears the page-map review; a mismatch adds
+a warning that links back to the manuscript. This is intentionally a page-count
+parity signal, not a PDF/X or print-shop preflight: the native print engine still
+owns final line wrapping, and NoteMe never uploads or copies the selected PDF.
+
 ### Consumer-app handoff smoke
 
 For a release-candidate export check, generate a synthetic manuscript outside the
