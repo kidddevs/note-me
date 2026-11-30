@@ -992,7 +992,7 @@ test("artwork presentation metadata round trips into export markup", () => {
   const html = markdownToHtml(markdown);
   assert.match(html, /^<figure /);
   assert.match(html, /class="book-image-frame radius-soft aspect-wide fit-cover frame-mat"/);
-  assert.match(html, /<figcaption>A considered caption<\/figcaption>/);
+  assert.match(html, /<figcaption><span class="book-image-caption">A considered caption<\/span><\/figcaption>/);
   assert.doesNotMatch(html, /<p[^>]*><figure/);
 });
 
@@ -1012,6 +1012,16 @@ test("library placements carry source details into portable manuscript content",
   assert.match(html, /alt="The coast &amp; &quot;sky&quot;"/);
   assert.match(html, /<span class="book-image-credit">Photo: Amelia &amp; Hart<\/span>/);
   assert.doesNotMatch(html, /Private archive/);
+});
+
+test("image captions and credits stay in separate wrapping metadata lines", () => {
+  const html = markdownToHtml(imageMarkdown("A figure", "https://example.com/art.png", {
+    radius: "none", align: "center", width: 100, aspect: "auto", fit: "contain", frame: "none",
+    caption: "A long caption that should remain readable in a narrow frame", credit: "Photographer & archive",
+  }));
+  assert.match(html, /<figcaption><span class="book-image-caption">A long caption that should remain readable in a narrow frame<\/span><span class="book-image-credit">Photographer &amp; archive<\/span><\/figcaption>/);
+  assert.match(require("./.compiled/src/lib/bookPublishing.js").imagePresentationCss(), /\.book-figure figcaption\{display:grid;gap:\.25em;min-width:0/);
+  assert.match(require("./.compiled/src/lib/bookPublishing.js").imagePresentationCss(), /\.book-image-caption,\.book-image-credit\{display:block;min-width:0;overflow-wrap:anywhere\}/);
 });
 
 test("page image crop focus and height survive HTML, print and EPUB", async () => {

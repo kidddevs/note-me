@@ -201,7 +201,7 @@ keeps the spread on its own sheet and the interior text selectable. See
 
 ### P1 — production polish
 
-2. **Image craft.** Shared source reuse, focal crop control, photo credits and library source notes are implemented for pages and covers. The planning estimator and HTML/EPUB/native-print renderers now use the effective wider page frame for full-bleed artwork; caption placement, richer page-image grading, and final cross-engine pagination parity remain.
+2. **Image craft.** Shared source reuse, focal crop control, photo credits and library source notes are implemented for pages and covers. The planning estimator and HTML/EPUB/native-print renderers now use the effective wider page frame for full-bleed artwork; captions and credits now use a separate wrapping metadata rail, while richer page-image grading and final cross-engine pagination parity remain.
 3. **Print packaging.** Bleed settings and page-count parity are implemented, and saved-PDF proof now reports literal embedded/mixed/unembedded font resources. Crop/registration marks, full PDF preflight, and final printer verification remain.
 4. **Free-layout export fidelity.** Styled HTML, EPUB and the system print proof now carry saved X/Y/height/Z canvas frames inside a trim-aware page container. DOCX remains a reflowable Word handoff and preserves source order rather than arbitrary canvas coordinates; final full-bleed pagination and consumer-specific proof still remain.
 5. **Opening-spread mechanics.** The opening-spread master, two-page editing canvas, and facing-pair planning contract now exist; final printer/consumer pagination parity remains.

@@ -106,9 +106,11 @@ focus and works without source dimensions.
   the same focal values. The canvas and HTML/EPUB/print renderers use them for
   `object-position`. Frame heights, radius, border, shadow, rotation and opacity
   also travel into the HTML presentation. Selection chrome adds no image padding.
-- Credits render as escaped literal text below the image, even when the caption is
-  empty. Word retains the credit in its caption paragraph. Notes are stored in
-  Markdown but are not printed in the image caption.
+- Captions and credits render as separate escaped metadata lines below the image;
+  credits remain visible even when the caption is empty. The metadata rail wraps
+  long text inside narrow cards and exported frames instead of pushing into the
+  image. Word retains the caption and credit in its caption paragraph. Notes are
+  stored in Markdown but are not printed in the image caption.
 - Image attributes are parsed before inline emphasis/link formatting and escaped
   once. Markdown punctuation in names, URLs or credits must not corrupt attributes
   or the XHTML used by EPUB.
