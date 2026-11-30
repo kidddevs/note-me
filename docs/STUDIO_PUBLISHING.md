@@ -28,19 +28,20 @@ preflight, and the file builders read the same resolved edition.
 `bookPackageSummary` reports section readiness, generated contents, and how the
 format handles placed manuscript artwork. It counts artwork blocks and whether
 credits are present. It also shows an estimated interior page count derived from
-trim, margins, body leading, columns, and section overrides. That number is a
-planning estimate, not a replacement for the browser or system print proof.
+trim, margins, body leading, columns, section overrides, and the estimated
+occupancy of reader-facing images, tables, charts, and callouts. That number is
+a planning estimate, not a replacement for the browser or system print proof.
 
 Export Studio's **Page map** turns that estimate into a facing-page planning
-proof. It shows the gutter, estimated page ranges, section order, and each
-chapter's saved Draft/Revising/Ready state; selecting a chapter opens it in the
-manuscript editor. The map intentionally remains separate from the final print
-contract until the browser and system print engines share the same pagination
-model. Its sequence now follows the reader-facing output contract: authored or
-synthetic title page, generated contents, standalone front matter, remaining
-ordered sections, and closing matter. This keeps the planning ranges useful for
-checking export order even though final line wrapping and multi-page overflow
-remain engine-dependent.
+proof. It shows the gutter, estimated page ranges, section order, visual-block
+counts, and each chapter's saved Draft/Revising/Ready state; selecting a chapter
+opens it in the manuscript editor. The map intentionally remains separate from
+the final print contract until the browser and system print engines share the
+same pagination model. Its sequence now follows the reader-facing output
+contract: authored or synthetic title page, generated contents, standalone
+front matter, remaining ordered sections, and closing matter. This keeps the
+planning ranges useful for checking export order even though final line
+wrapping and multi-page overflow remain engine-dependent.
 
 `bookExportChecks` links missing metadata, empty sections and contents gaps to
 settings, writing, or Outline. Portable formats warn when the manuscript uses

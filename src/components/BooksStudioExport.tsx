@@ -111,6 +111,10 @@ function flatPlanStatusLabel(status: BookFlatPlanPage["section"]["status"]) {
   return status[0].toUpperCase() + status.slice(1);
 }
 
+function flatPlanVisualLabel(count: number) {
+  return count > 0 ? `${count} visual ${count === 1 ? "block" : "blocks"}` : "Text-led";
+}
+
 function FlatPlanPage({ page, emptyLabel, onOpenChapter }: { page: BookFlatPlanPage | null; emptyLabel: string; onOpenChapter: (id: number) => void }) {
   if (!page) return <div className="books-flat-plan-page blank" aria-hidden="true"><span>{emptyLabel}</span></div>;
   const { section } = page;
@@ -119,7 +123,7 @@ function FlatPlanPage({ page, emptyLabel, onOpenChapter }: { page: BookFlatPlanP
     <div className="books-flat-plan-page-copy">
       <span className="books-flat-plan-band">{flatPlanBandLabel(section.band)}</span>
       <strong>{section.label}</strong>
-      <small>{section.words.toLocaleString()} words</small>
+      <small>{section.words.toLocaleString()} words · {flatPlanVisualLabel(section.visualBlocks)}</small>
     </div>
     <div className="books-flat-plan-lines" aria-hidden="true"><i /><i /><i /><i /><i className="short" /></div>
     {section.chapterId !== undefined && <button type="button" onClick={() => onOpenChapter(section.chapterId!)}>Open section <ChevronRight size={11} /></button>}
@@ -130,15 +134,16 @@ function FlatPlanPreview({ book, chapters, onOpenChapter }: { book: Book; chapte
   const plan = useMemo(() => buildBookFlatPlan(book, chapters), [book, chapters]);
   const readySections = plan.sections.filter((section) => section.status === "ready").length;
   const mappedSections = plan.sections.filter((section) => section.status !== "matter").length;
+  const visualBlocks = plan.sections.reduce((total, section) => total + section.visualBlocks, 0);
   if (plan.spreads.length === 0) {
     return <div className="books-preview-empty-state"><LayoutGrid size={20} /><strong>Add a section to build a page map.</strong><span>This planning proof will show facing pages once the manuscript has reader-facing material.</span></div>;
   }
   return <div className="books-flat-plan-preview">
     <header className="books-flat-plan-heading">
-      <div><span className="books-eyebrow"><LayoutGrid size={13} /> Planning proof</span><h2>Facing-page map</h2><p>{plan.estimatedPages.toLocaleString()} estimated interior pages · {plan.spreadCount.toLocaleString()} spreads · title → contents → matter → sections</p></div>
+      <div><span className="books-eyebrow"><LayoutGrid size={13} /> Planning proof</span><h2>Facing-page map</h2><p>{plan.estimatedPages.toLocaleString()} estimated interior pages · {plan.spreadCount.toLocaleString()} spreads · {visualBlocks.toLocaleString()} visual blocks · title → contents → matter → sections</p></div>
       <span className="books-flat-plan-estimate">Export-aligned</span>
     </header>
-    <div className="books-flat-plan-summary"><span><strong>{plan.sections.length}</strong> sections</span><span><strong>{readySections} / {mappedSections}</strong> marked ready</span><span className="books-flat-plan-summary-note">Gutter shown at center</span></div>
+    <div className="books-flat-plan-summary"><span><strong>{plan.sections.length}</strong> sections</span><span><strong>{readySections} / {mappedSections}</strong> marked ready</span><span><strong>{visualBlocks}</strong> visual blocks</span><span className="books-flat-plan-summary-note">Gutter shown at center</span></div>
     <div className="books-flat-plan-legend" aria-label="Page map status legend">
       <span><i className="draft" /> Draft</span><span><i className="revising" /> Revising</span><span><i className="ready" /> Ready</span><span><i className="matter" /> Editorial matter</span>
     </div>
@@ -152,12 +157,12 @@ function FlatPlanPreview({ book, chapters, onOpenChapter }: { book: Book; chapte
       <div className="books-flat-plan-sections-head"><span className="books-eyebrow">Section map</span><strong id="books-flat-plan-sections-heading">Where the manuscript lands</strong></div>
       <div className="books-flat-plan-section-list">
         {plan.sections.map((section) => {
-          const summary = <><span className={`books-flat-plan-section-mark ${section.status}`} /><span><strong>{section.label}</strong><small>pp. {section.startPage}–{section.endPage} · {section.estimatedPages} {section.estimatedPages === 1 ? "page" : "pages"} · {flatPlanStatusLabel(section.status)}</small></span>{section.chapterId !== undefined && <ChevronRight size={12} />}</>;
+          const summary = <><span className={`books-flat-plan-section-mark ${section.status}`} /><span><strong>{section.label}</strong><small>pp. {section.startPage}–{section.endPage} · {section.estimatedPages} {section.estimatedPages === 1 ? "page" : "pages"} · {flatPlanVisualLabel(section.visualBlocks)} · {flatPlanStatusLabel(section.status)}</small></span>{section.chapterId !== undefined && <ChevronRight size={12} />}</>;
           return section.chapterId !== undefined ? <button type="button" key={section.id} onClick={() => onOpenChapter(section.chapterId!)}>{summary}</button> : <div key={section.id}>{summary}</div>;
         })}
       </div>
     </section>
-    <p className="books-flat-plan-note"><Info size={13} /> This is a planning estimate based on trim, margins, typography and section breaks. Use the browser or system print proof for final line wrapping and page parity.</p>
+    <p className="books-flat-plan-note"><Info size={13} /> This is a planning estimate based on trim, margins, typography, section breaks and reader-facing visual blocks. Use the browser or system print proof for final line wrapping and page parity.</p>
   </div>;
 }
 

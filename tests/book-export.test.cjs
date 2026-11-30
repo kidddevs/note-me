@@ -91,6 +91,38 @@ test("pagination estimate follows trim, typography, and section overrides", () =
   assert.equal(standard.sections.find((section) => section.chapterId === 1).chapterId, 1);
 });
 
+test("pagination accounts for reader-facing visual blocks", () => {
+  const textOnly = chapter(1, "The Arrival", "A short section with enough prose to establish a baseline.");
+  const visualContent = [
+    "A short section with enough prose to establish a baseline.",
+    "",
+    "![A portrait](data:image/png;base64,abc){aspect=portrait width=100 caption=Portrait}",
+    "",
+    ":::chart",
+    JSON.stringify({ type: "bar", title: "A considered comparison", labels: ["First", "Second", "Third"], series: [{ name: "Value", values: [28, 42, 35] }], width: 100 }),
+    ":::",
+  ].join("\n");
+  const textPlan = estimateBookPagination(book({ toc_enabled: false }), [textOnly]);
+  const visualPlan = estimateBookPagination(book({ toc_enabled: false }), [chapter(1, "The Arrival", visualContent)]);
+  const textSection = textPlan.sections.find((item) => item.chapterId === 1);
+  const section = visualPlan.sections.find((item) => item.chapterId === 1);
+  assert.equal(section.visualBlocks, 2);
+  assert.ok(section.estimatedPages >= textSection.estimatedPages);
+  assert.ok(section.words > textSection.words);
+  assert.ok(section.words < visualContent.split(/\s+/).length);
+});
+
+test("pagination does not count chart data as manuscript prose", () => {
+  const chart = chapter(1, "Signals", [
+    ":::chart",
+    JSON.stringify({ type: "line", title: "Quarterly signals", labels: ["Q1", "Q2"], series: [{ name: "Value", values: [120000, 240000] }] }),
+    ":::",
+  ].join("\n"));
+  const section = estimateBookPagination(book({ toc_enabled: false }), [chart]).sections.find((item) => item.chapterId === 1);
+  assert.equal(section.visualBlocks, 1);
+  assert.ok(section.words < 5);
+});
+
 test("flat plan expands estimates into facing pages with section ranges", () => {
   const chapters = [
     { ...chapter(1, "The Arrival", "Opening pages.", "title_page"), workflow_json: JSON.stringify({ status: "ready", wordGoal: 0, dueDate: "" }) },
