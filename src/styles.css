@@ -5653,7 +5653,8 @@ kbd {
   .books-nav-item kbd { display: none; }
   .books-hero { align-items: flex-start; flex-direction: column; padding: 22px; }
   .books-hero h1 { font-size: 35px; }
-  .books-library-toolbar select { flex: 1 1 140px; max-width: none; }
+  .books-library-toolbar .books-library-search { flex: 1 1 100%; }
+  .books-library-toolbar select { min-width: 0; flex: 1 1 0; max-width: none; }
   .books-library-results { width: 100%; margin-left: 0; }
   .books-screen-heading { align-items: flex-start; flex-direction: column; }
   .books-screen-heading .books-primary-action { align-self: stretch; }
