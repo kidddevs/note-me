@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { bookExportChecks, bookForExport, bookPackageSummary, customFontRequests, estimateBookPagination, estimatedCoverPageCount, groupBookExportChecks, uniqueBookExportFilename } = require("./.compiled/src/lib/bookExport.js");
-const { buildBookFlatPlan } = require("./.compiled/src/lib/bookPagination.js");
+const { buildBookFlatPlan, inspectOpeningSpreadParity } = require("./.compiled/src/lib/bookPagination.js");
 const { layoutForBook } = require("./.compiled/src/lib/bookLayout.js");
 const { fontAxisSummary, fontRequestLabel, fontWeightLabel } = require("./.compiled/src/lib/fontEmbedding.js");
 
@@ -271,6 +271,35 @@ test("flat plan carries measured long opening-spread overflow to the following s
   assert.equal(opening.alignmentBlankBefore, false);
   assert.equal(following.startPage, 6);
   assert.equal(plan.pageCount, 6);
+});
+
+test("opening-spread parity review flags measured recto starts and one-page collapses", () => {
+  const chapters = [
+    chapter(1, "Title matter", "The title page.", "title_page"),
+    { ...chapter(2, "North light", "The opener."), layout_json: JSON.stringify({ pageComposition: "opening-spread" }) },
+    chapter(3, "After the opener", "The next section."),
+  ];
+  const edition = book({ toc_enabled: false });
+  const measured = [
+    { id: "chapter:1", startPage: 1, endPage: 1 },
+    { id: "chapter:2", startPage: 3, endPage: 3 },
+    { id: "chapter:3", startPage: 4, endPage: 4 },
+  ];
+  const review = inspectOpeningSpreadParity(buildBookFlatPlan(edition, chapters, measured));
+  assert.deepEqual(review.map(({ label, rangeSource, startsOnLeftPage, reservesFacingPair }) => ({ label, rangeSource, startsOnLeftPage, reservesFacingPair })), [{
+    label: "North light",
+    rangeSource: "browser",
+    startsOnLeftPage: false,
+    reservesFacingPair: false,
+  }]);
+
+  const aligned = inspectOpeningSpreadParity(buildBookFlatPlan(edition, chapters, [
+    { id: "chapter:1", startPage: 1, endPage: 1 },
+    { id: "chapter:2", startPage: 2, endPage: 4 },
+    { id: "chapter:3", startPage: 5, endPage: 5 },
+  ]));
+  assert.equal(aligned[0].startsOnLeftPage, true);
+  assert.equal(aligned[0].reservesFacingPair, true);
 });
 
 test("cover page planning uses the same reader-facing estimate as Export Studio", () => {

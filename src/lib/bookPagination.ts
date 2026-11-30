@@ -59,6 +59,40 @@ export interface BookFlatPlan {
   spreads: BookFlatPlanSpread[];
 }
 
+export interface BookOpeningSpreadReview {
+  id: string;
+  label: string;
+  chapterId?: number;
+  rangeSource: BookFlatPlanSection["rangeSource"];
+  startPage: number;
+  endPage: number;
+  pageCount: number;
+  startsOnLeftPage: boolean;
+  reservesFacingPair: boolean;
+}
+
+/**
+ * Compare measured opening-spread ranges with the two-page print contract.
+ * Page one is the opening recto, so even-numbered pages are left/verso pages.
+ * Estimate ranges are returned too, but callers should only flag measured
+ * ranges as parity failures.
+ */
+export function inspectOpeningSpreadParity(plan: Pick<BookFlatPlan, "sections">): BookOpeningSpreadReview[] {
+  return plan.sections
+    .filter((section) => section.openingSpread)
+    .map((section) => ({
+      id: section.id,
+      label: section.label,
+      chapterId: section.chapterId,
+      rangeSource: section.rangeSource,
+      startPage: section.startPage,
+      endPage: section.endPage,
+      pageCount: section.pageCount,
+      startsOnLeftPage: section.startPage % 2 === 0,
+      reservesFacingPair: section.pageCount >= 2,
+    }));
+}
+
 interface TrimDimensions {
   width: number;
   height: number;

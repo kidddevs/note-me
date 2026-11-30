@@ -49,7 +49,9 @@ The browser proof now preserves measured trailing blank pages in the facing-page
 map, and styled HTML, the native print portal, and the hidden proof share
 semantic title/contents/matter/chapter boundary hooks. This keeps section starts
 and endings on one explicit pagination contract while retaining the saved PDF as
-the final page-count authority.
+the final page-count authority. Measured opening spreads also receive a visible
+left-page/two-page parity review in the Page map, with a direct handoff back to
+the affected section when a browser engine collapses or misaligns the opener.
 
 ## Cover tool upgrades — November 7, 2026
 

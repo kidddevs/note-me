@@ -44,7 +44,7 @@ import { readBookImageSource } from "../lib/bookImageLibrary";
 import { loadSystemFontAssets, type SystemFontAsset } from "../lib/systemFonts";
 import { fontAxisSummary, fontRequestKey, fontRequestLabel, fontWeightLabel, type FontRequest } from "../lib/fontEmbedding";
 import { inspectPdfPageSizes, inspectPdfProof, pdfPageParity, pdfPageSizeParity, type PdfPageSize, type PdfProof } from "../lib/bookPdfProof";
-import { buildBookFlatPlan, type BookFlatPlanPage } from "../lib/bookPagination";
+import { buildBookFlatPlan, inspectOpeningSpreadParity, type BookFlatPlanPage } from "../lib/bookPagination";
 import { readBookPaginationProof, saveBookPaginationProof, type BookPaginationProof } from "../lib/bookPaginationProof";
 import { measurePaginationContent, readBookPaginationMeasurement, saveBookPaginationMeasurement, type BookPaginationMeasurement, type BookPaginationMeasurementInput } from "../lib/bookPaginationMeasure";
 import { backMatterSections, buildBookToc, frontMatterSections, matterAnchorId, orderBookChapters, sectionAnchorId, type TocEntry } from "../lib/bookToc";
@@ -161,6 +161,15 @@ function FlatPlanPreview({ book, chapters, onOpenChapter, verifiedPageCount, bro
   const plan = useMemo(() => buildBookFlatPlan(book, chapters, browserMeasurement?.sections ?? [], browserMeasurement?.interiorPageCount), [book, browserMeasurement?.interiorPageCount, browserMeasurement?.sections, chapters]);
   const hasVerifiedPageCount = Number.isInteger(verifiedPageCount) && (verifiedPageCount ?? 0) > 0;
   const hasBrowserProof = Boolean(browserMeasurement && plan.sections.length > 0 && plan.sections.every((section) => section.rangeSource === "browser"));
+  const openingSpreadReviews = inspectOpeningSpreadParity(plan);
+  const openingSpreadIssues = openingSpreadReviews.filter((review) => review.rangeSource === "browser" && (!review.startsOnLeftPage || !review.reservesFacingPair));
+  const firstOpeningSpreadIssue = openingSpreadIssues[0];
+  const openingSpreadReviewDetail = firstOpeningSpreadIssue
+    ? `${firstOpeningSpreadIssue.label} ${[
+      !firstOpeningSpreadIssue.startsOnLeftPage ? `starts on page ${firstOpeningSpreadIssue.startPage}, not a left page` : "",
+      !firstOpeningSpreadIssue.reservesFacingPair ? `measures as ${firstOpeningSpreadIssue.pageCount} page` : "",
+    ].filter(Boolean).join(" and ")}. Re-measure after checking the print break.`
+    : "";
   const readySections = plan.sections.filter((section) => section.status === "ready").length;
   const mappedSections = plan.sections.filter((section) => section.status !== "matter").length;
   const visualBlocks = plan.sections.reduce((total, section) => total + section.visualBlocks, 0);
@@ -174,7 +183,7 @@ function FlatPlanPreview({ book, chapters, onOpenChapter, verifiedPageCount, bro
     <header className="books-flat-plan-heading">
       <div><span className="books-eyebrow"><LayoutGrid size={13} /> Planning proof</span><h2>Facing-page map</h2><p>{hasBrowserProof ? `${plan.pageCount.toLocaleString()} browser-measured interior pages · ${plan.estimatedPages.toLocaleString()} estimated` : `${plan.estimatedPages.toLocaleString()} estimated interior pages${hasVerifiedPageCount ? ` · ${verifiedPageCount!.toLocaleString()} verified interior pages` : ""}`} · {plan.spreadCount.toLocaleString()} spreads · {visualBlocks.toLocaleString()} visual blocks · {explicitBreaks.toLocaleString()} explicit breaks · title → contents → matter → sections</p></div>
       <div className="books-flat-plan-heading-actions">
-        <span className="books-flat-plan-estimate">{hasBrowserProof ? "Browser proof" : hasVerifiedPageCount ? "PDF verified" : "Export-aligned"}</span>
+        <span className={`books-flat-plan-estimate${openingSpreadIssues.length > 0 ? " needs-review" : ""}`}>{hasBrowserProof ? openingSpreadIssues.length > 0 ? "Browser proof · review" : "Browser proof" : hasVerifiedPageCount ? "PDF verified" : "Export-aligned"}</span>
         {onMeasureBrowserProof && <button type="button" className="books-flat-plan-measure" onClick={onMeasureBrowserProof} disabled={measuringBrowserProof}><ScanLine size={13} />{measuringBrowserProof ? "Measuring…" : hasBrowserProof ? "Re-measure" : "Measure browser proof"}</button>}
       </div>
     </header>
@@ -182,6 +191,11 @@ function FlatPlanPreview({ book, chapters, onOpenChapter, verifiedPageCount, bro
     <div className="books-flat-plan-legend" aria-label="Page map status legend">
       <span><i className="draft" /> Draft</span><span><i className="revising" /> Revising</span><span><i className="ready" /> Ready</span><span><i className="matter" /> Editorial matter</span>
     </div>
+    {openingSpreadIssues.length > 0 && <div className="books-flat-plan-review" role="status">
+      <span className="books-flat-plan-review-icon" aria-hidden="true"><AlertTriangle size={14} /></span>
+      <span><strong>{openingSpreadIssues.length === 1 ? "Opening spread needs review" : `${openingSpreadIssues.length} opening spreads need review`}</strong><small>{openingSpreadReviewDetail}{openingSpreadIssues.length > 1 ? ` ${openingSpreadIssues.length - 1} more measured opening spread${openingSpreadIssues.length === 2 ? "" : "s"} also needs review.` : ""}</small></span>
+      {firstOpeningSpreadIssue?.chapterId !== undefined && <button type="button" onClick={() => onOpenChapter(firstOpeningSpreadIssue.chapterId!)}>Open section <ChevronRight size={11} /></button>}
+    </div>}
     <div className="books-flat-plan-spreads" aria-label="Facing-page spreads">
       {plan.spreads.map((spread) => <article className="books-flat-plan-spread" key={spread.spreadNumber}>
         <span className="books-flat-plan-spread-label">Spread {String(spread.spreadNumber).padStart(2, "0")}</span>
@@ -198,7 +212,7 @@ function FlatPlanPreview({ book, chapters, onOpenChapter, verifiedPageCount, bro
         })}
       </div>
     </section>
-    <p className="books-flat-plan-note">{hasBrowserProof || hasVerifiedPageCount ? <Check size={13} /> : <Info size={13} />} {openingSpreads > 0 ? "Opening-spread sections reserve a facing pair in the plan; any required alignment page is shown explicitly. Browser proof or system print remains authoritative for final line wrapping and exported page totals." : hasBrowserProof ? "Browser proof maps each section's current boundaries with the installed type and layout. The saved PDF remains authoritative for the final exported page total." : hasVerifiedPageCount ? "The saved PDF verifies the interior page total. Section ranges remain planning ranges until a browser proof maps their individual boundaries." : "This planning estimate includes explicit paragraph breaks and reports keep-together blocks from the saved styles. Measure a browser proof or use system print for final line wrapping and page parity."}</p>
+    <p className="books-flat-plan-note">{openingSpreadIssues.length > 0 ? <AlertTriangle size={13} /> : hasBrowserProof || hasVerifiedPageCount ? <Check size={13} /> : <Info size={13} />} {openingSpreadIssues.length > 0 ? "The browser proof did not preserve the opening-spread left-page/two-page contract for every opener. Review the flagged section before relying on its measured range." : openingSpreads > 0 ? "Opening-spread sections reserve a facing pair in the plan; any required alignment page is shown explicitly. Browser proof or system print remains authoritative for final line wrapping and exported page totals." : hasBrowserProof ? "Browser proof maps each section's current boundaries with the installed type and layout. The saved PDF remains authoritative for the final exported page total." : hasVerifiedPageCount ? "The saved PDF verifies the interior page total. Section ranges remain planning ranges until a browser proof maps their individual boundaries." : "This planning estimate includes explicit paragraph breaks and reports keep-together blocks from the saved styles. Measure a browser proof or use system print for final line wrapping and page parity."}</p>
   </div>;
 }
 

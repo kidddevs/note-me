@@ -70,6 +70,12 @@ from the estimate-only blank page reserved before an opening spread, and keeps
 measured trailing blank pages visible through the browser proof's reported
 interior total.
 
+Measured opening spreads now receive an explicit parity review in the Page map.
+The review expects the browser range to begin on a left/verso page and cover at
+least two physical pages; a recto start or one-page collapse is called out with
+the section name and a direct **Open section** action. Estimate-only openings
+remain advisory until a browser proof exists.
+
 Reader-facing title, contents, matter, and chapter sections carry the same
 semantic pagination roles through styled HTML, the native print portal, and the
 hidden browser proof. Each surface applies the shared role boundaries to its
