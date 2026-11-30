@@ -107,3 +107,26 @@ that the cover occupies one page and that interior text remains selectable.
 Use an isolated Tauri fixture for the native save, cancel, and print dialogs.
 These checks exercise filesystem and printing permissions with sample data.
 Test SQLite writes separately through the Rust migration and command tests.
+
+### Consumer-app handoff smoke
+
+For a release-candidate export check, generate a synthetic manuscript outside the
+repository and open the same files in the target reader applications. This keeps
+the check independent of a user's books while exercising the real filesystem
+handoff:
+
+- Open styled HTML in Safari (or another browser) and confirm the title page,
+  contents links, section headings, body typography, and page navigation render
+  as a reader-facing document.
+- Open DOCX in Microsoft Word and confirm it opens without repair prompts, keeps
+  the selected body family, preserves title/heading styles, and includes the
+  expected headers, footers, page breaks, and image treatment. Compatibility Mode
+  is acceptable for a legacy `.docx` handoff when the document content is intact.
+- When Pages is available, import the same DOCX and confirm the title page,
+  contents, and at least one manuscript section are visible. Pages may simplify
+  Word-only style features, so this is an interoperability check rather than a
+  second layout contract.
+
+Record consumer-app results separately from browser-fixture and native Tauri
+database validation. Do not save changes back into the synthetic export during
+this smoke pass.
