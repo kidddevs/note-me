@@ -89,6 +89,24 @@ intentionally keeps the Letter-vs-6 × 9 mismatch as a diagnostic; it is not a
 passing print-geometry result, and the native print engine remains authoritative
 for final output.
 
+## Matching proof and cover-package smoke — November 30, 2026
+
+The same isolated `com.dakid.noteme.nativeqa` session also covered the positive
+saved-proof path. Because no printer destination was configured on the machine,
+the native macOS dialog could not expose a custom 6 × 9 paper destination. A
+disposable five-page, 432 × 648 pt proof was therefore selected through the
+native **Choose saved PDF** file dialog. Export Studio cleared the page-count and
+trim warnings: planning, browser, and saved-PDF totals all read five, and the UI
+reported **Trim geometry matches 6 × 9 in**. The only remaining Package check
+item was the synthetic fixture's missing author metadata.
+
+Cover Designer's native preflight and production handoff were then exercised on
+the same fixture. Entering the synthetic ISBN `9780306406157` cleared the one
+blocking error, leaving two warnings, three notes, and twelve passed checks.
+**Download package** saved a nine-file production ZIP, which passed `unzip -t`.
+This is isolated native UI and filesystem evidence; the user database and user
+books were not opened or modified.
+
 ## Cover tool upgrades — November 7, 2026
 
 The cover editor now has pointer-driven ordered multi-layer dragging, group

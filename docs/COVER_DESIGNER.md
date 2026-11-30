@@ -271,6 +271,24 @@ the writer can inspect the live wrap in context. The proof key remains usable
 in both light and dark appearance and collapses to the compact stage header on
 narrow screens.
 
+## Native production-package smoke — November 30, 2026
+
+The isolated `com.dakid.noteme.nativeqa` Tauri bundle exercised the full Cover
+Designer handoff with the synthetic `Native Package Check QA` book. The native
+Print preflight initially reported the expected missing-ISBN error. Entering
+`9780306406157` produced a valid EAN-13 layer and left zero errors, two warnings,
+three notes, and twelve passed checks. **Download package** saved the production
+ZIP through the native macOS file dialog; `unzip -t` verified the nine expected
+front, back, spine, full-wrap PDF, mockup, specs, proof, preflight, and image-
+credits artifacts.
+
+The same session selected a disposable five-page, 6 × 9 saved PDF through
+Export Studio and confirmed the matching trim geometry used by Print setup. The
+machine had no printer destination, so this was a positive saved-proof selection
+check rather than a claim that the native system dialog generated a custom 6 × 9
+paper file. ISBN state, proof selection, and the package were confined to the
+isolated QA profile; no user database was touched.
+
 ## History and autosave
 
 All document changes use `updateDoc`/`updateCover` and the existing debounced book

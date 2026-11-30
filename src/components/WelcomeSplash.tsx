@@ -54,12 +54,14 @@ function OnboardingGraphic({ step }: { step: OnboardingStepId }) {
     return (
       <div className="welcome-graphic welcome-graphic-capture" aria-hidden="true">
         <div className="welcome-graphic-kicker"><span>NOTES</span><span>01 / 03</span></div>
-        <div className="welcome-note-window">
-          <div className="welcome-window-bar"><span className="welcome-window-dot" /><span className="welcome-window-dot" /><span className="welcome-window-title">A new thought</span></div>
-          <div className="welcome-note-heading"><FileText size={18} /><span>Field notes</span><small>just now</small></div>
-          <div className="welcome-note-lines"><i /><i /><i className="short" /></div>
-          <div className="welcome-note-task"><span><Check size={11} /></span><strong>Keep the useful part</strong><small>task</small></div>
-          <div className="welcome-note-tag"><Command size={11} /><span>quick capture</span></div>
+        <div className="welcome-graphic-visual">
+          <div className="welcome-note-window">
+            <div className="welcome-window-bar"><span className="welcome-window-dot" /><span className="welcome-window-dot" /><span className="welcome-window-title">A new thought</span></div>
+            <div className="welcome-note-heading"><FileText size={18} /><span>Field notes</span><small>just now</small></div>
+            <div className="welcome-note-lines"><i /><i /><i className="short" /></div>
+            <div className="welcome-note-task"><span><Check size={11} /></span><strong>Keep the useful part</strong><small>task</small></div>
+            <div className="welcome-note-tag"><Command size={11} /><span>quick capture</span></div>
+          </div>
         </div>
         <div className="welcome-graphic-caption"><span className="welcome-graphic-caption-mark"><PenLine size={13} /></span><span><strong>Save the spark.</strong><small>Let the structure come later.</small></span></div>
       </div>

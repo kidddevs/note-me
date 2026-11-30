@@ -268,6 +268,26 @@ with its measured alignment gap visible in the Page map. This is native UI and
 filesystem validation against synthetic data only; the deliberately mismatched
 paper size is a diagnostic failure, not a passing print proof.
 
+The positive saved-proof path was also checked in the same isolated session. The
+macOS print dialog had no printer destination, so its custom **Destination Paper
+Size** control was unavailable and it could not directly save a 6 × 9 native
+print from this machine. Instead, **Choose saved PDF** loaded the disposable
+five-page, 432 × 648 pt (`6 × 9 in`) proof
+`/tmp/noteme-native-qa/native-opening-spread-match.pdf`. Export Studio then
+reported five planning pages, five browser-proof pages, five saved interior
+pages, and **Trim geometry matches 6 × 9 in**; the only remaining Package check
+item was the fixture's intentionally missing author metadata. This validates the
+positive proof-selection and preflight path without claiming that the system
+printer generated the matching paper size.
+
+Cover Designer was exercised in that native fixture as well. Print preflight
+started with the expected ISBN error; entering the synthetic ISBN
+`9780306406157` produced zero errors, two warnings, three notes, and twelve
+passed checks. **Download package** then wrote a production ZIP, and `unzip -t`
+verified its nine cover, PDF, mockup, specs, proof, preflight, and image-credit
+artifacts. The ISBN and package were created only in the isolated native QA
+profile; no user book or database was opened.
+
 Browser section measurements are stored separately from PDF proofs in local
 browser storage. They are discarded from the visible map whenever the source
 key or resolved cover/contents choices no longer match, so stale ranges cannot
