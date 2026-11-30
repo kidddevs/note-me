@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { bookExportChecks, bookForExport, bookPackageSummary, customFontRequests, estimateBookPagination, estimatedCoverPageCount, groupBookExportChecks, uniqueBookExportFilename } = require("./.compiled/src/lib/bookExport.js");
+const { BOOK_OUTPUT_OPTIONS, bookExportChecks, bookForExport, bookPackageSummary, customFontRequests, estimateBookPagination, estimatedCoverPageCount, groupBookExportChecks, uniqueBookExportFilename } = require("./.compiled/src/lib/bookExport.js");
 const { buildBookFlatPlan, inspectOpeningSpreadParity } = require("./.compiled/src/lib/bookPagination.js");
 const { layoutForBook } = require("./.compiled/src/lib/bookLayout.js");
 const { fontAxisSummary, fontRequestLabel, fontWeightLabel } = require("./.compiled/src/lib/fontEmbedding.js");
@@ -41,6 +41,14 @@ function book(overrides = {}) {
 function chapter(id, title, content, chapterKind = "chapter") {
   return { id, book_id: 1, chapter_kind: chapterKind, title, content, position: id, toc_include: true, toc_heading_exclusions: [], created_at: "2026-01-01", updated_at: "2026-01-01" };
 }
+
+test("DOCX export explains its consumer-app reflow boundary", () => {
+  const option = BOOK_OUTPUT_OPTIONS.find((item) => item.value === "docx");
+  assert.ok(option);
+  assert.match(option.description, /reflowable/);
+  assert.match(option.note, /Word and Pages may paginate it differently/);
+  assert.match(option.note, /fixed page parity/);
+});
 
 test("batch export filenames stay collision-safe across a shelf", () => {
   const used = new Set();

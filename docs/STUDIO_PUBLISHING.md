@@ -298,3 +298,13 @@ pages without a repair prompt; Pages imported the same DOCX with three
 selectable pages; and Safari rendered the HTML title, linked Contents, section
 heading, body copy, and quote. No consumer app saved changes back into the
 synthetic artifacts.
+
+A long-overflow handoff smoke (2026-11-30) used a disposable 5,212-word
+`Native Opening Spread Proof` manuscript. Word opened the DOCX in Compatibility
+Mode without a repair prompt, reported `Page 1 of 31` and exposed the `North
+light` opener plus the `After the opener` follow-on section. Pages imported the
+same DOCX and exposed pages 1–3 with the same opener and follow-on content.
+Word and Pages therefore pass the filesystem/content handoff check but do not
+share a page count; this is expected for a reflowable DOCX and is why fixed
+print parity remains owned by the saved PDF. No consumer app saved changes back
+into the disposable artifact.

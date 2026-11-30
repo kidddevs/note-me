@@ -53,6 +53,19 @@ the final page-count authority. Measured opening spreads also receive a visible
 left-page/two-page parity review in the Page map, with a direct handoff back to
 the affected section when a browser engine collapses or misaligns the opener.
 
+## Consumer-app handoff — November 30, 2026
+
+The long-overflow DOCX path now has a native consumer-app smoke result. A
+disposable 5,212-word opening-spread manuscript opened in Microsoft Word for Mac
+in Compatibility Mode without a repair prompt and reached 31 pages; searching
+the document exposed the `North light` opener and its `After the opener`
+follow-on section. Pages imported the same DOCX and exposed the title, opener,
+and follow-on content across its imported pages. Word and Pages produced
+different page counts, confirming the handoff is editable and reflowable rather
+than a fixed pagination contract. The saved PDF remains the authoritative proof
+for fixed page parity, and no consumer app saved changes into the disposable
+fixture.
+
 ## Cover tool upgrades — November 7, 2026
 
 The cover editor now has pointer-driven ordered multi-layer dragging, group
