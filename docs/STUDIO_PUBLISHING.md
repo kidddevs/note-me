@@ -43,6 +43,12 @@ front matter, remaining ordered sections, and closing matter. This keeps the
 planning ranges useful for checking export order even though final line
 wrapping and multi-page overflow remain engine-dependent.
 
+The estimate also carries paragraph-style `breakBefore` and `breakAfter` rules
+into the section minimum, and reports `keepLines` / `keepWithNext` blocks on the
+spread cards. These signals keep the planning proof honest about authored page
+boundaries and protected text groups while the browser and print engines remain
+authoritative for exact line wrapping.
+
 Cover Designer's **Use estimate** action consumes this same reader-facing page
 plan rather than a separate word-only approximation. The Print setup card shows
 the current cover-spine page count beside the page-map estimate, including

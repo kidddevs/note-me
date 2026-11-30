@@ -1,4 +1,4 @@
-import { layoutForBook, layoutForChapter, type BookLayout } from "./bookLayout";
+import { layoutForBook, layoutForChapter, type BookLayout, type BookTextStyle } from "./bookLayout";
 import { backMatterSections, buildBookToc, frontMatterSections, orderBookChapters } from "./bookToc";
 import { canvasBlocks, chapterPageBand, imageFrameAspectRatio, plainTextContent, wordCount, type PageBand } from "./bookPublishing";
 import { chapterIsOpeningPage } from "./chapterKinds";
@@ -12,6 +12,8 @@ export interface BookPaginationSection {
   chapterId?: number;
   words: number;
   visualBlocks: number;
+  forcedBreaks: number;
+  protectedBlocks: number;
   estimatedPages: number;
 }
 
@@ -98,9 +100,10 @@ function wordsPerPage(trimSize: string, layout: BookLayout) {
   return Math.max(40, Math.floor(linesPerPage * wordsPerLine * columns * 0.9 * spacingFactor));
 }
 
-function pagesForSection(words: number, capacity: number, hasTitle: boolean, visualPageUnits = 0) {
+function pagesForSection(words: number, capacity: number, hasTitle: boolean, visualPageUnits = 0, forcedBreaks = 0) {
   const titleAllowance = hasTitle ? Math.max(20, Math.round(capacity * 0.06)) : 0;
-  return Math.max(1, Math.ceil((words + titleAllowance) / capacity + visualPageUnits));
+  const contentPages = Math.ceil((words + titleAllowance) / capacity + visualPageUnits);
+  return Math.max(1, contentPages, forcedBreaks + 1);
 }
 
 function readerWordCount(content: string) {
@@ -150,11 +153,32 @@ function visualBlockPageUnits(trimSize: string, layout: BookLayout, content: str
   return { visualBlocks: blocks.length, visualPageUnits: units };
 }
 
+function blockTextStyle(block: ReturnType<typeof canvasBlocks>[number], layout: BookLayout): BookTextStyle | null {
+  if (block.kind !== "text") return null;
+  const role = block.role ?? "paragraph";
+  const roleStyle = layout.typography[role] ?? layout.typography.paragraph;
+  return block.presentation.styleId
+    ? layout.paragraphStyles.find((preset) => preset.id === block.presentation.styleId)?.style ?? roleStyle
+    : roleStyle;
+}
+
+function layoutConstraints(content: string, layout: BookLayout) {
+  return canvasBlocks(content).reduce((summary, block) => {
+    const style = blockTextStyle(block, layout);
+    if (!style) return summary;
+    return {
+      forcedBreaks: summary.forcedBreaks + (style.breakBefore ? 1 : 0) + (style.breakAfter ? 1 : 0),
+      protectedBlocks: summary.protectedBlocks + (style.keepLines || style.keepWithNext ? 1 : 0),
+    };
+  }, { forcedBreaks: 0, protectedBlocks: 0 });
+}
+
 function chapterSection(book: Book, chapter: Chapter, capacity: number): BookPaginationSection {
   const layout = layoutForChapter(book, chapter);
   const sectionCapacity = wordsPerPage(book.trim_size, layout);
   const words = readerWordCount(chapter.content);
   const visual = visualBlockPageUnits(book.trim_size, layout, chapter.content);
+  const constraints = layoutConstraints(chapter.content, layout);
   return {
     id: `chapter:${chapter.id}`,
     chapterId: chapter.id,
@@ -162,20 +186,23 @@ function chapterSection(book: Book, chapter: Chapter, capacity: number): BookPag
     band: chapterPageBand(chapter),
     words,
     visualBlocks: visual.visualBlocks,
-    estimatedPages: pagesForSection(words, sectionCapacity || capacity, Boolean(chapter.title.trim()), visual.visualPageUnits),
+    ...constraints,
+    estimatedPages: pagesForSection(words, sectionCapacity || capacity, Boolean(chapter.title.trim()), visual.visualPageUnits, constraints.forcedBreaks),
   };
 }
 
 function matterSection(key: string, title: string, content: string, band: PageBand, capacity: number, trimSize: string, layout: BookLayout): BookPaginationSection {
   const words = readerWordCount(content);
   const visual = visualBlockPageUnits(trimSize, layout, content);
+  const constraints = layoutConstraints(content, layout);
   return {
     id: `matter:${key}`,
     label: title,
     band,
     words,
     visualBlocks: visual.visualBlocks,
-    estimatedPages: pagesForSection(words, capacity, true, visual.visualPageUnits),
+    ...constraints,
+    estimatedPages: pagesForSection(words, capacity, true, visual.visualPageUnits, constraints.forcedBreaks),
   };
 }
 
@@ -207,6 +234,8 @@ export function estimateBookPagination(book: Book, chapters: Chapter[]): BookPag
       band: "contents",
       words: contentsEntries,
       visualBlocks: 0,
+      forcedBreaks: 0,
+      protectedBlocks: 0,
       estimatedPages: Math.max(1, Math.ceil(contentsEntries / 28)),
     });
   }

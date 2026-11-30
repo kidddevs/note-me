@@ -156,7 +156,9 @@ keeps the spread on its own sheet and the interior text selectable. See
 1. **Pagination parity** — the remaining P0 production gap. The first spread
    proof and flat-plan slice now exists in Export Studio; next, share a
    predictable page-break model across the canvas, proof, HTML and print so the
-   map can graduate from an estimate to a verified output contract.
+   map can graduate from an estimate to a verified output contract. The map now
+   carries explicit paragraph breaks and protected text groups into its estimate;
+   exact engine pagination remains the next step.
 2. **Print packaging** — bleed and crop/registration marks, PDF preflight, embedded
    font checks, and page-count parity between the canvas and print output.
 3. **More page masters** — photo essay, recipe, advertisement, and opening-spread

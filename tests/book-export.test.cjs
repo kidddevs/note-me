@@ -123,6 +123,21 @@ test("pagination does not count chart data as manuscript prose", () => {
   assert.ok(section.words < 5);
 });
 
+test("pagination carries paragraph break and keep-together rules into the flat plan", () => {
+  const styled = book({
+    layout_json: JSON.stringify({
+      typography: { paragraph: { breakBefore: true, keepWithNext: true } },
+    }),
+  });
+  const section = estimateBookPagination(styled, [chapter(1, "Signals", "First paragraph.\n\nSecond paragraph.")]).sections.find((item) => item.chapterId === 1);
+  assert.equal(section.forcedBreaks, 2);
+  assert.equal(section.protectedBlocks, 2);
+  assert.ok(section.estimatedPages >= 3);
+  const plan = buildBookFlatPlan(styled, [chapter(1, "Signals", "First paragraph.\n\nSecond paragraph.")]);
+  assert.match(plan.sections[0].id, /^matter:/);
+  assert.equal(plan.sections.find((item) => item.chapterId === 1).forcedBreaks, 2);
+});
+
 test("flat plan expands estimates into facing pages with section ranges", () => {
   const chapters = [
     { ...chapter(1, "The Arrival", "Opening pages.", "title_page"), workflow_json: JSON.stringify({ status: "ready", wordGoal: 0, dueDate: "" }) },
