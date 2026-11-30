@@ -5418,8 +5418,8 @@ function DocumentInspector({
         </div>
         <div className={`cover-page-estimate ${pageEstimate > 0 && pageEstimate !== cover.pageCount ? "is-mismatch" : pageEstimate > 0 ? "is-matched" : ""}`}>
           <div className="cover-page-estimate-reading"><div><span>Cover spine pages</span><strong>{cover.pageCount.toLocaleString()} pages</strong><small>{cover.spineWidthOverride > 0 ? "Custom spine override" : `${COVER_PAPER_STOCKS.find((stock) => stock.id === cover.paperStock)?.label ?? "Paper"} · ${spineWidthMillimetres(metrics.spineWidth)} mm`}</small></div></div>
-          {pageEstimate > 0 && <div className="cover-page-estimate-sync" role="status">
-            <i aria-hidden="true" />
+          {pageEstimate > 0 && <div className="cover-page-estimate-sync estimate" role="status">
+            <span className="cover-page-proof-icon" aria-hidden="true"><BookOpen size={12} /></span>
             <div><strong>{pageEstimate === cover.pageCount ? "Matches page map" : "Page map estimate"}</strong><small>{pageEstimate.toLocaleString()} reader-facing {pageEstimate === 1 ? "page" : "pages"} · includes contents, matter & visual blocks</small></div>
             {pageEstimate !== cover.pageCount && <button type="button" className="cover-mini-button" onClick={onEstimatePages}><Sparkles size={12} /> Use estimate</button>}
           </div>}
