@@ -257,6 +257,17 @@ back to its manuscript. The Page map remains the richer section-range view;
 Package check keeps the same risks visible before the writer sends the proof
 out.
 
+Native Tauri smoke (2026-11-30) rebuilt the current app as the isolated
+`com.dakid.noteme.nativeqa` bundle and used the synthetic `Native Package Check
+QA` manuscript. macOS Save as PDF wrote a disposable Letter-sized proof to
+`/tmp/noteme-native-qa/`; **Choose saved PDF** loaded it, and Package check
+surfaced the saved-PDF count, browser-to-PDF difference, and **Review saved PDF
+trim geometry** warning against the selected 6 × 9 trim. The browser proof then
+measured five interior pages and kept the opening-spread chapter on pages 4–5,
+with its measured alignment gap visible in the Page map. This is native UI and
+filesystem validation against synthetic data only; the deliberately mismatched
+paper size is a diagnostic failure, not a passing print proof.
+
 Browser section measurements are stored separately from PDF proofs in local
 browser storage. They are discarded from the visible map whenever the source
 key or resolved cover/contents choices no longer match, so stale ranges cannot

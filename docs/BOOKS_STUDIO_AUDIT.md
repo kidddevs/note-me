@@ -71,6 +71,24 @@ PDF trim geometry mismatches and measured opening-spread recto starts or
 one-page collapses are named as actionable warnings, with the affected section
 available as the handoff target.
 
+## Native Package Check smoke — November 30, 2026
+
+The current build was rebuilt as the isolated `com.dakid.noteme.nativeqa`
+bundle and exercised with the synthetic `Native Package Check QA` manuscript.
+The native macOS print dialog saved a PDF to `/tmp/noteme-native-qa/`, and
+Export Studio loaded that file through **Choose saved PDF** without opening the
+user's NoteMe database. With the system dialog left on Letter paper while the
+manuscript trim was 6 × 9, Package check visibly surfaced the saved-PDF page
+count, browser-to-PDF total, and **Review saved PDF trim geometry** warnings.
+
+The same native session measured the browser proof and showed the opening-spread
+chapter on pages 4–5, with the measured blank page before it retained in the
+facing-page map. This confirms the current Tauri UI wiring for saved-PDF proof,
+browser section ranges, trim geometry, and opening-spread planning. The fixture
+intentionally keeps the Letter-vs-6 × 9 mismatch as a diagnostic; it is not a
+passing print-geometry result, and the native print engine remains authoritative
+for final output.
+
 ## Cover tool upgrades — November 7, 2026
 
 The cover editor now has pointer-driven ordered multi-layer dragging, group
