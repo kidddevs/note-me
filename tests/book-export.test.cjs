@@ -309,6 +309,15 @@ test("print preflight reports a saved PDF page-count mismatch", () => {
   assert.equal(bookExportChecks(book(), chapters, "print", { pdfPageCount: estimate }).some((item) => item.id === "pdf-page-parity"), false);
 });
 
+test("print preflight reports browser proof and saved PDF disagreement", () => {
+  const chapters = [chapter(1, "The Arrival", "A complete opening chapter.")];
+  const check = bookExportChecks(book(), chapters, "print", { pdfPageCount: 5, browserPageCount: 4 }).find((item) => item.id === "browser-pdf-parity");
+  assert.equal(check.severity, "warning");
+  assert.match(check.detail, /browser proof measures 4 interior pages/);
+  assert.match(check.detail, /saved PDF contains 5/);
+  assert.equal(bookExportChecks(book(), chapters, "print", { pdfPageCount: 4, browserPageCount: 4 }).some((item) => item.id === "browser-pdf-parity"), false);
+});
+
 test("preflight groups attention items above finishing suggestions", () => {
   const checks = bookExportChecks(book({ author: "", description: "" }), [chapter(1, "The Arrival", "A complete opening chapter.")]);
   const groups = groupBookExportChecks(checks);

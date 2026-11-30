@@ -345,7 +345,8 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
     embedFonts: Boolean(choices.embedFonts),
     embeddedFontRequests: choices.embedFonts ? embeddedFontRequests : [],
     pdfPageCount: pdfProof?.interiorPageCount,
-  }), [edition, chapters, format, choices.embedFonts, embeddedFontRequests, pdfProof?.interiorPageCount]);
+    browserPageCount: browserMeasurement?.interiorPageCount,
+  }), [edition, chapters, format, choices.embedFonts, embeddedFontRequests, pdfProof?.interiorPageCount, browserMeasurement?.interiorPageCount]);
   const groups = useMemo(() => groupBookExportChecks(preflight), [preflight]);
   const attentionCount = groups.attention.length;
   const orderedChapters = useMemo(() => orderBookChapters(chapters), [chapters]);
@@ -372,6 +373,15 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   const blocked = preflight.some((check) => check.severity === "error");
   const ActionIcon = busy ? LoaderCircle : format === "print" ? Printer : Download;
   const pdfParity = pdfProof ? pdfPageParity(summary.estimatedPages, pdfProof.interiorPageCount) : "unknown";
+  const browserPdfParity = browserMeasurement && pdfProof ? pdfPageParity(browserMeasurement.interiorPageCount, pdfProof.interiorPageCount) : "unknown";
+  const proofParity = pdfProof && (pdfParity === "mismatch" || browserPdfParity === "mismatch") ? "mismatch" : pdfProof ? "match" : "unknown";
+  const proofHeading = browserPdfParity === "mismatch"
+    ? "Browser proof differs"
+    : browserPdfParity === "match" && pdfParity === "mismatch"
+      ? "Browser proof and PDF agree"
+      : pdfParity === "match"
+        ? "Matches planning estimate"
+        : "Review planning estimate";
   const pdfGeometryParity = pdfProof ? pdfPageSizeParity(pdfProof.pageSizes, edition.trim_size, pdfProof.includesCover) : "unknown";
   const proofPageLabel = pdfProof
     ? pdfProof.includesCover
@@ -621,15 +631,20 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
               </div>
               <p className="books-export-format-note">{selected.note}</p>
             </section>
-            {format === "print" && <section className={`books-export-proof ${pdfProof ? `is-${pdfParity}` : "pending"}`} aria-labelledby="books-export-proof-heading">
+            {format === "print" && <section className={`books-export-proof ${pdfProof ? `is-${proofParity}` : "pending"}`} aria-labelledby="books-export-proof-heading">
               <div className="books-export-proof-heading">
                 <div><span className="books-eyebrow"><Printer size={12} /> PDF proof</span><h2 id="books-export-proof-heading">Verify saved pagination</h2></div>
                 <button type="button" className="books-export-proof-button" onClick={() => void choosePdfProof()} disabled={busy}>{pdfProof ? "Choose another PDF" : "Choose saved PDF"}</button>
                 <input ref={pdfInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={(event) => void handlePdfInput(event)} />
               </div>
+              <div className="books-export-proof-ledger" aria-label="Pagination evidence">
+                <div><span>Planning estimate</span><strong>{summary.estimatedPages.toLocaleString()} {summary.estimatedPages === 1 ? "page" : "pages"}</strong><small>Advisory map</small></div>
+                <div className={browserMeasurement ? "has-proof" : "is-pending"}><span>Browser proof</span><strong>{browserMeasurement ? `${browserMeasurement.interiorPageCount.toLocaleString()} ${browserMeasurement.interiorPageCount === 1 ? "page" : "pages"}` : "Not measured"}</strong><small>{browserMeasurement ? "Section-boundary diagnostic" : "Optional diagnostic"}</small></div>
+                <div className={pdfProof ? "has-proof" : "is-pending"}><span>Saved PDF</span><strong>{pdfProof ? `${pdfProof.interiorPageCount.toLocaleString()} ${pdfProof.interiorPageCount === 1 ? "page" : "pages"}` : "Not selected"}</strong><small>{pdfProof ? "Authoritative total" : "Select after Save as PDF"}</small></div>
+              </div>
               {pdfProof ? <div className="books-export-proof-result" role="status">
-                <span className="books-export-proof-icon">{pdfParity === "match" ? <Check size={13} /> : <AlertTriangle size={13} />}</span>
-                <span><strong>{pdfParity === "match" ? "Matches the page map" : "Review the page map"}</strong><small>{pdfProof.name} · {proofPageLabel} saved · plan estimates {summary.estimatedPages.toLocaleString()} interior</small><small className={`books-export-proof-geometry ${pdfGeometryParity}`}>{pdfGeometryParity === "match" ? `Trim geometry matches ${trimLabel}` : pdfGeometryParity === "mismatch" ? `PDF interior pages do not match ${trimLabel}; check the system paper size` : "Paper geometry unavailable in this saved proof"}</small></span>
+                <span className="books-export-proof-icon">{proofParity === "match" ? <Check size={13} /> : <AlertTriangle size={13} />}</span>
+                <span><strong>{proofHeading}</strong><small>{pdfProof.name} · {proofPageLabel} saved · planning estimate {summary.estimatedPages.toLocaleString()} interior</small><small className={`books-export-proof-geometry ${pdfGeometryParity}`}>{pdfGeometryParity === "match" ? `Trim geometry matches ${trimLabel}` : pdfGeometryParity === "mismatch" ? `PDF interior pages do not match ${trimLabel}; check the system paper size` : "Paper geometry unavailable in this saved proof"}</small></span>
               </div> : <p className="books-export-proof-note">Native print owns final line wrapping. After choosing Save as PDF, verify the saved file here to compare its real page count with the planning estimate.</p>}
               {browserMeasurement && <div className="books-export-proof-result browser" role="status">
                 <span className="books-export-proof-icon"><ScanLine size={13} /></span>

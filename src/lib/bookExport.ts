@@ -145,7 +145,7 @@ function paginationRuleWarning(book: Book, layout: ReturnType<typeof layoutForBo
   };
 }
 
-export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOutputFormat = "html", options: { embedFonts?: boolean; embeddedFontFamilies?: string[]; embeddedFontRequests?: FontRequest[]; pdfPageCount?: number } = {}): BookExportCheck[] {
+export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOutputFormat = "html", options: { embedFonts?: boolean; embeddedFontFamilies?: string[]; embeddedFontRequests?: FontRequest[]; pdfPageCount?: number; browserPageCount?: number } = {}): BookExportCheck[] {
   const checks: BookExportCheck[] = [];
   const title = book.title.trim();
 
@@ -213,11 +213,21 @@ export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOu
   if (format === "print" && Number.isFinite(options.pdfPageCount) && (options.pdfPageCount ?? 0) > 0) {
     const estimatedPages = estimateBookPagination(book, chapters).estimatedPages;
     const savedPages = options.pdfPageCount ?? 0;
+    const browserPages = Number.isFinite(options.browserPageCount) && (options.browserPageCount ?? 0) > 0 ? options.browserPageCount ?? 0 : 0;
     if (estimatedPages > 0 && savedPages !== estimatedPages) {
       checks.push({
         id: "pdf-page-parity",
         label: "Review saved PDF pagination",
-        detail: `The saved PDF contains ${savedPages.toLocaleString()} pages of interior content, while the page map estimates ${estimatedPages.toLocaleString()}. Review the print proof for intentional breaks, overflow, or engine-specific wrapping.`,
+        detail: `The saved PDF contains ${savedPages.toLocaleString()} pages of interior content, while the page map estimates ${estimatedPages.toLocaleString()}${browserPages > 0 ? ` and the browser proof measures ${browserPages.toLocaleString()}` : ""}. Review the print proof for intentional breaks, overflow, or engine-specific wrapping.`,
+        severity: "warning",
+        target: "manuscript",
+      });
+    }
+    if (browserPages > 0 && savedPages !== browserPages) {
+      checks.push({
+        id: "browser-pdf-parity",
+        label: "Review browser-to-PDF pagination",
+        detail: `The browser proof measures ${browserPages.toLocaleString()} interior pages, but the saved PDF contains ${savedPages.toLocaleString()}. Browser proof helps map section boundaries; native print and the saved PDF remain authoritative for the final exported total.`,
         severity: "warning",
         target: "manuscript",
       });

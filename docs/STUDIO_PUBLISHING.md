@@ -81,6 +81,13 @@ cover is present, that cover page is excluded from interior parity. The Page
 map surfaces the verified interior total without pretending that its individual
 section ranges have been measured by the print engine.
 
+The print proof card keeps the three pagination signals visible together: the
+planning estimate, the optional browser-measured interior total, and the saved
+PDF's interior total. If both proofs exist, preflight reports a browser/PDF
+disagreement separately from an estimate/PDF mismatch. This makes a large
+estimate delta diagnosable without treating the browser engine as the final
+authority; native print and the saved PDF still own the finished page count.
+
 The estimate also carries paragraph-style `breakBefore` and `breakAfter` rules
 into the section minimum, and reports `keepLines` / `keepWithNext` blocks on the
 spread cards. These signals keep the planning proof honest about authored page
