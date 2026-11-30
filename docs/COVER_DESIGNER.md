@@ -226,6 +226,23 @@ check targets the pinned Background row and opens document properties on the
 Spread view. Filtering and revealing are editor view state and create no undo
 entries. The full report still supplies all checks to the production package.
 
+## Print geometry proof — November 30, 2026
+
+The cover stage exposes a compact **Proof** key beside the live trim and spine
+readout. It reports the active trim size, bleed per side, measured spine width,
+and the 0.25 in live-area inset. The key can toggle the trim/safe-zone/spine
+guides, bleed boundary, and quarter-inch alignment grid without leaving the
+canvas. These are document view settings, so they persist with the cover and
+are captured in history, but they never enter image, PDF, or production-package
+artwork.
+
+Geometry-related preflight findings (bleed, safe zone, spine, and barcode
+placement/size) also offer **Show proof**. That action enables the geometry
+overlays, selects the affected layer when one exists, and closes the modal so
+the writer can inspect the live wrap in context. The proof key remains usable
+in both light and dark appearance and collapses to the compact stage header on
+narrow screens.
+
 ## History and autosave
 
 All document changes use `updateDoc`/`updateCover` and the existing debounced book
@@ -306,12 +323,16 @@ For interactive changes, check:
    alignment and zero-opacity tint. Export a clipped selection as transparent PNG,
    including when its clipping base is unselected. Compare background/lifted-layer
    pixels with opacity and tint. Inspect print preflight and template round trips.
-6. Check dark/light appearance, header containment at 1440px and 1280px, the
+6. Open the stage Proof key, compare its measurements with Print setup, toggle
+   each overlay, and use Show proof from a geometry-related preflight row. Confirm
+   overlays stay out of export output. Repeat in light/dark appearance and at
+   390px without horizontal overflow.
+7. Check dark/light appearance, header containment at 1440px and 1280px, the
    compact drawer at 1024px and 390px, and picker containment on short viewports.
-7. In the library, search by title, author, genre, or stage. Clear filters, sort,
+8. In the library, search by title, author, genre, or stage. Clear filters, sort,
    open the card menu, and check that the entire saved spread fits the thumbnail.
    Check a legacy front template and a colour fallback as well.
-8. In Export Studio, switch formats and change the cover and contents choices.
+9. In Export Studio, switch formats and change the cover and contents choices.
    Check the preview, package summary, preflight links, and saved files.
 
 The November 7, 2026 pass ran 152 Node tests and 5 Rust tests successfully, built

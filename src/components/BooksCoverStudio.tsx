@@ -325,6 +325,7 @@ interface CoverStageProps {
   onGuideAdd: (axis: "x" | "y", spreadPosition: number) => void;
   onGuideChange: (id: string, spreadPosition: number) => void;
   onGuideDelete: (id: string) => void;
+  onViewChange: (patch: Partial<Pick<BookCoverDocument, "showGuides" | "showGrid" | "showBleed">>, options?: CommitOptions) => void;
   onAlignSelection: (mode: CoverAlignMode) => void;
   onDistributeSelection: (axis: CoverDistributeAxis) => void;
   onGroupSelection: () => void;
@@ -678,6 +679,7 @@ function historyLabel(key?: string) {
   if (value.startsWith("barcode")) return "Updated barcode";
   if (value.startsWith("background")) return "Changed background";
   if (value.startsWith("setup:")) return "Updated print setup";
+  if (value.startsWith("proof:")) return "Updated print proof overlays";
   if (value.startsWith("image-preset")) return "Applied image look";
   if (value.startsWith("image-reset")) return "Reset image grading";
   if (value.startsWith("mask")) return "Changed image mask";
@@ -2490,6 +2492,7 @@ export function CoverScreen({
             onGuideAdd={addGuide}
             onGuideChange={changeGuide}
             onGuideDelete={deleteGuide}
+            onViewChange={(patch, options) => updateDoc({ ...layoutRef.current.cover.doc, ...patch }, options)}
             onAlignSelection={alignSelection}
             onDistributeSelection={distributeSelection}
             onGroupSelection={groupSelection}
@@ -2657,6 +2660,14 @@ export function CoverScreen({
           book={book}
           cover={cover}
           onReveal={(id) => { revealLayer(id); setPreflightOpen(false); }}
+          onShowProof={(check) => {
+            const current = layoutRef.current.cover;
+            if (!current.doc.showGuides || !current.doc.showBleed) {
+              updateDoc({ ...current.doc, showGuides: true, showBleed: true }, { key: "proof:overlays" });
+            }
+            if (check.layerId) revealLayer(check.layerId);
+            setPreflightOpen(false);
+          }}
           onFix={fixPreflightCheck}
           onClose={() => setPreflightOpen(false)}
           onPackage={() => { setPreflightOpen(false); void handleDownloadPackage(); }}
@@ -3355,7 +3366,7 @@ function preflightIcon(severity: CoverPreflightCheck["severity"]) {
   return <Info size={15} />;
 }
 
-function PreflightModal({ book, cover, onReveal, onFix, onClose, onPackage }: { book: Book; cover: BookCoverDesign; onReveal: (id: string | null) => void; onFix: (check: CoverPreflightCheck) => void; onClose: () => void; onPackage: () => void }) {
+function PreflightModal({ book, cover, onReveal, onShowProof, onFix, onClose, onPackage }: { book: Book; cover: BookCoverDesign; onReveal: (id: string | null) => void; onShowProof: (check: CoverPreflightCheck) => void; onFix: (check: CoverPreflightCheck) => void; onClose: () => void; onPackage: () => void }) {
   const checks = useMemo(() => coverPreflight(book, cover), [book, cover]);
   const summary = useMemo(() => coverPreflightSummary(checks), [checks]);
   const order: Record<CoverPreflightCheck["severity"], number> = { error: 0, warning: 1, info: 2, pass: 3 };
@@ -3398,6 +3409,7 @@ function PreflightModal({ book, cover, onReveal, onFix, onClose, onPackage }: { 
               <div className="cover-preflight-copy"><strong>{check.label}</strong><small>{check.detail}</small></div>
               <div className="cover-preflight-actions">
                 {check.fix && <button type="button" className="cover-preflight-fix" onClick={() => onFix(check)}><Wand2 size={11} /> {check.fix.label}</button>}
+                {["bleed", "safe-zone", "spine", "spine-type", "barcode-placement", "barcode-size"].includes(check.id) && <button type="button" className="cover-preflight-jump" onClick={() => onShowProof(check)}><ShieldCheck size={11} /> Show proof</button>}
                 {check.layerId && <button type="button" className="cover-preflight-jump" onClick={() => onReveal(check.layerId!)}>Reveal layer <ArrowRight size={12} /></button>}
                 {check.target === "background" && <button type="button" className="cover-preflight-jump" onClick={() => onReveal(null)}>Edit background <ArrowRight size={12} /></button>}
               </div>
@@ -3513,7 +3525,66 @@ function coverEditorViewRect(metrics: ReturnType<typeof coverMetrics>, panel: Co
   return { x: Math.max(0, trim.x - metrics.bleed), y: 0, width: trim.width + metrics.bleed * 2, height: metrics.fullHeight };
 }
 
-function CoverStage({ book, cover, panel, selectedId, selectedIds, showGuides, showGrid, showBleed, previewing, eyedropper, eraser, handTool, zoomTool, imagePanMode, zoom, autoFit, onSelect, onZoom, onFit, onLayersChange, onInteractionStart, onInteractionEnd, onInteractionCancel, onEditText, onDropImage, onAddText, onAddImage, onOpenTemplates, onSample, onContextMenu, onGuideAdd, onGuideChange, onGuideDelete, onAlignSelection, onDistributeSelection, onGroupSelection, onDuplicateSelection, onDeleteSelection }: CoverStageProps) {
+function CoverProofKey({
+  metrics,
+  panel,
+  showGuides,
+  showGrid,
+  showBleed,
+  onViewChange,
+}: {
+  metrics: ReturnType<typeof coverMetrics>;
+  panel: CoverPanel;
+  showGuides: boolean;
+  showGrid: boolean;
+  showBleed: boolean;
+  onViewChange: CoverStageProps["onViewChange"];
+}) {
+  const panelLabel = panel === "wrap" ? "Full wrap" : panel === "front" ? "Front cover" : panel === "back" ? "Back cover" : "Spine";
+  const activeCount = [showGuides, showBleed, showGrid].filter(Boolean).length;
+  return (
+    <details className="cover-proof-key">
+      <summary className="cover-proof-toggle" aria-label="Open print proof overlays">
+        <ShieldCheck size={13} />
+        <span>Proof</span>
+        <small>{activeCount ? `${activeCount} on` : "Off"}</small>
+        <ChevronDown size={12} />
+      </summary>
+      <div className="cover-proof-popover">
+        <div className="cover-proof-popover-head">
+          <div><strong>Print geometry</strong><small>{panelLabel} · live overlay</small></div>
+          <span className="cover-proof-status"><span /> {activeCount ? "Review" : "Hidden"}</span>
+        </div>
+        <div className="cover-proof-measures" aria-label="Print dimensions">
+          <div><span>Trim</span><strong>{formatDimension(metrics.trimWidth)} × {formatDimension(metrics.trimHeight)} in</strong></div>
+          <div><span>Bleed</span><strong>{formatDimension(metrics.bleed)} in / side</strong></div>
+          <div><span>Spine</span><strong>{formatDimension(metrics.spineWidth)} in</strong></div>
+          <div><span>Safe inset</span><strong>0.25 in</strong></div>
+        </div>
+        <div className="cover-proof-options" role="group" aria-label="Print proof overlays">
+          <button type="button" className={`cover-proof-option ${showGuides ? "active" : ""}`} aria-pressed={showGuides} onClick={() => onViewChange({ showGuides: !showGuides }, { key: "guides" })}>
+            <span className="cover-proof-swatch trim" />
+            <span><strong>Trim + safe zone</strong><small>Panel edges, spine folds, live area</small></span>
+            {showGuides && <Check size={12} />}
+          </button>
+          <button type="button" className={`cover-proof-option ${showBleed ? "active" : ""}`} aria-pressed={showBleed} onClick={() => onViewChange({ showBleed: !showBleed }, { key: "bleed-overlay" })}>
+            <span className="cover-proof-swatch bleed" />
+            <span><strong>Bleed boundary</strong><small>{formatDimension(metrics.bleed)} in beyond trim</small></span>
+            {showBleed && <Check size={12} />}
+          </button>
+          <button type="button" className={`cover-proof-option ${showGrid ? "active" : ""}`} aria-pressed={showGrid} onClick={() => onViewChange({ showGrid: !showGrid }, { key: "grid" })}>
+            <span className="cover-proof-swatch grid" />
+            <span><strong>Quarter-inch grid</strong><small>Alignment reference only</small></span>
+            {showGrid && <Check size={12} />}
+          </button>
+        </div>
+        <p className="cover-proof-note">These overlays stay out of exported artwork and print PDFs.</p>
+      </div>
+    </details>
+  );
+}
+
+function CoverStage({ book, cover, panel, selectedId, selectedIds, showGuides, showGrid, showBleed, previewing, eyedropper, eraser, handTool, zoomTool, imagePanMode, zoom, autoFit, onSelect, onZoom, onFit, onLayersChange, onInteractionStart, onInteractionEnd, onInteractionCancel, onEditText, onDropImage, onAddText, onAddImage, onOpenTemplates, onSample, onContextMenu, onGuideAdd, onGuideChange, onGuideDelete, onViewChange, onAlignSelection, onDistributeSelection, onGroupSelection, onDuplicateSelection, onDeleteSelection }: CoverStageProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [interaction, setInteraction] = useState<{
@@ -4167,9 +4238,10 @@ function CoverStage({ book, cover, panel, selectedId, selectedIds, showGuides, s
       <div className="cover-stage-meta">
         <span className="cover-stage-context">{panel === "wrap" ? "Full wrap" : panel === "front" ? "Front cover" : panel === "back" ? "Back cover" : "Spine"}</span>
         <span className="cover-stage-sep" />
-        <span>{formatDimension(metrics.trimWidth)} × {formatDimension(metrics.trimHeight)} in trim</span>
+        <span className="cover-stage-trim">{formatDimension(metrics.trimWidth)} × {formatDimension(metrics.trimHeight)} in trim</span>
         <span className="cover-stage-spacer" />
-        <span>{formatDimension(metrics.spineWidth)} in spine · {cover.pageCount.toLocaleString()} pages</span>
+        <span className="cover-stage-spine">{formatDimension(metrics.spineWidth)} in spine · {cover.pageCount.toLocaleString()} pages</span>
+        <CoverProofKey metrics={metrics} panel={panel} showGuides={showGuides} showGrid={showGrid} showBleed={showBleed} onViewChange={onViewChange} />
       </div>
       {selectedIds.length > 1 && !previewing && (
         <div className="cover-selection-bar" role="toolbar" aria-label="Selection tools">

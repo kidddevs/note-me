@@ -44,6 +44,16 @@ Undo/redo snapshots and background-only template handling are repaired.
 See [Cover designer implementation and QA](COVER_DESIGNER.md) for the contracts,
 regressions, development fixture, and validation limits.
 
+## Cover proof handoff — November 30, 2026
+
+The Cover Designer now keeps print geometry visible at the point of work. Its
+compact Proof key shows trim, bleed, spine, and safe-area measurements, toggles
+the non-exporting trim/safe, bleed, and grid overlays, and stays usable in both
+light and dark appearance. Geometry-related preflight rows can use **Show proof**
+to enable the overlays and reveal the affected layer in the live wrap. This
+reduces the gap between a warning and the exact visual inspection needed before
+export without changing the cover artwork or print-package contract.
+
 ## Shared photo workflow — November 7, 2026
 
 The manuscript artwork drawer and cover image/background tools now share a searchable
