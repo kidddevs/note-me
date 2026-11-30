@@ -788,7 +788,7 @@ function renderChart(data: ChartData, freeLayout = false) {
   const width = 620;
   const height = data.type === "stat" ? 260 : 330;
   const left = 54;
-  const right = 22;
+  const right = 48;
   const top = data.title ? 58 : 28;
   const bottom = data.type === "donut" ? 24 : 48;
   const chartWidth = width - left - right;
@@ -833,7 +833,7 @@ function renderChart(data: ChartData, freeLayout = false) {
     marks = `<text x="${width / 2}" y="${top + 103}" text-anchor="middle" class="chart-stat-value">${escapeHtml(chartNumber(first))}</text><text x="${width / 2}" y="${top + 135}" text-anchor="middle" class="chart-stat-label">${escapeHtml(data.labels[0] ?? "Value")}</text>`;
   }
   const legend = data.showLegend ? `<div class="rich-chart-legend">${data.series.map((series, index) => `<span><i style="background:${colors[index % colors.length]}"></i>${escapeHtml(series.name)}</span>`).join("")}</div>` : "";
-  return `<figure class="rich-chart rich-chart-${data.type} align-${data.align}"${styleAttribute(publishingPresentationStyles(data, freeLayout, { maxWidth: true }))}>${data.title ? `<figcaption><strong>${escapeHtml(data.title)}</strong>${data.subtitle ? `<small>${escapeHtml(data.subtitle)}</small>` : ""}</figcaption>` : ""}<svg class="rich-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(data.title || `${data.type} chart`)}">${grid}${marks}${labels}</svg>${legend}</figure>`;
+  return `<figure class="rich-chart rich-chart-${data.type} align-${data.align}"${styleAttribute(publishingPresentationStyles(data, freeLayout, { maxWidth: true }))}>${data.title ? `<figcaption><strong>${escapeHtml(data.title)}</strong>${data.subtitle ? `<small>${escapeHtml(data.subtitle)}</small>` : ""}</figcaption>` : ""}<svg class="rich-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(data.title || `${data.type} chart`)}" style="overflow:visible">${grid}${marks}${labels}</svg>${legend}</figure>`;
 }
 
 function renderCallout(body: string, typography: BookTypography = DEFAULT_BOOK_TYPOGRAPHY, freeLayout = false) {
@@ -1599,25 +1599,72 @@ function docxRuns(value: string, layout: BookLayout) {
   }).join("");
 }
 
+function docxPropertyBody(properties: string) {
+  return properties.replace(/^<w:rPr>/, "").replace(/<\/w:rPr>$/, "");
+}
+
+function docxMergeProperties(...properties: string[]) {
+  const body = properties.filter(Boolean).map(docxPropertyBody).join("");
+  return body ? `<w:rPr>${body}</w:rPr>` : "";
+}
+
+type DocxInlineSegment = { text: string; properties: string };
+type DocxInlineKind = "bold" | "italic" | "strike" | "underline" | "code";
+
+function docxInlineProperties(kind: "bold" | "italic" | "strike" | "underline" | "code") {
+  if (kind === "bold") return "<w:rPr><w:b/></w:rPr>";
+  if (kind === "italic") return "<w:rPr><w:i/></w:rPr>";
+  if (kind === "strike") return "<w:rPr><w:strike/></w:rPr>";
+  if (kind === "underline") return "<w:rPr><w:u w:val=\"single\"/></w:rPr>";
+  return "<w:rPr><w:rFonts w:ascii=\"Consolas\" w:hAnsi=\"Consolas\"/><w:shd w:fill=\"F4EEE7\"/></w:rPr>";
+}
+
+function docxInlineSegments(value: string, inherited = "", depth = 0): DocxInlineSegment[] {
+  if (!value) return [];
+  if (depth > 8) return [{ text: value, properties: inherited }];
+  const patterns: Array<{ kind: DocxInlineKind; pattern: RegExp }> = [
+    { kind: "bold", pattern: /\*\*([^*]+)\*\*/ },
+    { kind: "bold", pattern: /__([^_]+)__/ },
+    { kind: "strike", pattern: /~~([^~]+)~~/ },
+    { kind: "underline", pattern: /\+\+([^+]+)\+\+/ },
+    { kind: "code", pattern: /`([^`]+)`/ },
+    { kind: "italic", pattern: /\*([^*]+)\*/ },
+    { kind: "italic", pattern: /(?<![\w])_([^_]+)_(?![\w])/ },
+  ];
+  let next: { index: number; end: number; kind: DocxInlineKind; match: RegExpExecArray } | null = null;
+  for (const entry of patterns) {
+    const match = entry.pattern.exec(value);
+    if (!match) continue;
+    if (!next || match.index < next.index) next = { index: match.index, end: match.index + match[0].length, kind: entry.kind, match };
+  }
+  if (!next) return [{ text: value, properties: inherited }];
+  const properties = docxMergeProperties(inherited, docxInlineProperties(next.kind));
+  return [
+    ...(next.index ? docxInlineSegments(value.slice(0, next.index), inherited, depth + 1) : []),
+    ...docxInlineSegments(next.match[1], properties, depth + 1),
+    ...docxInlineSegments(value.slice(next.end), inherited, depth + 1),
+  ];
+}
+
 function docxStyledRuns(value: string, style: BookTextStyle, layout: BookLayout) {
-  const tokens = value.split(/(\s+)/);
   let wordIndex = 0;
   let dropCapUsed = false;
   const nestedProperties = style.nestedStyle === "none" ? "" : `<w:rPr><w:rFonts w:ascii="${docxXml(docxFontFamily({ ...style, fontFamily: style.nestedFontFamily }))}" w:hAnsi="${docxXml(docxFontFamily({ ...style, fontFamily: style.nestedFontFamily }))}"/>${style.nestedStyle === "small-caps" ? "<w:smallCaps/>" : style.nestedStyle === "bold" ? "<w:b/>" : style.nestedStyle === "italic" ? "<w:i/>" : ""}${style.nestedStyle === "accent" ? `<w:color w:val="${style.nestedColor.slice(1).toUpperCase()}"/>` : ""}</w:rPr>`;
-  return tokens.map((token) => {
+  return docxInlineSegments(value).map((segment) => segment.text.split(/(\s+)/).map((token) => {
     if (!token) return "";
     if (/\s+/.test(token)) return docxRuns(token, layout);
     const nested = style.nestedStyle !== "none" && wordIndex < style.nestedWords;
     wordIndex += 1;
+    const inlineProperties = segment.properties;
     if (style.dropCap && !dropCapUsed) {
       dropCapUsed = true;
       const first = token.slice(0, 1);
       const rest = token.slice(1);
       const dropCapProperties = `<w:rPr><w:rFonts w:ascii="${docxXml(docxFontFamily({ ...style, fontFamily: style.dropCapFontFamily }))}" w:hAnsi="${docxXml(docxFontFamily({ ...style, fontFamily: style.dropCapFontFamily }))}"/><w:sz w:val="${Math.round(style.fontSize * style.dropCapLines * 0.82 * 2)}"/><w:color w:val="${style.dropCapColor.slice(1).toUpperCase()}"/></w:rPr>`;
-      return `${docxRunsWithProperties(first, layout, dropCapProperties)}${rest ? docxRunsWithProperties(rest, layout, nested ? nestedProperties : "") : ""}`;
+      return `${docxRunsWithProperties(first, layout, docxMergeProperties(inlineProperties, dropCapProperties))}${rest ? docxRunsWithProperties(rest, layout, docxMergeProperties(inlineProperties, nested ? nestedProperties : "")) : ""}`;
     }
-    return docxRunsWithProperties(token, layout, nested ? nestedProperties : "");
-  }).join("");
+    return docxRunsWithProperties(token, layout, docxMergeProperties(inlineProperties, nested ? nestedProperties : ""));
+  }).join("")).join("");
 }
 
 function docxRunsWithProperties(value: string, layout: BookLayout, properties: string) {
@@ -1731,9 +1778,23 @@ function docxTableXml(lines: string[], options: TableData, layout: BookLayout) {
 }
 
 function docxChartParagraph(data: ChartData, assets: DocxAssetState) {
-  const svg = renderChart(data).match(/<svg[\s\S]*<\/svg>/)?.[0]?.replace(/var\(--book-paper,\s*#fffaf3\)/g, "#fffaf3");
+  const rendered = renderChart(data).match(/<svg[\s\S]*<\/svg>/)?.[0];
+  const svg = rendered
+    ?.replace(/<svg\s/, '<svg xmlns="http://www.w3.org/2000/svg" ')
+    .replace(/<svg([^>]*)>/, (_match, attributes: string) => {
+      const viewBox = attributes.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+      const svgWidth = viewBox?.[1] ?? "620";
+      const svgHeight = viewBox?.[2] ?? "330";
+      return `<svg${attributes}><rect x="0" y="0" width="${svgWidth}" height="${svgHeight}" fill="#fffaf3"/>`;
+    })
+    .replace(/var\(--book-paper,\s*#fffaf3\)/g, "#fffaf3")
+    .replace(/ class="chart-grid"/g, ' stroke="#d8cbbd" stroke-width="1" opacity="0.72"')
+    .replace(/ class="chart-value"/g, ' fill="#6f6259" font-family="Arial,Helvetica,sans-serif" font-size="12"')
+    .replace(/ class="chart-label"/g, ' fill="#29231e" font-family="Arial,Helvetica,sans-serif" font-size="13"')
+    .replace(/ class="chart-stat-value"/g, ' fill="#29231e" font-family="Arial,Helvetica,sans-serif" font-size="64" font-weight="700"')
+    .replace(/ class="chart-stat-label"/g, ' fill="#6f6259" font-family="Arial,Helvetica,sans-serif" font-size="18"');
   if (!svg) return null;
-  return docxDrawingParagraph(data.title || `${data.type} chart`, new TextEncoder().encode(svg), "svg", assets, 6000000, data.type === "stat" ? 2500000 : 3200000);
+  return docxDrawingParagraph(data.title || `${data.type} chart`, new TextEncoder().encode(svg), "svg", assets, 4800000, data.type === "stat" ? 2000000 : 2556000);
 }
 
 function docxCalloutParagraph(body: string, layout: BookLayout) {

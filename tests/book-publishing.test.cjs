@@ -421,6 +421,23 @@ test("DOCX export is a readable Word package with styles, chrome, and media", as
   assert.match(files["word/_rels/document.xml.rels"], /relationships\/styles" Target="styles\.xml"/);
 });
 
+test("DOCX preserves inline emphasis and makes chart SVGs standalone and page-safe", async () => {
+  const chart = JSON.stringify({ type: "bar", title: "A considered comparison", labels: ["First", "Second"], series: [{ name: "Value", values: [28, 42] }] });
+  const content = `A **bold** note with *italic*, ~~struck~~, ++underlined++ and \`code\`.\n\n:::chart\n${chart}\n:::`;
+  const files = textFiles(await bookDocx(book(), [chapter(1, "Styled handoff", content)]));
+  const document = files["word/document.xml"];
+  const svg = files["word/media/image1.svg"];
+  assert.doesNotMatch(document, /\*\*bold\*\*|\*italic\*|~~struck~~|\+\+underlined\+\+|`code`/);
+  assert.match(document, /<w:r><w:rPr><w:b\/>[\s\S]*?<\/w:rPr><w:t[^>]*>bold<\/w:t>/);
+  assert.match(document, /<w:rPr><w:i\/><\/w:rPr><w:t[^>]*>italic<\/w:t>/);
+  assert.match(document, /<w:rPr><w:strike\/><\/w:rPr><w:t[^>]*>struck<\/w:t>/);
+  assert.match(document, /<w:rPr><w:u w:val="single"\/><\/w:rPr><w:t[^>]*>underlined<\/w:t>/);
+  assert.match(svg, /xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  assert.match(svg, /<rect x="0" y="0" width="620" height="330" fill="#fffaf3"\/>/);
+  assert.match(svg, /font-family="Arial,Helvetica,sans-serif"/);
+  assert.match(document, /cx="4800000" cy="2556000"/);
+});
+
 test("formatted exports retain both a cover section and a separate title section", async () => {
   const sections = [chapter(30, "Jacket", "Opening jacket copy.", "cover"), ...chapters()];
   const manuscript = book();
