@@ -282,3 +282,10 @@ linked Contents, feature/chart image, photo essay, and closing notes visible.
 No consumer app saved changes back into the synthetic files. This confirms the
 filesystem handoff; it does not establish pagination parity, so the saved PDF
 remains authoritative.
+
+A second isolated handoff smoke (2026-11-30) used the synthetic `Native QA
+Handoff` manuscript. Word opened the DOCX in Compatibility Mode across three
+pages without a repair prompt; Pages imported the same DOCX with three
+selectable pages; and Safari rendered the HTML title, linked Contents, section
+heading, body copy, and quote. No consumer app saved changes back into the
+synthetic artifacts.
