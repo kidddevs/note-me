@@ -32,7 +32,7 @@ The development fixture also supports the section planner and outline; see
 | `src/lib/bookCoverHistory.ts` | Per-book IndexedDB history persistence |
 | `src/lib/bookImageLibrary.ts` | Local reusable image library |
 | `src/lib/bookCoverPreflight.ts` | Print checks, including background image resolution |
-| `src/lib/bookCoverPdf.ts`, `bookCoverPackage.ts`, `bookCoverMockup.ts` | PDF, production package, and marketing output |
+| `src/lib/bookCoverPdf.ts`, `bookCoverPackage.ts`, `bookCoverMockup.ts` | PDF, production package, package proof, and marketing output |
 
 ## Page-count parity
 
@@ -235,6 +235,14 @@ Print preflight filters by errors, warnings, notes, and passed checks. Its
 check targets the pinned Background row and opens document properties on the
 Spread view. Filtering and revealing are editor view state and create no undo
 entries. The full report still supplies all checks to the production package.
+
+Production packages also include a `*-pdf-proof.txt` companion report. Package
+creation reads the generated cover PDF locally and requires a valid PDF header
+plus exactly one page object before the ZIP is assembled. The result is repeated
+in the specs sheet so a handoff can be checked without opening the archive's
+binary files. This is a structural self-check for NoteMe's generated artifact,
+not a replacement for a printer's PDF/X preflight, colour check, font review,
+or production approval.
 
 ## Print geometry proof — November 30, 2026
 

@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { unzipSync } = require("fflate");
-const { buildCoverPackageZip, coverPreflightText, coverSpecsText } = require("./.compiled/src/lib/bookCoverPackage.js");
+const { buildCoverPackageZip, coverPdfProofText, coverPreflightText, coverSpecsText } = require("./.compiled/src/lib/bookCoverPackage.js");
 
 const book = { title: "The Quiet Hour", author: "Amelia Hart", trim_size: "6x9" };
 const cover = {
@@ -25,6 +25,20 @@ test("spec sheet captures print, colour, and handoff details", () => {
   assert.match(text, /PREFLIGHT/);
   assert.match(text, /errors · \d+ warnings/);
   assert.match(text, /preflight\.txt/);
+});
+
+test("spec sheet and proof report capture generated PDF validation", () => {
+  const proof = { filename: "quiet-hour-full-wrap-print.pdf", bytes: 123456, pageCount: 1 };
+  const specs = coverSpecsText(book, cover, { pdfx: true, pdfProof: proof });
+  assert.match(specs, /PDF PROOF/);
+  assert.match(specs, /Verified\s+1 page · 123,456 bytes/);
+  assert.match(specs, /printer's PDF\/X preflight/);
+
+  const report = coverPdfProofText(proof);
+  assert.match(report, /Status\s+VERIFIED/);
+  assert.match(report, /quiet-hour-full-wrap-print\.pdf/);
+  assert.match(report, /Checks\s+PDF header and page object present/);
+  assert.match(coverPdfProofText(null), /Status\s+FAILED/);
 });
 
 test("preflight report lists findings by severity with counts", () => {

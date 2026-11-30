@@ -5,6 +5,7 @@ import { coverLayerVisible, COVER_PAPER_STOCKS, coverExportFilename, coverMetric
 import { buildCoverPdfFile } from "./bookCoverPdf";
 import { coverMockupFilename, renderCoverMockup, type CoverMockupFormat } from "./bookCoverMockup";
 import { coverPreflight, coverPreflightSummary } from "./bookCoverPreflight";
+import { inspectPdfProof, type PdfProof } from "./bookPdfProof";
 
 export interface CoverPackageOptions {
   dpi?: number;
@@ -18,7 +19,37 @@ export interface CoverPackageFile {
   bytes: Uint8Array;
 }
 
-export function coverSpecsText(book: Book, cover: BookCoverDesign, options: Pick<CoverPackageOptions, "pdfx"> = {}) {
+export interface CoverPackagePdfProof extends PdfProof {
+  filename: string;
+}
+
+export function coverPdfProofText(proof: CoverPackagePdfProof | null) {
+  if (!proof) {
+    return [
+      "PDF PROOF",
+      "  Status            FAILED",
+      "  The generated cover PDF could not be read as a PDF with a page object.",
+      "  Package creation should be stopped and the PDF builder reviewed.",
+      "",
+      "LIMIT",
+      "  This is a structural self-check, not a print-shop PDF/X preflight.",
+    ].join("\n");
+  }
+  return [
+    "PDF PROOF",
+    "  Status            VERIFIED",
+    `  File              ${proof.filename}`,
+    `  Pages             ${proof.pageCount}`,
+    `  Size              ${proof.bytes.toLocaleString()} bytes`,
+    "  Checks            PDF header and page object present",
+    "",
+    "LIMIT",
+    "  This is a structural self-check, not a print-shop PDF/X preflight.",
+    "  Open the PDF in the printer's preflight tool before production.",
+  ].join("\n");
+}
+
+export function coverSpecsText(book: Book, cover: BookCoverDesign, options: Pick<CoverPackageOptions, "pdfx"> & { pdfProof?: CoverPackagePdfProof | null } = {}) {
   const metrics = coverMetrics(book.trim_size, cover);
   const stock = COVER_PAPER_STOCKS.find((item) => item.id === cover.paperStock)?.label ?? "Book paper";
   const preflight = cover.doc ? coverPreflightSummary(coverPreflight(book, cover)) : { errors: 0, warnings: 0, passes: 0, infos: 0, total: 0 };
@@ -38,6 +69,13 @@ export function coverSpecsText(book: Book, cover: BookCoverDesign, options: Pick
     "",
     "COLOUR & PDF",
     options.pdfx ? "PDF/X-4           sRGB output intent, flattened image, trim/bleed boxes" : "Standard PDF      sRGB JPEG, trim/bleed geometry",
+    "",
+    "PDF PROOF",
+    options.pdfProof
+      ? `  Verified           ${options.pdfProof.pageCount} page · ${options.pdfProof.bytes.toLocaleString()} bytes`
+      : "  Generated during production-package creation; no proof supplied here.",
+    "  Structural check   PDF header and generated page object",
+    "  Full validation    Use the printer's PDF/X preflight tool before production.",
     "",
     "PREFLIGHT",
     `  ${preflight.errors} errors · ${preflight.warnings} warnings · ${preflight.passes} passed · ${preflight.infos} notes`,
@@ -112,6 +150,12 @@ export async function createCoverPackage(book: Book, cover: BookCoverDesign, opt
     return { target, bytes: await canvasPng(canvas) };
   }));
   const pdf = await buildCoverPdfFile(book, cover, { dpi, marks: true, pdfx: options.pdfx });
+  const pdfProof = inspectPdfProof(pdf.bytes);
+  if (!pdfProof || pdfProof.pageCount !== 1) {
+    const actualPages = pdfProof?.pageCount ?? 0;
+    throw new Error(`The generated cover PDF failed its structural proof (expected 1 page, found ${actualPages}).`);
+  }
+  const packagePdfProof: CoverPackagePdfProof = { ...pdfProof, filename: pdf.filename };
   const files: CoverPackageFile[] = panels.map((panel) => ({
     name: coverExportFilename(book, panel.target, "png"),
     bytes: panel.bytes,
@@ -121,7 +165,8 @@ export async function createCoverPackage(book: Book, cover: BookCoverDesign, opt
     const canvas = await renderCoverMockup(book, cover, { width: 1600, height: 1600, background: "studio", format: options.mockupFormat });
     files.push({ name: coverMockupFilename(book, { width: 1600, height: 1600, background: "studio", format: options.mockupFormat }), bytes: await canvasPng(canvas) });
   }
-  files.push({ name: coverExportFilename(book, "wrap", "txt").replace(/-full-wrap\.txt$/, "-specs.txt"), bytes: new TextEncoder().encode(coverSpecsText(book, cover, options)) });
+  files.push({ name: coverExportFilename(book, "wrap", "txt").replace(/-full-wrap\.txt$/, "-specs.txt"), bytes: new TextEncoder().encode(coverSpecsText(book, cover, { ...options, pdfProof: packagePdfProof })) });
+  files.push({ name: coverExportFilename(book, "wrap", "txt").replace(/-full-wrap\.txt$/, "-pdf-proof.txt"), bytes: new TextEncoder().encode(coverPdfProofText(packagePdfProof)) });
   files.push({ name: coverExportFilename(book, "wrap", "txt").replace(/-full-wrap\.txt$/, "-preflight.txt"), bytes: new TextEncoder().encode(coverPreflightText(book, cover)) });
   files.push({ name: coverExportFilename(book, "wrap", "txt").replace(/-full-wrap\.txt$/, "-image-credits.txt"), bytes: new TextEncoder().encode(coverImageCreditsText(book, cover)) });
   const filename = coverExportFilename(book, "wrap", "zip").replace(/-full-wrap\.zip$/, "-production-package.zip");
