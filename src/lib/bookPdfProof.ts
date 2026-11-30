@@ -8,6 +8,16 @@ export interface PdfPageSize {
   heightPoints: number;
 }
 
+export type PdfFontEmbeddingStatus = "embedded" | "mixed" | "unembedded" | "unknown";
+
+export interface PdfFontEmbedding {
+  status: PdfFontEmbeddingStatus;
+  fontCount: number;
+  embeddedFontCount: number;
+  unembeddedFontCount: number;
+  families: string[];
+}
+
 export type PdfPageSizeParity = "match" | "mismatch" | "unknown";
 
 export interface CoverPdfProof extends PdfProof {
@@ -68,6 +78,73 @@ export function inspectPdfPageSizes(bytes: Uint8Array): PdfPageSize[] {
     }
   }
   return pageSizes;
+}
+
+function pdfObjects(source: string) {
+  const objects = new Map<number, string>();
+  const objectPattern = /(\d+)\s+\d+\s+obj\b([\s\S]*?)endobj\b/g;
+  let object: RegExpExecArray | null;
+  while ((object = objectPattern.exec(source))) objects.set(Number.parseInt(object[1], 10), object[2]);
+  return objects;
+}
+
+function referencedObjectId(value: string, key: string) {
+  const reference = new RegExp(`/${key}\\s+(\\d+)\\s+\\d+\\s+R`).exec(value);
+  return reference ? Number.parseInt(reference[1], 10) : null;
+}
+
+function descendantObjectId(value: string) {
+  const reference = /\/DescendantFonts\s*\[\s*(\d+)\s+\d+\s+R/.exec(value);
+  return reference ? Number.parseInt(reference[1], 10) : null;
+}
+
+function pdfFontFamily(value: string) {
+  return value.replace(/^[A-Z]{6}\+/, "").replace(/^[^/\s]+\+/, "");
+}
+
+function hasEmbeddedFontProgram(value: string) {
+  return /\/FontFile(?:2|3)?\s+\d+\s+\d+\s+R\b/.test(value);
+}
+
+/** Inspect literal PDF font descriptors without pretending to replace a printer's full preflight. */
+export function inspectPdfFontEmbedding(bytes: Uint8Array): PdfFontEmbedding {
+  const unknown = { status: "unknown" as const, fontCount: 0, embeddedFontCount: 0, unembeddedFontCount: 0, families: [] as string[] };
+  if (bytes.length < 8) return unknown;
+  const header = new TextDecoder("latin1").decode(bytes.slice(0, 8));
+  if (!header.startsWith("%PDF-")) return unknown;
+
+  const source = new TextDecoder("latin1").decode(bytes);
+  const objects = pdfObjects(source);
+  const fontObjects = [...objects.entries()].filter(([, value]) => /\/Type\s*\/Font\b/.test(value));
+  if (fontObjects.length === 0) return unknown;
+
+  const descendantIds = new Set(fontObjects.map(([, value]) => descendantObjectId(value)).filter((id): id is number => id !== null));
+  const fontResources = fontObjects.filter(([id]) => !descendantIds.has(id));
+  const resources = fontResources.length > 0 ? fontResources : fontObjects;
+  const families = [...new Set(resources.map(([, value]) => /\/BaseFont\s*\/([^\s/]+)/.exec(value)?.[1]).filter((family): family is string => Boolean(family)).map(pdfFontFamily))];
+  let embeddedFontCount = 0;
+  for (const [, value] of resources) {
+    const related = [value];
+    const descriptorId = referencedObjectId(value, "FontDescriptor");
+    if (descriptorId !== null) related.push(objects.get(descriptorId) ?? "");
+    const descendantId = descendantObjectId(value);
+    if (descendantId !== null) {
+      const descendant = objects.get(descendantId) ?? "";
+      related.push(descendant);
+      const descendantDescriptorId = referencedObjectId(descendant, "FontDescriptor");
+      if (descendantDescriptorId !== null) related.push(objects.get(descendantDescriptorId) ?? "");
+    }
+    if (related.some(hasEmbeddedFontProgram)) embeddedFontCount += 1;
+  }
+  const fontCount = resources.length;
+  const unembeddedFontCount = fontCount - embeddedFontCount;
+  return {
+    status: embeddedFontCount === fontCount ? "embedded" : embeddedFontCount === 0 ? "unembedded" : "mixed",
+    fontCount,
+    embeddedFontCount,
+    unembeddedFontCount,
+    families,
+  };
 }
 
 function trimPoints(trimSize: string) {

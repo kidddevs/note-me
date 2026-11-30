@@ -439,6 +439,19 @@ test("print preflight reports PDF trim geometry mismatches", () => {
   assert.equal(bookExportChecks(book(), [chapter(1, "The Arrival", "A complete opening chapter.")], "print", { pdfPageSizeParity: "match" }).some((item) => item.id === "pdf-page-geometry"), false);
 });
 
+test("print preflight reports saved PDF font embedding gaps", () => {
+  const chapters = [chapter(1, "The Arrival", "A complete opening chapter.")];
+  const warning = bookExportChecks(book(), chapters, "print", {
+    pdfFontEmbedding: { status: "mixed", fontCount: 3, embeddedFontCount: 2, unembeddedFontCount: 1, families: ["Georgia", "Helvetica"] },
+  }).find((item) => item.id === "pdf-font-embedding");
+  assert.equal(warning.severity, "warning");
+  assert.match(warning.detail, /embeds 2 of 3 font resources/);
+  const info = bookExportChecks(book(), chapters, "print", {
+    pdfFontEmbedding: { status: "unknown", fontCount: 0, embeddedFontCount: 0, unembeddedFontCount: 0, families: [] },
+  }).find((item) => item.id === "pdf-font-embedding-unknown");
+  assert.equal(info.severity, "info");
+});
+
 test("print preflight carries measured opening-spread parity issues into the package check", () => {
   const chapters = [
     chapter(1, "Title matter", "The title page.", "title_page"),

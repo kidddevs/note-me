@@ -257,6 +257,14 @@ explicitly unavailable; it is not treated as a pass. Section identities still
 come from the separate browser proof because ordinary PDF page objects do not
 carry NoteMe's manuscript section ranges.
 
+When literal font dictionaries and descriptors are readable, the saved-proof
+record also reports whether each discovered font resource has a `FontFile`,
+`FontFile2`, or `FontFile3` program. Export Studio shows embedded, mixed, or
+unembedded status with the discovered family names, and Package check warns on
+mixed or unembedded resources. Compressed or object-stream font data stays
+explicitly **not inspected** and links to the printer's PDF preflight rather
+than being treated as embedded or missing.
+
 Print preflight now carries those parity findings into **Package check** as
 actionable warnings: a saved PDF trim mismatch calls out the selected trim and
 asks for a matching system paper size, while a measured opening spread that

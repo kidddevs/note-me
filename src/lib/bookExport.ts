@@ -7,6 +7,7 @@ import { FONT_OPTIONS, normalizeFontFamily } from "./fontFamilies";
 import { fontAssetMatches, fontRequestKey, fontRequestLabel, primaryFontFamily, type EmbeddedFont, type FontRequest } from "./fontEmbedding";
 import type { BookPaginationSectionRange } from "./bookPaginationMeasure";
 import { readSystemFontAsset, type SystemFontAsset } from "./systemFonts";
+import type { PdfFontEmbedding } from "./bookPdfProof";
 import { parseChapterWorkflow } from "./bookWorkflow";
 import type { Book, Chapter } from "./types";
 
@@ -146,7 +147,7 @@ function paginationRuleWarning(book: Book, layout: ReturnType<typeof layoutForBo
   };
 }
 
-export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOutputFormat = "html", options: { embedFonts?: boolean; embeddedFontFamilies?: string[]; embeddedFontRequests?: FontRequest[]; pdfPageCount?: number; pdfPageSizeParity?: "match" | "mismatch" | "unknown"; browserPageCount?: number; browserSectionRanges?: BookPaginationSectionRange[] } = {}): BookExportCheck[] {
+export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOutputFormat = "html", options: { embedFonts?: boolean; embeddedFontFamilies?: string[]; embeddedFontRequests?: FontRequest[]; pdfPageCount?: number; pdfPageSizeParity?: "match" | "mismatch" | "unknown"; pdfFontEmbedding?: PdfFontEmbedding; browserPageCount?: number; browserSectionRanges?: BookPaginationSectionRange[] } = {}): BookExportCheck[] {
   const checks: BookExportCheck[] = [];
   const title = book.title.trim();
 
@@ -245,6 +246,32 @@ export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOu
       label: "Review saved PDF trim geometry",
       detail: `The saved PDF page size does not match the selected ${book.trim_size} trim. Reopen Print / PDF and choose the matching paper size before relying on opening-spread or page-count parity.`,
       severity: "warning",
+      target: "settings",
+    });
+  }
+
+  if (format === "print" && options.pdfFontEmbedding?.status === "unembedded") {
+    checks.push({
+      id: "pdf-font-embedding",
+      label: "Review PDF font embedding",
+      detail: `The saved PDF exposes ${options.pdfFontEmbedding.fontCount} font ${options.pdfFontEmbedding.fontCount === 1 ? "resource" : "resources"}, but none contains an embedded font program. Verify the print settings or the printer's preflight before sending it out.`,
+      severity: "warning",
+      target: "settings",
+    });
+  } else if (format === "print" && options.pdfFontEmbedding?.status === "mixed") {
+    checks.push({
+      id: "pdf-font-embedding",
+      label: "Review PDF font embedding",
+      detail: `The saved PDF embeds ${options.pdfFontEmbedding.embeddedFontCount} of ${options.pdfFontEmbedding.fontCount} font resources. Check the missing faces in a printer's preflight before relying on this proof.`,
+      severity: "warning",
+      target: "settings",
+    });
+  } else if (format === "print" && options.pdfFontEmbedding?.status === "unknown") {
+    checks.push({
+      id: "pdf-font-embedding-unknown",
+      label: "Confirm PDF font embedding",
+      detail: "This saved PDF did not expose readable font descriptors to NoteMe. A printer's PDF preflight remains the authority for embedded-font verification.",
+      severity: "info",
       target: "settings",
     });
   }

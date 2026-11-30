@@ -5087,6 +5087,10 @@ textarea:focus-visible,
 .books-export-proof-result small { overflow-wrap: anywhere; color: var(--text-4); font-size: 8px; line-height: 1.35; }
 .books-export-proof-geometry.match { color: var(--success); }
 .books-export-proof-geometry.mismatch { color: var(--warning); }
+.books-export-proof-fonts.embedded { color: var(--success); }
+.books-export-proof-fonts.mixed,
+.books-export-proof-fonts.unembedded,
+.books-export-proof-fonts.unknown { color: var(--warning); }
 .books-export-format-list, .books-export-choices { min-width: 0; margin: 0; padding: 0; border: 0; }
 .books-export-format-list { display: flex; flex-direction: column; gap: 5px; }
 .books-export-format-list legend, .books-export-choices legend { padding: 0 0 8px; }

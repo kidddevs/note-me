@@ -43,7 +43,7 @@ import { coverMetrics, hasCoverDocument, renderCoverCanvas } from "../lib/bookCo
 import { readBookImageSource } from "../lib/bookImageLibrary";
 import { loadSystemFontAssets, type SystemFontAsset } from "../lib/systemFonts";
 import { fontAxisSummary, fontRequestKey, fontRequestLabel, fontWeightLabel, type FontRequest } from "../lib/fontEmbedding";
-import { inspectPdfPageSizes, inspectPdfProof, pdfPageParity, pdfPageSizeParity, type PdfPageSize, type PdfProof } from "../lib/bookPdfProof";
+import { inspectPdfFontEmbedding, inspectPdfPageSizes, inspectPdfProof, pdfPageParity, pdfPageSizeParity, type PdfFontEmbedding, type PdfPageSize, type PdfProof } from "../lib/bookPdfProof";
 import { buildBookFlatPlan, inspectOpeningSpreadParity, type BookFlatPlanPage } from "../lib/bookPagination";
 import { readBookPaginationProof, saveBookPaginationProof, type BookPaginationProof } from "../lib/bookPaginationProof";
 import { measurePaginationContent, readBookPaginationMeasurement, saveBookPaginationMeasurement, type BookPaginationMeasurement, type BookPaginationMeasurementInput } from "../lib/bookPaginationMeasure";
@@ -229,7 +229,7 @@ type PreviewMode = "cover" | "interior" | "flat-plan" | "contents";
 const PREVIEW_LABELS: Record<PreviewMode, string> = { cover: "Cover", interior: "Interior", "flat-plan": "Page map", contents: "Contents" };
 const SOURCE_PREVIEW_LIMIT = 16000;
 
-type SelectedPdfProof = PdfProof & Pick<BookPaginationProof, "interiorPageCount" | "includesCover" | "includesContents" | "savedAt"> & { name: string; pageSizes: PdfPageSize[] };
+type SelectedPdfProof = PdfProof & Pick<BookPaginationProof, "interiorPageCount" | "includesCover" | "includesContents" | "savedAt"> & { name: string; pageSizes: PdfPageSize[]; fontEmbedding?: PdfFontEmbedding };
 
 function fontVariantMatchDetail(request: FontRequest, match: ReturnType<typeof matchingFontAssetMatches>[number] | undefined) {
   if (!match) return `No readable TTF or OTF face was found for ${fontRequestLabel(request)} in this native session.`;
@@ -249,6 +249,13 @@ function exportHistoryDate(value: string) {
 function exportHistorySize(bytes: number) {
   if (bytes < 1024) return `${bytes.toLocaleString()} B`;
   return `${(bytes / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} KB`;
+}
+
+function pdfFontEmbeddingLabel(embedding: PdfFontEmbedding) {
+  if (embedding.status === "embedded") return `Fonts embedded · ${embedding.embeddedFontCount} ${embedding.embeddedFontCount === 1 ? "resource" : "resources"}`;
+  if (embedding.status === "mixed") return `Fonts partly embedded · ${embedding.embeddedFontCount} of ${embedding.fontCount} resources`;
+  if (embedding.status === "unembedded") return `Fonts not embedded · ${embedding.fontCount} ${embedding.fontCount === 1 ? "resource" : "resources"}`;
+  return "Font embedding not inspected";
 }
 
 export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
@@ -324,6 +331,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
       includesContents: stored.includesContents,
       savedAt: stored.savedAt,
       pageSizes: stored.pageSizes ?? [],
+      fontEmbedding: stored.fontEmbedding,
     } : null);
   }, [chapters, edition, format, layout.cover.enabled, proofSourceKey]);
   useEffect(() => {
@@ -377,8 +385,9 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
     pdfPageCount: pdfProof?.interiorPageCount,
     browserPageCount: browserMeasurement?.interiorPageCount,
     pdfPageSizeParity: pdfGeometryParity,
+    pdfFontEmbedding: pdfProof?.fontEmbedding,
     browserSectionRanges: browserMeasurement?.sections,
-  }), [edition, chapters, format, choices.embedFonts, embeddedFontRequests, pdfGeometryParity, pdfProof?.interiorPageCount, browserMeasurement?.interiorPageCount, browserMeasurement?.sections]);
+  }), [edition, chapters, format, choices.embedFonts, embeddedFontRequests, pdfGeometryParity, pdfProof?.fontEmbedding, pdfProof?.interiorPageCount, browserMeasurement?.interiorPageCount, browserMeasurement?.sections]);
   const groups = useMemo(() => groupBookExportChecks(preflight), [preflight]);
   const attentionCount = groups.attention.length;
   const orderedChapters = useMemo(() => orderBookChapters(chapters), [chapters]);
@@ -428,6 +437,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
       return;
     }
     const pageSizes = inspectPdfPageSizes(bytes);
+    const fontEmbedding = inspectPdfFontEmbedding(bytes);
     const stored = saveBookPaginationProof(edition, chapters, {
       filename: name,
       bytes: proof.bytes,
@@ -435,6 +445,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
       includesCover: layout.cover.enabled,
       includesContents: edition.toc_enabled,
       pageSizes,
+      fontEmbedding,
     });
     setPdfProof({
       name: stored.filename,
@@ -445,6 +456,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
       includesContents: stored.includesContents,
       savedAt: stored.savedAt,
       pageSizes: stored.pageSizes ?? [],
+      fontEmbedding: stored.fontEmbedding,
     });
     setPdfProofError("");
   };
@@ -697,7 +709,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
               </div>
               {pdfProof ? <div className="books-export-proof-result" role="status">
                 <span className="books-export-proof-icon">{proofParity === "match" ? <Check size={13} /> : <AlertTriangle size={13} />}</span>
-                <span><strong>{proofHeading}</strong><small>{pdfProof.name} · {proofPageLabel} saved · planning estimate {summary.estimatedPages.toLocaleString()} interior</small><small className={`books-export-proof-geometry ${pdfGeometryParity}`}>{pdfGeometryParity === "match" ? `Trim geometry matches ${trimLabel}` : pdfGeometryParity === "mismatch" ? `PDF interior pages do not match ${trimLabel}; check the system paper size` : "Paper geometry unavailable in this saved proof"}</small></span>
+                <span><strong>{proofHeading}</strong><small>{pdfProof.name} · {proofPageLabel} saved · planning estimate {summary.estimatedPages.toLocaleString()} interior</small><small className={`books-export-proof-geometry ${pdfGeometryParity}`}>{pdfGeometryParity === "match" ? `Trim geometry matches ${trimLabel}` : pdfGeometryParity === "mismatch" ? `PDF interior pages do not match ${trimLabel}; check the system paper size` : "Paper geometry unavailable in this saved proof"}</small>{pdfProof.fontEmbedding && <small className={`books-export-proof-fonts ${pdfProof.fontEmbedding.status}`}>{pdfFontEmbeddingLabel(pdfProof.fontEmbedding)}{pdfProof.fontEmbedding.families.length > 0 ? ` · ${pdfProof.fontEmbedding.families.join(", ")}` : ""}</small>}</span>
               </div> : <p className="books-export-proof-note">Native print owns final line wrapping. After choosing Save as PDF, verify the saved file here to compare its real page count with the planning estimate.</p>}
               {browserMeasurement && <div className="books-export-proof-result browser" role="status">
                 <span className="books-export-proof-icon"><ScanLine size={13} /></span>
