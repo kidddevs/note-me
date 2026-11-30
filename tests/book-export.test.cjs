@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { bookExportChecks, bookForExport, bookPackageSummary, customFontRequests, estimateBookPagination, estimatedCoverPageCount, groupBookExportChecks, uniqueBookExportFilename } = require("./.compiled/src/lib/bookExport.js");
 const { buildBookFlatPlan } = require("./.compiled/src/lib/bookPagination.js");
 const { layoutForBook } = require("./.compiled/src/lib/bookLayout.js");
+const { fontAxisSummary, fontRequestLabel, fontWeightLabel } = require("./.compiled/src/lib/fontEmbedding.js");
 
 function book(overrides = {}) {
   return {
@@ -315,6 +316,19 @@ test("portable exports warn when a manuscript uses an installed font family", ()
   assert.equal(fontCheck.severity, "warning");
   assert.match(fontCheck.detail, /does not embed font binaries/);
   assert.equal(bookExportChecks(custom, [chapter(1, "The Arrival", "A complete opening chapter.")], "print").some((check) => check.id === "font-portability"), false);
+});
+
+test("font diagnostics name exact variants and variable axis ranges", () => {
+  assert.equal(fontWeightLabel(700), "Bold");
+  assert.equal(fontRequestLabel({ family: "Avenir Next, Georgia, serif", weight: 700, style: "italic" }), "Avenir Next · Bold italic");
+  assert.equal(fontAxisSummary([
+    { tag: "wght", min: 100, default: 400, max: 900 },
+    { tag: "ital", min: 0, default: 0, max: 1 },
+  ]), "ital 0–1 · wght 100–900");
+
+  const custom = book({ layout_json: JSON.stringify({ typography: { paragraph: { fontFamily: "Avenir Next", fontWeight: 700, fontStyle: "italic" } } }) });
+  const check = bookExportChecks(custom, [chapter(1, "The Arrival", "A complete opening chapter.")], "html").find((item) => item.id === "font-portability");
+  assert.match(check.detail, /Missing exact variant: Avenir Next · Bold italic/);
 });
 
 test("licensed font opt-in clears the portability warning for matched files", () => {

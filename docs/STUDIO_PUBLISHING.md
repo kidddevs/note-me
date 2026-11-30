@@ -151,13 +151,16 @@ standalone HTML, and Word. It matches the requested weight and normal/italic
 style for every selected family, including variable faces whose `wght`, `ital`,
 or `slnt` ranges cover the request; the shared picker exposes those ranges and
 lets authors preview weight and italic treatment before choosing a family.
-Export Studio lists each requested variant with its exact face or missing match. Embedding is opt-in and requires the
-explicit confirmation **I have permission to redistribute these font files with
-this export**. NoteMe cannot determine a license automatically; TTC collections
-remain local-only and are not treated as embeddable. The same preflight flags
-styles that combine page breaks with a keep-together rule so they can be
-checked in Print / PDF. An empty manuscript still blocks export; other
-findings guide review.
+Export Studio lists each requested weight/style variant with its exact face,
+nearest fallback, or missing match. Variable matches include their readable axis
+ranges (for example, `wght 100–900 · ital 0–1`), while the package preflight
+names the exact variants that still need a fallback. Embedding is opt-in and
+requires the explicit confirmation **I have permission to redistribute these
+font files with this export**. NoteMe cannot determine a license automatically;
+TTC collections remain local-only and are not treated as embeddable. The same
+preflight flags styles that combine page breaks with a keep-together rule so
+they can be checked in Print / PDF. An empty manuscript still blocks export;
+other findings guide review.
 
 | Format | Output |
 | --- | --- |

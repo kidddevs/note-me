@@ -83,6 +83,36 @@ export function fontRequestKey(request: FontRequest) {
   return `${primaryFontFamily(request.family).toLocaleLowerCase()}::${normalizeWeight(request.weight)}::${normalizeStyle(request.style)}`;
 }
 
+export function fontWeightLabel(value: number | undefined) {
+  const weight = normalizeWeight(value);
+  if (weight === 300) return "Light";
+  if (weight === 500) return "Medium";
+  if (weight === 600) return "Semibold";
+  if (weight === 700) return "Bold";
+  if (weight === 800) return "Heavy";
+  if (weight === 900) return "Black";
+  return "Regular";
+}
+
+function formatAxisNumber(value: number) {
+  if (!Number.isFinite(value)) return "?";
+  return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)));
+}
+
+export function fontAxisSummary(axes: FontAxis[] | undefined) {
+  return (axes ?? [])
+    .filter((axis) => axis.tag.trim() && Number.isFinite(axis.min) && Number.isFinite(axis.max))
+    .slice()
+    .sort((left, right) => left.tag.localeCompare(right.tag))
+    .map((axis) => `${axis.tag.toLowerCase()} ${formatAxisNumber(axis.min)}–${formatAxisNumber(axis.max)}`)
+    .join(" · ");
+}
+
+export function fontRequestLabel(request: FontRequest) {
+  const family = primaryFontFamily(request.family) || request.family.trim() || "Unknown family";
+  return `${family} · ${fontWeightLabel(request.weight)}${normalizeStyle(request.style) === "italic" ? " italic" : ""}`;
+}
+
 function assetWeight(asset: FontAssetDescriptor) {
   return normalizeWeight(asset.weight);
 }

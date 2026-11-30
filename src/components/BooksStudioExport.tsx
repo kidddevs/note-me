@@ -42,7 +42,7 @@ import { layoutForBook, layoutForChapter, layoutSectionKey, serializeBookLayout 
 import { coverMetrics, hasCoverDocument, renderCoverCanvas } from "../lib/bookCoverDoc";
 import { readBookImageSource } from "../lib/bookImageLibrary";
 import { loadSystemFontAssets, type SystemFontAsset } from "../lib/systemFonts";
-import { fontRequestKey, type FontRequest } from "../lib/fontEmbedding";
+import { fontAxisSummary, fontRequestKey, fontRequestLabel, fontWeightLabel, type FontRequest } from "../lib/fontEmbedding";
 import { inspectPdfPageSizes, inspectPdfProof, pdfPageParity, pdfPageSizeParity, type PdfPageSize, type PdfProof } from "../lib/bookPdfProof";
 import { buildBookFlatPlan, type BookFlatPlanPage } from "../lib/bookPagination";
 import { readBookPaginationProof, saveBookPaginationProof, type BookPaginationProof } from "../lib/bookPaginationProof";
@@ -217,16 +217,14 @@ const SOURCE_PREVIEW_LIMIT = 16000;
 
 type SelectedPdfProof = PdfProof & Pick<BookPaginationProof, "interiorPageCount" | "includesCover" | "includesContents" | "savedAt"> & { name: string; pageSizes: PdfPageSize[] };
 
-function fontVariantLabel(request: FontRequest) {
-  const weight = request.weight === 300 ? "Light" : request.weight === 500 ? "Medium" : request.weight === 600 ? "Semibold" : request.weight === 700 ? "Bold" : request.weight === 800 ? "Heavy" : request.weight === 900 ? "Black" : "Regular";
-  return `${request.family} · ${weight}${request.style === "italic" ? " italic" : ""}`;
-}
-
-function fontVariantMatchDetail(match: ReturnType<typeof matchingFontAssetMatches>[number] | undefined) {
-  if (!match) return "No readable TTF or OTF face was found in this native session.";
-  if (!match.exact) return `Nearest face: ${match.asset.weight} ${match.asset.style}; install the requested variant to embed it.`;
-  if (match.asset.axes && match.asset.axes.length > 0) return `Matched variable ${match.asset.extension.toUpperCase()} face · axis-aware`;
-  return `Matched ${match.asset.extension.toUpperCase()} face`;
+function fontVariantMatchDetail(request: FontRequest, match: ReturnType<typeof matchingFontAssetMatches>[number] | undefined) {
+  if (!match) return `No readable TTF or OTF face was found for ${fontRequestLabel(request)} in this native session.`;
+  const extension = match.asset.extension.toUpperCase();
+  const assetVariant = `${fontWeightLabel(match.asset.weight)}${match.asset.style === "italic" ? " italic" : ""}`;
+  const axes = fontAxisSummary(match.asset.axes);
+  if (!match.exact) return `Nearest ${extension} face: ${assetVariant}${axes ? ` · ${axes}` : ""}. Install ${fontRequestLabel(request)} or a variable face that covers it.`;
+  if (axes) return `Matched variable ${extension} face · ${axes}`;
+  return `Matched ${extension} face · ${assetVariant}`;
 }
 
 function exportHistoryDate(value: string) {
@@ -633,7 +631,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
                       {fontDiagnostics.map(({ request, match }) => (
                         <li key={fontRequestKey(request)} className={match?.exact ? "matched" : "missing"}>
                           <span className="books-export-font-status-dot">{match?.exact ? <Check size={11} /> : <AlertTriangle size={11} />}</span>
-                          <span><strong>{fontVariantLabel(request)}</strong><small>{fontVariantMatchDetail(match)}</small></span>
+                          <span><strong>{fontRequestLabel(request)}</strong><small>{fontVariantMatchDetail(request, match)}</small></span>
                         </li>
                       ))}
                     </ul>

@@ -4,7 +4,7 @@ import { downloadBlob, hasCoverDocument } from "./bookCoverDoc";
 import { bookExportPayload, EXPORT_OPTIONS, filenameFor, hasManuscriptContent, isDocxImageSource, parseImageLine, wordCount, type BookExportFormat, type BookPublishingOptions } from "./bookPublishing";
 import { estimateBookPagination } from "./bookPagination";
 import { FONT_OPTIONS, normalizeFontFamily } from "./fontFamilies";
-import { fontAssetMatches, fontRequestKey, primaryFontFamily, type EmbeddedFont, type FontRequest } from "./fontEmbedding";
+import { fontAssetMatches, fontRequestKey, fontRequestLabel, primaryFontFamily, type EmbeddedFont, type FontRequest } from "./fontEmbedding";
 import { readSystemFontAsset, type SystemFontAsset } from "./systemFonts";
 import { parseChapterWorkflow } from "./bookWorkflow";
 import type { Book, Chapter } from "./types";
@@ -195,13 +195,17 @@ export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOu
   const embeddedRequests = new Set((options.embeddedFontRequests ?? []).map(fontRequestKey));
   const missingEmbeddedRequests = fontRequests.filter((request) => !embeddedRequests.has(fontRequestKey(request)) && !embeddedFamilies.has(primaryFontFamily(request.family).toLocaleLowerCase()));
   const missingEmbeddedFonts = [...new Set(missingEmbeddedRequests.map((request) => request.family))];
+  const missingVariantLabels = missingEmbeddedRequests.map(fontRequestLabel);
+  const missingVariantSummary = missingVariantLabels.length > 0
+    ? ` Missing exact ${missingVariantLabels.length === 1 ? "variant" : "variants"}: ${missingVariantLabels.slice(0, 4).join(", ")}${missingVariantLabels.length > 4 ? ", …" : ""}.`
+    : "";
   if (missingEmbeddedRequests.length > 0 && ["epub", "docx", "html"].includes(format)) {
     checks.push({
       id: "font-portability",
       label: `${missingEmbeddedFonts.length} custom font ${missingEmbeddedFonts.length === 1 ? "family" : "families"} need a fallback`,
       detail: options.embedFonts
-        ? "One or more selected families has no matching readable TTF or OTF weight/style asset in this app session. The remaining family names will travel with the export and need a fallback."
-        : "Portable exports preserve the selected family name, but the default export does not embed font binaries. Enable licensed embedding below when you have permission to redistribute the matching files.",
+        ? `${missingVariantSummary} One or more selected families has no matching readable TTF or OTF weight/style asset in this app session. The remaining family names will travel with the export and need a fallback.`
+        : `Portable exports preserve the selected family name, but the default export does not embed font binaries.${missingVariantSummary} Enable licensed embedding below when you have permission to redistribute the matching files.`,
       severity: "warning",
       target: "settings",
     });
