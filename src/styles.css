@@ -4803,6 +4803,23 @@ textarea:focus-visible,
 .books-export-feedback-row strong { color: var(--text); font-size: 12px; }
 .books-export-feedback-row small { color: var(--text-3); font-size: 11px; }
 .books-export-feedback-row > button, .books-preview-section-bar > button { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 5px; color: var(--book-accent); font-size: 11px; cursor: pointer; }
+.books-export-history { max-width: 940px; margin: 0 auto 16px; overflow: hidden; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
+.books-export-history-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 11px 12px 10px; }
+.books-export-history-heading h2 { margin: 4px 0 0; color: var(--text); font-size: 12px; font-weight: 680; }
+.books-export-history-heading > button { flex: none; padding: 4px 0; border: 0; background: transparent; color: var(--book-accent); font: inherit; font-size: 10px; cursor: pointer; }
+.books-export-history-heading > button:hover { color: var(--text); text-decoration: underline; }
+.books-export-history ul { display: flex; margin: 0; padding: 0; border-top: 1px solid var(--border); list-style: none; flex-direction: column; }
+.books-export-history li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 44px; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+.books-export-history li:last-child { border-bottom: 0; }
+.books-export-history li:hover { background: var(--surface-hover); }
+.books-export-history-icon { display: flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 6px; background: var(--book-accent-soft); color: var(--book-accent); }
+.books-export-history-copy { display: grid; min-width: 0; gap: 2px; }
+.books-export-history-copy strong { overflow: hidden; color: var(--text); font-size: 10.5px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.books-export-history-copy small { overflow: hidden; color: var(--text-3); font-size: 8.8px; text-overflow: ellipsis; white-space: nowrap; }
+.books-export-history li > button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 7px; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--book-accent); font: inherit; font-size: 9.5px; cursor: pointer; }
+.books-export-history li > button:hover { border-color: var(--book-accent); background: var(--book-accent-soft); }
+.books-export-history-local { color: var(--text-4); font-size: 9px; white-space: nowrap; }
+.books-export-history > p { margin: 0; padding: 8px 12px 10px; border-top: 1px solid var(--border); color: var(--text-4); font-size: 9px; line-height: 1.4; }
 .books-export-package { margin-top: 7px; padding: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
 .books-export-package-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .books-export-package-heading h2 { margin: 4px 0 0; color: var(--text); font-size: 13px; font-weight: 680; }

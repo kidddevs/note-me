@@ -180,6 +180,13 @@ writes to the chosen path. Cancellation returns `null`. After a successful
 write, the receipt provides the filename, byte count, and path for **Show file**.
 The browser fixture uses a Blob download and omits the path.
 
+Successful EPUB, DOCX, HTML, Markdown, and plain-text file handoffs also add a
+metadata-only entry to the manuscript's local **Recent exports** history. It
+keeps the format, filename, byte count, timestamp, and native path when one is
+available; it never stores manuscript contents. The history retains the eight
+most recent handoffs and can be cleared from Export Studio. Print/PDF remains a
+system print flow and is represented by its separate saved-proof check.
+
 ## Print and verification
 
 `PrintBook` renders into a print-only portal. The print action rasterizes a

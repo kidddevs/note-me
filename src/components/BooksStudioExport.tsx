@@ -10,6 +10,7 @@ import {
   FileCode2,
   FileText,
   FolderOpen,
+  History,
   Images,
   Info,
   Layers,
@@ -36,6 +37,7 @@ import {
   type BookExportReceipt,
   type BookOutputFormat,
 } from "../lib/bookExport";
+import { clearBookExportHistory, readBookExportHistory, recordBookExport, type BookExportHistoryEntry } from "../lib/bookExportHistory";
 import { layoutForBook, layoutForChapter, layoutSectionKey, serializeBookLayout } from "../lib/bookLayout";
 import { coverMetrics, hasCoverDocument, renderCoverCanvas } from "../lib/bookCoverDoc";
 import { readBookImageSource } from "../lib/bookImageLibrary";
@@ -227,6 +229,16 @@ function fontVariantMatchDetail(match: ReturnType<typeof matchingFontAssetMatche
   return `Matched ${match.asset.extension.toUpperCase()} face`;
 }
 
+function exportHistoryDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Unknown time" : new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(date);
+}
+
+function exportHistorySize(bytes: number) {
+  if (bytes < 1024) return `${bytes.toLocaleString()} B`;
+  return `${(bytes / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} KB`;
+}
+
 export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   book: Book;
   chapters: Chapter[];
@@ -239,6 +251,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   const [previewChapterId, setPreviewChapterId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<BookExportReceipt | null>(null);
+  const [exportHistory, setExportHistory] = useState<BookExportHistoryEntry[]>([]);
   const [exportError, setExportError] = useState("");
   const [printCover, setPrintCover] = useState<{ book: Book; source: string } | null>(null);
   const [pdfProof, setPdfProof] = useState<SelectedPdfProof | null>(null);
@@ -252,6 +265,10 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const saving = useRef(false);
   const formatName = useId();
+
+  useEffect(() => {
+    setExportHistory(readBookExportHistory(book.id));
+  }, [book.id]);
 
   const selected = BOOK_OUTPUT_OPTIONS.find((option) => option.value === format)!;
   const sourceLayout = useMemo(() => layoutForBook(book), [book]);
@@ -491,7 +508,10 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
         return;
       }
       const saved = await saveBookExport(edition, chapters, format, choices.embedFonts ? { embedFonts: true, fontAssets } : undefined);
-      if (saved) setReceipt(saved);
+      if (saved) {
+        setReceipt(saved);
+        setExportHistory(recordBookExport(book.id, format, saved));
+      }
     } catch (error) {
       setExportError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -499,14 +519,16 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
       setBusy(false);
     }
   };
-  const revealExport = async () => {
-    if (!receipt?.path) return;
+  const revealPath = async (path: string) => {
     try {
       const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
-      await revealItemInDir(receipt.path);
+      await revealItemInDir(path);
     } catch (error) {
       notify("error", "Exported file could not be shown", String(error));
     }
+  };
+  const revealExport = async () => {
+    if (receipt?.path) await revealPath(receipt.path);
   };
   const openPreflightItem = (check: BookExportCheck) => {
     if (check.chapterId !== undefined) onOpenChapter(check.chapterId);
@@ -545,6 +567,23 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
             {receipt.path && <button type="button" onClick={() => void revealExport()}><FolderOpen size={15} /> Show file</button>}
           </div>}
         </div>}
+        {exportHistory.length > 0 && <section className="books-export-history" aria-labelledby="books-export-history-heading">
+          <header className="books-export-history-heading">
+            <div><span className="books-eyebrow"><History size={13} /> Recent exports</span><h2 id="books-export-history-heading">Local handoffs</h2></div>
+            <button type="button" onClick={() => { clearBookExportHistory(book.id); setExportHistory([]); }}>Clear history</button>
+          </header>
+          <ul>
+            {exportHistory.map((entry) => {
+              const option = BOOK_OUTPUT_OPTIONS.find((candidate) => candidate.value === entry.format);
+              return <li key={entry.id}>
+                <span className="books-export-history-icon" aria-hidden="true"><Download size={13} /></span>
+                <span className="books-export-history-copy"><strong title={entry.filename}>{entry.filename}</strong><small>{option?.label ?? entry.format} · {exportHistoryDate(entry.exportedAt)} · {exportHistorySize(entry.bytes)}</small></span>
+                {entry.path ? <button type="button" onClick={() => void revealPath(entry.path!)} aria-label={`Show ${entry.filename}`}><FolderOpen size={13} /> Show file</button> : <span className="books-export-history-local">Browser download</span>}
+              </li>;
+            })}
+          </ul>
+          <p>Only export metadata is kept locally; manuscript contents are never added to this history.</p>
+        </section>}
         <div className="books-export-layout">
           <div className="books-export-options">
             <fieldset className="books-export-format-list" disabled={busy}>

@@ -33,6 +33,7 @@
     "src/lib/bookCoverPdf.ts",
     "src/lib/bookCover.ts",
     "src/lib/bookPublishing.ts",
+    "src/lib/bookExportHistory.ts",
     "src/lib/bookPdfProof.ts",
     "src/lib/bookPaginationProof.ts",
     "src/lib/bookPaginationMeasure.ts",
