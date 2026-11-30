@@ -1,5 +1,5 @@
 import type { Book, Chapter } from "./types";
-import type { PdfFontEmbedding, PdfPageSize } from "./bookPdfProof";
+import type { PdfFontEmbedding, PdfPageContent, PdfPageSize } from "./bookPdfProof";
 
 export interface BookPaginationProof {
   filename: string;
@@ -14,6 +14,8 @@ export interface BookPaginationProof {
   pageSizes?: PdfPageSize[];
   /** Literal font-descriptor signal when the selected proof exposed it. */
   fontEmbedding?: PdfFontEmbedding;
+  /** Literal page content/resource coverage when the selected proof exposed it. */
+  pageContent?: PdfPageContent;
 }
 export interface BookPaginationProofInput {
   filename: string;
@@ -23,6 +25,7 @@ export interface BookPaginationProofInput {
   includesContents: boolean;
   pageSizes?: PdfPageSize[];
   fontEmbedding?: PdfFontEmbedding;
+  pageContent?: PdfPageContent;
 }
 
 const PROOF_VERSION = "v1";
@@ -84,6 +87,18 @@ function validProof(value: unknown): value is BookPaginationProof {
     && fontEmbedding.unembeddedFontCount >= 0
     && Array.isArray(fontEmbedding.families)
     && fontEmbedding.families.every((family) => typeof family === "string"));
+  const pageContent = proof.pageContent;
+  const validPageContent = pageContent === undefined || (typeof pageContent === "object"
+    && pageContent !== null
+    && ["complete", "partial", "unknown"].includes(pageContent.status)
+    && Number.isInteger(pageContent.pageCount)
+    && pageContent.pageCount >= 0
+    && Number.isInteger(pageContent.contentPageCount)
+    && pageContent.contentPageCount >= 0
+    && Number.isInteger(pageContent.resourcesPageCount)
+    && pageContent.resourcesPageCount >= 0
+    && pageContent.contentPageCount <= pageContent.pageCount
+    && pageContent.resourcesPageCount <= pageContent.pageCount);
   return typeof proof.filename === "string"
     && proof.filename.length > 0
     && typeof proof.bytes === "number"
@@ -107,7 +122,8 @@ function validProof(value: unknown): value is BookPaginationProof {
       && typeof page.heightPoints === "number"
       && Number.isFinite(page.heightPoints)
       && page.heightPoints > 0))
-    && validFontEmbedding;
+    && validFontEmbedding
+    && validPageContent;
 }
 
 /** Save the last locally verified print proof without uploading or touching SQLite. */
@@ -122,6 +138,7 @@ export function saveBookPaginationProof(book: Book, chapters: Chapter[], input: 
     savedAt: new Date().toISOString(),
     ...(input.pageSizes ? { pageSizes: input.pageSizes.map((page) => ({ widthPoints: page.widthPoints, heightPoints: page.heightPoints })) } : {}),
     ...(input.fontEmbedding ? { fontEmbedding: { ...input.fontEmbedding, families: [...input.fontEmbedding.families] } } : {}),
+    ...(input.pageContent ? { pageContent: { ...input.pageContent } } : {}),
   };
   try {
     window.localStorage.setItem(storageKey(book.id), JSON.stringify(proof));

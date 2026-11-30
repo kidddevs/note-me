@@ -18,6 +18,16 @@ export interface PdfFontEmbedding {
   families: string[];
 }
 
+export type PdfPageContentStatus = "complete" | "partial" | "unknown";
+
+/** Literal page-dictionary coverage available to the local PDF preflight. */
+export interface PdfPageContent {
+  status: PdfPageContentStatus;
+  pageCount: number;
+  contentPageCount: number;
+  resourcesPageCount: number;
+}
+
 export type PdfPageSizeParity = "match" | "mismatch" | "unknown";
 
 export interface CoverPdfProof extends PdfProof {
@@ -104,6 +114,34 @@ function pdfFontFamily(value: string) {
 
 function hasEmbeddedFontProgram(value: string) {
   return /\/FontFile(?:2|3)?\s+\d+\s+\d+\s+R\b/.test(value);
+}
+
+function hasPdfDictionaryEntry(value: string, key: string) {
+  return new RegExp(`/${key}\\s+(?:\\d+\\s+\\d+\\s+R|\\[|<<)`).test(value);
+}
+
+/**
+ * Inspect whether literal page dictionaries expose content and resource
+ * entries. Inherited page-tree entries and compressed object streams remain
+ * explicitly unknown instead of being treated as empty pages.
+ */
+export function inspectPdfPageContent(bytes: Uint8Array): PdfPageContent {
+  const unknown = { status: "unknown" as const, pageCount: 0, contentPageCount: 0, resourcesPageCount: 0 };
+  if (bytes.length < 8) return unknown;
+  const header = new TextDecoder("latin1").decode(bytes.slice(0, 8));
+  if (!header.startsWith("%PDF-")) return unknown;
+
+  const source = new TextDecoder("latin1").decode(bytes);
+  const pages = [...pdfObjects(source).values()].filter((value) => /\/Type\s*\/Page\b/.test(value));
+  if (pages.length === 0) return unknown;
+  const contentPageCount = pages.filter((page) => hasPdfDictionaryEntry(page, "Contents")).length;
+  const resourcesPageCount = pages.filter((page) => hasPdfDictionaryEntry(page, "Resources")).length;
+  return {
+    status: contentPageCount === pages.length ? "complete" : contentPageCount > 0 ? "partial" : "unknown",
+    pageCount: pages.length,
+    contentPageCount,
+    resourcesPageCount,
+  };
 }
 
 /** Inspect literal PDF font descriptors without pretending to replace a printer's full preflight. */

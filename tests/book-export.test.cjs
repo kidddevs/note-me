@@ -452,6 +452,19 @@ test("print preflight reports saved PDF font embedding gaps", () => {
   assert.equal(info.severity, "info");
 });
 
+test("print preflight reports literal PDF page content coverage", () => {
+  const chapters = [chapter(1, "The Arrival", "A complete opening chapter.")];
+  const warning = bookExportChecks(book(), chapters, "print", {
+    pdfPageContent: { status: "partial", pageCount: 3, contentPageCount: 2, resourcesPageCount: 2 },
+  }).find((item) => item.id === "pdf-page-content");
+  assert.equal(warning.severity, "warning");
+  assert.match(warning.detail, /content streams on 2 of 3 page dictionaries/);
+  const info = bookExportChecks(book(), chapters, "print", {
+    pdfPageContent: { status: "unknown", pageCount: 2, contentPageCount: 0, resourcesPageCount: 0 },
+  }).find((item) => item.id === "pdf-page-content-unknown");
+  assert.equal(info.severity, "info");
+});
+
 test("print preflight carries measured opening-spread parity issues into the package check", () => {
   const chapters = [
     chapter(1, "Title matter", "The title page.", "title_page"),

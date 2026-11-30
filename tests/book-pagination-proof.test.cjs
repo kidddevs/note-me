@@ -60,12 +60,14 @@ test("pagination proofs round-trip locally and reject stale manuscript or editio
       includesContents: true,
       pageSizes: [{ widthPoints: 432, heightPoints: 648 }],
       fontEmbedding: { status: "embedded", fontCount: 2, embeddedFontCount: 2, unembeddedFontCount: 0, families: ["Georgia"] },
+      pageContent: { status: "complete", pageCount: 1, contentPageCount: 1, resourcesPageCount: 1 },
     });
 
     assert.equal(proof.totalPageCount, 12);
     assert.equal(proof.interiorPageCount, 11);
     assert.deepEqual(proof.pageSizes, [{ widthPoints: 432, heightPoints: 648 }]);
     assert.deepEqual(proof.fontEmbedding, { status: "embedded", fontCount: 2, embeddedFontCount: 2, unembeddedFontCount: 0, families: ["Georgia"] });
+    assert.deepEqual(proof.pageContent, { status: "complete", pageCount: 1, contentPageCount: 1, resourcesPageCount: 1 });
     assert.deepEqual(readBookPaginationProof(book, sectionList, { includesCover: true, includesContents: true }).pageSizes, [{ widthPoints: 432, heightPoints: 648 }]);
     assert.equal(readBookPaginationProof(book, sectionList, { includesCover: false }), null);
     assert.equal(readBookPaginationProof(book, [{ ...sectionList[0], content: "Edited after the proof." }]), null);

@@ -265,6 +265,13 @@ mixed or unembedded resources. Compressed or object-stream font data stays
 explicitly **not inspected** and links to the printer's PDF preflight rather
 than being treated as embedded or missing.
 
+The same saved-proof pass now reports literal page-dictionary coverage for
+`/Contents` and `/Resources`. Complete coverage is shown as a local pass;
+partial coverage is a warning, and inherited or compressed entries remain
+explicitly **not inspected** rather than being called empty pages. Package
+check carries that signal into the print handoff, while a printer's PDF
+preflight remains authoritative for the finished file.
+
 Print preflight now carries those parity findings into **Package check** as
 actionable warnings: a saved PDF trim mismatch calls out the selected trim and
 asks for a matching system paper size, while a measured opening spread that

@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { buildCoverPdf } = require("./.compiled/src/lib/bookCoverPdf.js");
-const { inspectCoverPdfProof, inspectPdfFontEmbedding, inspectPdfPageSizes, inspectPdfProof, pdfPageParity, pdfPageSizeParity } = require("./.compiled/src/lib/bookPdfProof.js");
+const { inspectCoverPdfProof, inspectPdfFontEmbedding, inspectPdfPageContent, inspectPdfPageSizes, inspectPdfProof, pdfPageParity, pdfPageSizeParity } = require("./.compiled/src/lib/bookPdfProof.js");
 
 test("PDF proof inspection counts page objects without counting the page tree", () => {
   const pdf = new TextEncoder().encode([
@@ -38,6 +38,37 @@ test("PDF proof inspection reads literal page geometry when it is available", ()
   assert.equal(pdfPageSizeParity(inspectPdfPageSizes(pdf), "6x9", true), "match");
   assert.equal(pdfPageSizeParity([{ widthPoints: 400, heightPoints: 648 }], "6x9"), "mismatch");
   assert.equal(pdfPageSizeParity([], "6x9"), "unknown");
+});
+
+test("PDF preflight reports literal page content coverage without guessing inherited entries", () => {
+  const complete = new TextEncoder().encode([
+    "%PDF-1.7",
+    "1 0 obj << /Type /Pages /Count 2 /Kids [2 0 R 3 0 R] >> endobj",
+    "2 0 obj << /Type /Page /Parent 1 0 R /Resources 4 0 R /Contents 5 0 R >> endobj",
+    "3 0 obj << /Type /Page /Parent 1 0 R /Resources 4 0 R /Contents 6 0 R >> endobj",
+    "4 0 obj << /Font << >> >> endobj",
+    "5 0 obj << /Length 0 >> stream endstream endobj",
+    "6 0 obj << /Length 0 >> stream endstream endobj",
+    "%%EOF",
+  ].join("\n"));
+  assert.deepEqual(inspectPdfPageContent(complete), {
+    status: "complete", pageCount: 2, contentPageCount: 2, resourcesPageCount: 2,
+  });
+
+  const partial = new TextEncoder().encode([
+    "%PDF-1.7",
+    "1 0 obj << /Type /Page /Contents 2 0 R >> endobj",
+    "2 0 obj << /Length 0 >> stream endstream endobj",
+    "3 0 obj << /Type /Page /Parent 1 0 R >> endobj",
+    "%%EOF",
+  ].join("\n"));
+  assert.equal(inspectPdfPageContent(partial).status, "partial");
+  assert.equal(inspectPdfPageContent(partial).contentPageCount, 1);
+
+  const inherited = new TextEncoder().encode("%PDF-1.7\n1 0 obj << /Type /Page /Parent 2 0 R >> endobj\n%%EOF");
+  assert.deepEqual(inspectPdfPageContent(inherited), {
+    status: "unknown", pageCount: 1, contentPageCount: 0, resourcesPageCount: 0,
+  });
 });
 
 test("PDF proof inspection reports embedded, mixed, and unembedded font resources", () => {

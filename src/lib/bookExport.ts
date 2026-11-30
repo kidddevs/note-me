@@ -7,7 +7,7 @@ import { FONT_OPTIONS, normalizeFontFamily } from "./fontFamilies";
 import { fontAssetMatches, fontRequestKey, fontRequestLabel, primaryFontFamily, type EmbeddedFont, type FontRequest } from "./fontEmbedding";
 import type { BookPaginationSectionRange } from "./bookPaginationMeasure";
 import { readSystemFontAsset, type SystemFontAsset } from "./systemFonts";
-import type { PdfFontEmbedding } from "./bookPdfProof";
+import type { PdfFontEmbedding, PdfPageContent } from "./bookPdfProof";
 import { parseChapterWorkflow } from "./bookWorkflow";
 import type { Book, Chapter } from "./types";
 
@@ -147,7 +147,7 @@ function paginationRuleWarning(book: Book, layout: ReturnType<typeof layoutForBo
   };
 }
 
-export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOutputFormat = "html", options: { embedFonts?: boolean; embeddedFontFamilies?: string[]; embeddedFontRequests?: FontRequest[]; pdfPageCount?: number; pdfPageSizeParity?: "match" | "mismatch" | "unknown"; pdfFontEmbedding?: PdfFontEmbedding; browserPageCount?: number; browserSectionRanges?: BookPaginationSectionRange[] } = {}): BookExportCheck[] {
+export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOutputFormat = "html", options: { embedFonts?: boolean; embeddedFontFamilies?: string[]; embeddedFontRequests?: FontRequest[]; pdfPageCount?: number; pdfPageSizeParity?: "match" | "mismatch" | "unknown"; pdfFontEmbedding?: PdfFontEmbedding; pdfPageContent?: PdfPageContent; browserPageCount?: number; browserSectionRanges?: BookPaginationSectionRange[] } = {}): BookExportCheck[] {
   const checks: BookExportCheck[] = [];
   const title = book.title.trim();
 
@@ -271,6 +271,24 @@ export function bookExportChecks(book: Book, chapters: Chapter[], format: BookOu
       id: "pdf-font-embedding-unknown",
       label: "Confirm PDF font embedding",
       detail: "This saved PDF did not expose readable font descriptors to NoteMe. A printer's PDF preflight remains the authority for embedded-font verification.",
+      severity: "info",
+      target: "settings",
+    });
+  }
+
+  if (format === "print" && options.pdfPageContent?.status === "partial") {
+    checks.push({
+      id: "pdf-page-content",
+      label: "Review PDF page content coverage",
+      detail: `NoteMe found literal content streams on ${options.pdfPageContent.contentPageCount} of ${options.pdfPageContent.pageCount} page dictionaries. Some entries may be inherited or compressed; verify the affected pages in a PDF preflight tool before sending the proof out.`,
+      severity: "warning",
+      target: "settings",
+    });
+  } else if (format === "print" && options.pdfPageContent?.status === "unknown") {
+    checks.push({
+      id: "pdf-page-content-unknown",
+      label: "Confirm PDF page content",
+      detail: "This saved PDF did not expose readable literal page content entries to NoteMe. Inherited or compressed PDF objects remain outside the local inspection; verify the finished proof in a printer's preflight tool.",
       severity: "info",
       target: "settings",
     });
