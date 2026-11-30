@@ -265,6 +265,10 @@ export function manuscriptStyle(book: Book): CSSProperties {
     "--book-margin-right": String(layout.pageMargins.right),
     "--book-margin-bottom": String(layout.pageMargins.bottom),
     "--book-margin-left": String(layout.pageMargins.left),
+    "--book-page-margin-top": `${layout.pageMargins.top}in`,
+    "--book-page-margin-right": `${layout.pageMargins.right}in`,
+    "--book-page-margin-bottom": `${layout.pageMargins.bottom}in`,
+    "--book-page-margin-left": `${layout.pageMargins.left}in`,
     ...typographyVars,
   } as CSSProperties;
 }

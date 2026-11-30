@@ -273,6 +273,20 @@ test("artwork backgrounds and full-bleed presentation round trip", () => {
   assert.match(html, /style="background-color:#f3eadc"/);
 });
 
+test("full-bleed artwork expands through the configured page margins in exports", async () => {
+  const manuscript = book({ layout_json: JSON.stringify({ pageMargins: { top: 0.6, right: 0.75, bottom: 0.8, left: 0.9 } }) });
+  const sections = [chapter(1, "The Arrival", imageMarkdown("Wide plate", "https://example.com/plate.png", {
+    radius: "none", align: "left", width: 100, aspect: "wide", fit: "cover", frame: "none", caption: "", bleed: true,
+  }))];
+  const html = bookHtml(manuscript, sections);
+  assert.match(html, /--book-page-margin-left:0\.9in/);
+  assert.match(html, /width:calc\(100% \+ var\(--book-page-margin-left,0px\) \+ var\(--book-page-margin-right,0px\)\)/);
+  assert.match(html, /margin-left:calc\(-1 \* var\(--book-page-margin-left,0px\)\)/);
+  assert.match(bookPrintHtml(manuscript, sections), /width:calc\(100% \+ var\(--book-page-margin-left,0px\) \+ var\(--book-page-margin-right,0px\)\)/);
+  const epub = unzipSync(await bookEpub(manuscript, sections));
+  assert.match(strFromU8(epub["OEBPS/chapter-1.xhtml"]), /margin-left:calc\(-1 \* var\(--book-page-margin-left,0px\)\)/);
+});
+
 test("paper patterns travel into HTML and print exports", () => {
   const patterned = book({ layout_json: JSON.stringify({ pagePattern: "dotted", pagePatternColor: "#6f7f6d", pagePatternSpacing: 0.3, pageColor: "#fffaf3" }) });
   const html = bookHtml(patterned, chapters());
@@ -306,13 +320,13 @@ test("section page masters travel into HTML, EPUB, and named print pages", async
     chapter(2, "The Arrival", "Feature copy for the well."),
   ];
   const html = bookHtml(bookWithCover, sectionChapters);
-  assert.match(html, /class="title-page book-page-1" style="--document-accent:#356b5b;background-color:#f3eadc;/);
+  assert.match(html, /class="title-page book-page-1" style="--book-page-margin-top:0\.5in;--book-page-margin-right:0\.6in;--book-page-margin-bottom:0\.7in;--book-page-margin-left:0\.8in;--document-accent:#356b5b;background-color:#f3eadc;/);
   assert.match(html, /@page book-page-1\{size:8\.5in 11in;margin:0\.5in 0\.6in 0\.7in 0\.8in;\}/);
   assert.match(html, /\.book-page-1\{page:book-page-1;\}/);
   assert.match(html, /class="chapter book-page-2/);
 
   const files = textFiles(await bookEpub(bookWithCover, sectionChapters));
-  assert.match(files["OEBPS/title-page.xhtml"], /<body style="margin:0\.5in 0\.6in 0\.7in 0\.8in;background-color:#f3eadc;--document-accent:#356b5b;/);
+  assert.match(files["OEBPS/title-page.xhtml"], /<body style="--book-page-margin-top:0\.5in;--book-page-margin-right:0\.6in;--book-page-margin-bottom:0\.7in;--book-page-margin-left:0\.8in;margin:0\.5in 0\.6in 0\.7in 0\.8in;background-color:#f3eadc;--document-accent:#356b5b;/);
 });
 
 test("per-section running furniture overrides book chrome in HTML, EPUB, and print", async () => {

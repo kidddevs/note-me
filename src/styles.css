@@ -2662,12 +2662,15 @@ textarea:focus-visible,
 .welcome-graphic-capture { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; padding: 16px 20px 17px; }
 .welcome-graphic-capture .welcome-graphic-kicker { position: static; min-width: 0; }
 .welcome-graphic-capture .welcome-window-bar { flex: 0 0 31px; }
-.welcome-graphic-capture .welcome-graphic-visual { display: flex; min-width: 0; min-height: 0; align-items: stretch; justify-content: center; padding: 4px 10px 6px; }
-.welcome-graphic-capture .welcome-note-window { position: relative; top: auto; right: auto; bottom: auto; left: auto; z-index: 0; width: auto; height: auto; min-height: 0; min-width: 0; flex: 1 1 auto; margin: 0; align-self: stretch; transform: rotate(-.65deg); transform-origin: center; }
+.welcome-graphic-capture .welcome-graphic-visual { display: flex; min-width: 0; min-height: 0; align-items: stretch; justify-content: center; overflow: hidden; padding: 4px 10px 6px; contain: layout paint; }
+.welcome-graphic-capture .welcome-note-window { position: relative; top: auto; right: auto; bottom: auto; left: auto; z-index: 0; width: auto; height: auto; min-width: 0; min-height: 0; max-height: 100%; flex: 1 1 0; margin: 0; align-self: stretch; overflow: hidden; box-sizing: border-box; transform: rotate(-.65deg); transform-origin: center; }
 .welcome-graphic-capture .welcome-note-heading { padding: 13px 15px 9px; }
+.welcome-graphic-capture .welcome-note-heading > span:not(:last-child) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .welcome-graphic-capture .welcome-note-lines { gap: 6px; padding: 0 15px 11px; }
 .welcome-graphic-capture .welcome-note-task { margin: 0 11px; padding: 7px 8px; }
+.welcome-graphic-capture .welcome-note-task strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .welcome-graphic-capture .welcome-note-tag { margin: 11px 15px 13px; }
+.welcome-graphic-capture .welcome-note-tag { min-width: 0; overflow: hidden; white-space: nowrap; }
 .welcome-graphic-capture .welcome-graphic-caption { position: relative; right: auto; bottom: auto; left: auto; z-index: 1; min-height: 52px; margin: 0 2px; padding: 10px 4px 2px; border-top: 1px solid var(--boot-border); background: var(--boot-surface-2); }
 .welcome-graphic-caption { position: absolute; right: 20px; bottom: 19px; left: 20px; z-index: 2; display: flex; min-height: 52px; align-items: center; box-sizing: border-box; gap: 9px; padding: 11px 4px 2px; border-top: 1px solid var(--boot-border); background: var(--boot-surface-2); }
 .welcome-graphic-caption-mark { display: flex; width: 26px; height: 26px; flex-shrink: 0; align-items: center; justify-content: center; border: 1px solid var(--boot-border-strong); border-radius: 6px; color: var(--boot-accent); }
@@ -4935,7 +4938,7 @@ textarea:focus-visible,
 .book-figure.align-right { margin-left: auto; margin-right: 0; }
 .book-figure.wrap-left { float: left; margin: .4em 1.4em 1em 0; }
 .book-figure.wrap-right { float: right; margin: .4em 0 1em 1.4em; }
-.book-figure.bleed { width: 100%; max-width: none; margin-right: 0; margin-left: 0; }
+.book-figure.bleed { width: calc(100% + var(--book-page-margin-left, 0px) + var(--book-page-margin-right, 0px)); max-width: none; margin-right: 0; margin-left: calc(-1 * var(--book-page-margin-left, 0px)); }
 .book-image-frame { display: block; width: 100%; max-width: 100%; overflow: hidden; }
 .book-image-frame img { display: block; width: 100%; height: auto; margin: 0; }
 .book-image-frame.radius-soft { border-radius: 7px; }

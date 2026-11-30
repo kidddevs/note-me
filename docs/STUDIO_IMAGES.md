@@ -114,10 +114,10 @@ focus and works without source dimensions.
   or the XHTML used by EPUB.
 
 Word currently exports the embedded source with its caption/credit; it does not
-reproduce page focal crops or all frame effects. The planning estimate now uses
-the wider page frame for full-bleed artwork; final full-bleed pagination parity
-across browser, native print, and consumer apps remains separate engine-specific
-work.
+reproduce page focal crops or all frame effects. Styled HTML, EPUB, the native
+print portal, and its hidden browser proof now expand full-bleed artwork through
+the configured page margins to the trim edge. Final line wrapping and consumer
+app pagination remain engine-specific work, and DOCX remains reflowable.
 
 ## Cover metadata and production
 

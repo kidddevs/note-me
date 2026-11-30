@@ -559,15 +559,17 @@ function publishingPresentationStyles(presentation: RichPresentation | ImagePres
     if (presentation.height !== undefined) styles.push(`height:${presentation.height}cqw`);
     if (presentation.z !== undefined) styles.push(`z-index:${Math.round(presentation.z + 100)}`);
   } else {
-    if (options.maxWidth) styles.push(`max-width:${width}%`);
-    else if (options.alwaysWidth || width !== 100 || presentation.bleed) styles.push(`width:${width}%`);
-    if (options.alignMargins && presentation.x !== undefined) {
+    if (presentation.bleed) {
+      styles.push("width:calc(100% + var(--book-page-margin-left,0px) + var(--book-page-margin-right,0px))", "max-width:none", "margin-left:calc(-1 * var(--book-page-margin-left,0px))", "margin-right:0");
+    } else if (options.maxWidth) styles.push(`max-width:${width}%`);
+    else if (options.alwaysWidth || width !== 100) styles.push(`width:${width}%`);
+    if (!presentation.bleed && options.alignMargins && presentation.x !== undefined) {
       styles.push(`margin-left:${richPresentationLeft(presentation)}%`, "margin-right:auto");
-    } else if (options.alignMargins && presentation.align === "center") {
+    } else if (!presentation.bleed && options.alignMargins && presentation.align === "center") {
       styles.push("margin-left:auto", "margin-right:auto");
-    } else if (options.alignMargins && presentation.align === "right") {
+    } else if (!presentation.bleed && options.alignMargins && presentation.align === "right") {
       styles.push("margin-left:auto", "margin-right:0");
-    } else if (options.alignMargins && (width !== 100 || presentation.bleed)) {
+    } else if (!presentation.bleed && options.alignMargins && width !== 100) {
       styles.push("margin-left:0", "margin-right:auto");
     }
   }
@@ -588,6 +590,10 @@ function imageFrameCss(presentation: ImagePresentation, freeLayout = false) {
   if (presentation.rotation) styles.push(`transform:rotate(${presentation.rotation}deg)`);
   if (presentation.shadow && presentation.shadow !== "none") styles.push(`box-shadow:${presentation.shadow === "soft" ? "0 6px 18px rgba(0,0,0,.12)" : presentation.shadow === "medium" ? "0 12px 30px rgba(0,0,0,.18)" : "0 18px 46px rgba(0,0,0,.26)"}`);
   return styleAttribute(styles);
+}
+
+function pageMarginVariables(layout: BookLayout) {
+  return `--book-page-margin-top:${layout.pageMargins.top}in;--book-page-margin-right:${layout.pageMargins.right}in;--book-page-margin-bottom:${layout.pageMargins.bottom}in;--book-page-margin-left:${layout.pageMargins.left}in;`;
 }
 
 export function parseImageLine(line: string) {
@@ -633,9 +639,9 @@ function inlineHtml(value: string, freeLayout = false) {
     if (!/^(?:https?:\/\/|data:image\/)/i.test(source)) continue;
     const presentation = parseImageAttributes(attributes);
     const frameClass = presentation.frame === "none" ? "" : ` frame-${presentation.frame}`;
-    const flowClass = `${presentation.wrap ? ` wrap-${presentation.wrap}` : ""}${presentation.bleed ? " bleed" : ""}`;
+    const flowClass = `${presentation.wrap && !presentation.bleed ? ` wrap-${presentation.wrap}` : ""}${presentation.bleed ? " bleed" : ""}`;
     const styles = publishingPresentationStyles(presentation, freeLayout, { alwaysWidth: true });
-    if (!freeLayout && presentation.wrap) styles.push(`margin-${presentation.wrap === "left" ? "right" : "left"}:${presentation.wrapGap ?? 1.4}em`);
+    if (!freeLayout && presentation.wrap && !presentation.bleed) styles.push(`margin-${presentation.wrap === "left" ? "right" : "left"}:${presentation.wrapGap ?? 1.4}em`);
     const position = `${(presentation.focusX ?? 0.5) * 100}% ${(presentation.focusY ?? 0.5) * 100}%`;
     const caption = [presentation.caption ? escapeHtml(presentation.caption) : "", presentation.credit ? `<span class="book-image-credit">${escapeHtml(presentation.credit)}</span>` : ""].filter(Boolean).join("");
     html += `<figure class="book-figure align-${presentation.align}${flowClass}"${styleAttribute(styles)}><span class="book-image-frame radius-${presentation.radius} aspect-${presentation.aspect} fit-${presentation.fit}${frameClass}"${imageFrameCss(presentation, freeLayout)}><img class="book-image" src="${escapeHtml(source)}" alt="${escapeHtml(alt)}" loading="lazy" style="object-position:${position}" /></span>${caption ? `<figcaption>${caption}</figcaption>` : ""}</figure>`;
@@ -1605,7 +1611,7 @@ export function bookMarkdown(book: Book, chapters: Chapter[]) {
 }
 
 function sectionPageStyle(layout: BookLayout) {
-  return `--document-accent:${layout.accentColor};background-color:${layout.pageColor};${pagePatternBackgroundCss(layout)}`;
+  return `${pageMarginVariables(layout)}--document-accent:${layout.accentColor};background-color:${layout.pageColor};${pagePatternBackgroundCss(layout)}`;
 }
 
 function sectionPageRules(book: Book, chapters: Chapter[], layouts: Map<number, BookLayout>) {
@@ -1678,7 +1684,7 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
 ${pageRules}
 ${embeddedFontsCss}
 * { box-sizing: border-box; }
- body { --document-accent: ${layout.accentColor}; margin: 0; color: #24211e; background-color: ${layout.pageColor}; ${pagePatternBackgroundCss(layout)} print-color-adjust: exact; -webkit-print-color-adjust: exact; font-family: ${fontCss(book.font_family)}; font-size: ${book.font_size}pt; line-height: ${book.line_height}; } ${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${richBlockCss(layout)}${freeLayoutCss(book.trim_size)}${coverCss()} .opening-spread { break-before: left; page-break-before: left; } ${paginationCss}
+ body { ${pageMarginVariables(layout)}--document-accent: ${layout.accentColor}; margin: 0; color: #24211e; background-color: ${layout.pageColor}; ${pagePatternBackgroundCss(layout)} print-color-adjust: exact; -webkit-print-color-adjust: exact; font-family: ${fontCss(book.font_family)}; font-size: ${book.font_size}pt; line-height: ${book.line_height}; } ${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${richBlockCss(layout)}${freeLayoutCss(book.trim_size)}${coverCss()} .opening-spread { break-before: left; page-break-before: left; } ${paginationCss}
  .title-page { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; text-align: center; }
 h1 { margin: 0; font-size: 2.6em; line-height: 1.05; } .subtitle { margin: 1.3em 0 0; font-size: 1.15em; } .author { margin-top: 5em; font-size: .9em; text-transform: uppercase; letter-spacing: .16em; }
  .chapter, .book-matter { max-width: 100%; } .chapter-kicker { color: #8b6a43; font-size: .7em; letter-spacing: .18em; text-transform: uppercase; } h2 { margin: .45em 0 1.6em; font-size: 1.8em; } p { margin: 0 0 ${book.paragraph_spacing}em; text-align: justify; } img { display: block; max-width: 100%; height: auto; margin: 1.4em auto; } blockquote { margin: 1.4em 2em; font-style: italic; } .scene-break { margin: 1.8em 0; text-align: center; letter-spacing: .6em; } .book-toc li { margin: .35em 0; margin-left: calc(var(--toc-indent) * 1.2em); list-style: none; } .book-chrome { margin: 0 0 2em; font-size: .68em; letter-spacing: .08em; text-transform: uppercase; } .book-chrome-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1em; min-height: 1.4em; } .book-chrome-row span:nth-child(2) { text-align: center; } .book-chrome-row span:last-child { text-align: right; } .book-chrome-row.footer { margin-top: .7em; color: #6f6259; }
@@ -2090,7 +2096,7 @@ export async function bookEpub(book: Book, chapters: Chapter[], options: BookPub
     manifest.push(`<item id="font-${index + 1}" href="fonts/${filename}" media-type="${fontMimeType(font.format)}"/>`);
   });
   const epubFontCss = embeddedFontFaceCss(embeddedFonts, (_font, index) => `fonts/font${index + 1}.${embeddedFonts[index].format}`);
-  const epubCss = `${epubFontCss}body{--document-accent:${layout.accentColor};font-family:${fontCss(book.font_family)};font-size:${book.font_size}pt;line-height:${book.line_height};margin:${layout.pageMargins.top}in ${layout.pageMargins.right}in ${layout.pageMargins.bottom}in ${layout.pageMargins.left}in;background-color:${layout.pageColor};${pagePatternBackgroundCss(layout)}}${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${richBlockCss(layout)}${freeLayoutCss(book.trim_size)}h1{font-size:1.8em}h2{font-size:1.4em}p{margin-bottom:${book.paragraph_spacing}em}img{display:block;max-width:100%;height:auto;margin:1.4em auto}.title-page{text-align:center;margin-top:30vh}.matter{text-align:left}.book-toc li{margin:.35em 0;margin-left:calc(var(--toc-indent) * 1.2em);list-style:none}.book-chrome{margin:0 0 2em;font-size:.68em;letter-spacing:.08em;text-transform:uppercase}.book-chrome-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1em;min-height:1.4em}.book-chrome-row span:nth-child(2){text-align:center}.book-chrome-row span:last-child{text-align:right}.book-chrome-row.footer{margin-top:.7em;color:#6f6259}${coverCss()}`;
+  const epubCss = `${epubFontCss}body{${pageMarginVariables(layout)}--document-accent:${layout.accentColor};font-family:${fontCss(book.font_family)};font-size:${book.font_size}pt;line-height:${book.line_height};margin:${layout.pageMargins.top}in ${layout.pageMargins.right}in ${layout.pageMargins.bottom}in ${layout.pageMargins.left}in;background-color:${layout.pageColor};${pagePatternBackgroundCss(layout)}}${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${richBlockCss(layout)}${freeLayoutCss(book.trim_size)}h1{font-size:1.8em}h2{font-size:1.4em}p{margin-bottom:${book.paragraph_spacing}em}img{display:block;max-width:100%;height:auto;margin:1.4em auto}.title-page{text-align:center;margin-top:30vh}.matter{text-align:left}.book-toc li{margin:.35em 0;margin-left:calc(var(--toc-indent) * 1.2em);list-style:none}.book-chrome{margin:0 0 2em;font-size:.68em;letter-spacing:.08em;text-transform:uppercase}.book-chrome-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1em;min-height:1.4em}.book-chrome-row span:nth-child(2){text-align:center}.book-chrome-row span:last-child{text-align:right}.book-chrome-row.footer{margin-top:.7em;color:#6f6259}${coverCss()}`;
   const embedImages = (body: string) => body.replace(/(src="|url\(')(data:(image\/(?:png|jpeg|jpg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/=]+))(?="|'\))/gi, (_match, prefix: string, dataUri: string, mime: string, encoded: string) => {
     const existingPath = epubImages.get(dataUri);
     if (existingPath) return `${prefix}${existingPath}`;
@@ -2107,7 +2113,7 @@ export async function bookEpub(book: Book, chapters: Chapter[], options: BookPub
     const properties = /<svg\b/i.test(body) ? ' properties="svg"' : "";
     manifest.push(`<item id="${id}" href="${id}.xhtml" media-type="application/xhtml+xml"${properties}/>`);
     spine.push(`<itemref idref="${id}"/>`);
-    const bodyStyle = `margin:${pageLayout.pageMargins.top}in ${pageLayout.pageMargins.right}in ${pageLayout.pageMargins.bottom}in ${pageLayout.pageMargins.left}in;background-color:${pageLayout.pageColor};--document-accent:${pageLayout.accentColor};${pagePatternBackgroundCss(pageLayout)}`;
+    const bodyStyle = `${pageMarginVariables(pageLayout)}margin:${pageLayout.pageMargins.top}in ${pageLayout.pageMargins.right}in ${pageLayout.pageMargins.bottom}in ${pageLayout.pageMargins.left}in;background-color:${pageLayout.pageColor};--document-accent:${pageLayout.accentColor};${pagePatternBackgroundCss(pageLayout)}`;
     chapterFiles[file] = strToU8(`<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${escapeHtml(title)}</title><style>${epubCss}</style></head><body style="${bodyStyle}">${embedImages(body)}</body></html>`);
   };
   if (coverPage) addSection("cover", "Cover", coverPage, layout);

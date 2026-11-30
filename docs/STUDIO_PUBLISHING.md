@@ -34,6 +34,12 @@ uses the effective frame width, including a full-bleed image's wider page frame.
 That number is a planning estimate, not a replacement for the browser or system
 print proof.
 
+Full-bleed text, artwork, tables, charts, and callouts carry the page master's
+left and right margins into styled HTML, EPUB, the native print portal, and the
+hidden browser proof. Their flow frame expands by those margins and offsets back
+to the trim edge, while Free-layout objects continue to use the artboard frame.
+DOCX remains a reflowable handoff and does not promise fixed trim-edge parity.
+
 Export Studio's **Page map** turns that estimate into a facing-page planning
 proof. It shows the gutter, estimated page ranges, section order, visual-block
 counts, and each chapter's saved Draft/Revising/Ready state; selecting a chapter
