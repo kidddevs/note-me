@@ -7,6 +7,7 @@ import {
   ClipboardList,
   ChefHat,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   ChevronUp,
   Download,
@@ -53,7 +54,7 @@ import { useBookTabs } from "../store/bookTabs";
 import { useWorkspace } from "../store/workspace";
 import { notify } from "../store/toast";
 import { createNewBook } from "../lib/actions";
-import { BOOK_TEMPLATES, bookTemplate, type BookTemplate, type BookTemplateIcon, type BookTemplateId } from "../lib/bookTemplates";
+import { BOOK_TEMPLATES, bookTemplate, bookTemplateSections, defaultBookTemplateSectionIds, selectedBookTemplateSections, type BookTemplate, type BookTemplateIcon, type BookTemplateId } from "../lib/bookTemplates";
 import { ManuscriptScreen } from "./BooksStudioEditor";
 import { CoverArtwork, CoverScreen } from "./BooksCoverStudio";
 import { OutlineScreen, SectionsRail } from "./BooksStudioOutline";
@@ -398,20 +399,34 @@ function templateIcon(icon: BookTemplateIcon) {
   return <BookOpen size={17} />;
 }
 
-function NewManuscriptDialog({ open, creating, onClose, onCreate }: { open: boolean; creating: boolean; onClose: () => void; onCreate: (template: BookTemplateId, title: string) => void }) {
+const NEW_MANUSCRIPT_GROUPS = [
+  { id: "front", label: "Opening pages", description: "The pages before the main text." },
+  { id: "story", label: "Main text", description: "The narrative, argument or editorial body." },
+  { id: "back", label: "Closing pages", description: "Material that follows the main text." },
+] as const;
+
+export function NewManuscriptDialog({ open, creating, onClose, onCreate }: { open: boolean; creating: boolean; onClose: () => void; onCreate: (template: BookTemplateId, title: string, selectedSectionIds: string[]) => void }) {
+  const [step, setStep] = useState<1 | 2>(1);
   const [selectedId, setSelectedId] = useState<BookTemplateId>("novel");
   const [title, setTitle] = useState("Untitled novel");
+  const [selectedSectionIds, setSelectedSectionIds] = useState<string[]>(defaultBookTemplateSectionIds(bookTemplate("novel")));
   const titleRef = useRef<HTMLInputElement>(null);
   const creatingRef = useRef(creating);
   const closeRef = useRef(onClose);
   creatingRef.current = creating;
   closeRef.current = onClose;
   const selected = bookTemplate(selectedId);
+  const sections = bookTemplateSections(selected);
+  const selectedSections = selectedBookTemplateSections(selected, selectedSectionIds);
+  const selectedSectionSet = new Set(selectedSectionIds);
+  const optionalSections = sections.filter((section) => section.optional);
 
   useEffect(() => {
     if (!open) return;
+    setStep(1);
     setSelectedId("novel");
     setTitle("Untitled novel");
+    setSelectedSectionIds(defaultBookTemplateSectionIds(bookTemplate("novel")));
     const focus = requestAnimationFrame(() => titleRef.current?.select());
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !creatingRef.current) closeRef.current();
@@ -423,12 +438,32 @@ function NewManuscriptDialog({ open, creating, onClose, onCreate }: { open: bool
     };
   }, [open]);
 
+  useEffect(() => {
+    setSelectedSectionIds(defaultBookTemplateSectionIds(selected));
+  }, [selectedId]);
+
   if (!open) return null;
 
   const choose = (template: BookTemplate) => {
     setSelectedId(template.id);
+    setStep(1);
     setTitle((current) => !current.trim() || BOOK_TEMPLATES.some((item) => item.title === current) ? template.title : current);
   };
+
+  const toggleSection = (id: string) => {
+    setSelectedSectionIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  };
+
+  const selectAllOptional = () => {
+    setSelectedSectionIds((current) => Array.from(new Set([...current, ...optionalSections.map((section) => section.id)])));
+  };
+
+  const clearOptional = () => {
+    const optionalIds = new Set(optionalSections.map((section) => section.id));
+    setSelectedSectionIds((current) => current.filter((id) => !optionalIds.has(id)));
+  };
+
+  const selectedCountLabel = `${selectedSections.length} ${selectedSections.length === 1 ? "section" : "sections"} selected`;
 
   return (
     <div className="modal-overlay books-new-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !creating) onClose(); }}>
@@ -436,26 +471,60 @@ function NewManuscriptDialog({ open, creating, onClose, onCreate }: { open: bool
         <div className="books-new-head">
           <div>
             <span className="books-eyebrow"><Sparkles size={13} /> New manuscript</span>
-            <h2 id="books-new-title">What are you making?</h2>
-            <p>Start with a real-world page system. Every section stays editable as portable Markdown.</p>
+            <h2 id="books-new-title">{step === 1 ? "What are you making?" : "Shape your manuscript."}</h2>
+            <p>{step === 1 ? "Start with a real-world page system. Every section stays editable as portable Markdown." : "Choose the sections to begin with. You can add, remove, and reorder them later from the manuscript rail."}</p>
           </div>
           <button className="books-new-close" onClick={onClose} disabled={creating} aria-label="Close new manuscript dialog"><X size={15} /></button>
         </div>
-        <label className="books-new-title-field"><span>Working title</span><input ref={titleRef} value={title} onChange={(event) => setTitle(event.target.value)} disabled={creating} /></label>
-        <div className="books-template-grid" role="radiogroup" aria-label="Manuscript template">
-          {BOOK_TEMPLATES.map((template) => {
-            const templateTrim = TRIM_SIZES.find((size) => size.value === template.trimSize);
-            return <button key={template.id} role="radio" aria-checked={selectedId === template.id} className={`books-template-card ${selectedId === template.id ? "active" : ""}`} onClick={() => choose(template)} onDoubleClick={() => onCreate(template.id, title)} disabled={creating}>
-              <span className="books-template-icon">{templateIcon(template.icon)}</span>
-              <span className="books-template-copy"><strong>{template.label}</strong><small>{template.description}</small><em>{templateTrim?.label ?? template.trimSize} · {template.chapters.length} sections</em></span>
-            </button>;
-          })}
+        <div className="books-new-steps" aria-label="New manuscript steps">
+          <button className={step === 1 ? "active" : "complete"} onClick={() => !creating && setStep(1)} disabled={creating}><span>1</span><strong>Choose format</strong></button>
+          <ChevronRight size={13} aria-hidden="true" />
+          <button className={step === 2 ? "active" : ""} onClick={() => !creating && setStep(2)} disabled={creating}><span>2</span><strong>Shape sections</strong></button>
+        </div>
+        <div className="books-new-content">
+          <label className="books-new-title-field"><span>Working title</span><input ref={titleRef} value={title} onChange={(event) => setTitle(event.target.value)} disabled={creating} /></label>
+          {step === 1 ? <div className="books-template-grid" role="radiogroup" aria-label="Manuscript template">
+            {BOOK_TEMPLATES.map((template) => {
+              const templateTrim = TRIM_SIZES.find((size) => size.value === template.trimSize);
+              const templateSections = bookTemplateSections(template);
+              const requiredCount = templateSections.filter((section) => !section.optional).length;
+              const optionalCount = templateSections.filter((section) => section.optional).length;
+              return <button key={template.id} role="radio" aria-checked={selectedId === template.id} className={`books-template-card ${selectedId === template.id ? "active" : ""}`} onClick={() => choose(template)} onDoubleClick={() => setStep(2)} disabled={creating}>
+                <span className="books-template-icon">{templateIcon(template.icon)}</span>
+                <span className="books-template-copy"><strong>{template.label}</strong><small>{template.description}</small><em>{templateTrim?.label ?? template.trimSize} · {requiredCount} required · {optionalCount} optional</em></span>
+              </button>;
+            })}
+          </div> : <div className="books-new-sections">
+            <div className="books-new-sections-toolbar"><div><strong>{selectedCountLabel}</strong><span>{selected.label} starts with a focused core. Add supporting matter when this manuscript needs it.</span></div><div><button type="button" onClick={selectAllOptional} disabled={creating || optionalSections.length === 0}>Add all optional</button><button type="button" onClick={clearOptional} disabled={creating || optionalSections.length === 0}>Clear optional</button></div></div>
+            <div className="books-new-section-grid">
+              {NEW_MANUSCRIPT_GROUPS.map((group) => {
+                const groupSections = sections.filter((section) => section.group === group.id);
+                if (groupSections.length === 0) return null;
+                const groupSelected = groupSections.filter((section) => !section.optional || selectedSectionSet.has(section.id)).length;
+                return <section key={group.id} className="books-new-section-group" aria-labelledby={`books-new-group-${group.id}`}>
+                  <div className="books-new-section-group-head"><div><strong id={`books-new-group-${group.id}`}>{group.label}</strong><small>{group.description}</small></div><span>{groupSelected} / {groupSections.length}</span></div>
+                  <div className="books-new-section-options">
+                    {groupSections.map((section) => {
+                      const enabled = !section.optional || selectedSectionSet.has(section.id);
+                      const sectionLabel = section.kind === "chapter" ? (section.title === "Chapter 1" ? "First chapter" : section.title) : chapterKindLabel(section.kind);
+                      return <label key={section.id} className={`books-new-section-option ${enabled ? "selected" : ""} ${section.optional ? "" : "required"}`}>
+                        <input type="checkbox" checked={enabled} disabled={creating || !section.optional} onChange={() => section.optional && toggleSection(section.id)} />
+                        <span><strong>{sectionLabel}</strong><small>{section.description ?? `${chapterKindLabel(section.kind)} section`}</small></span>
+                        <em>{section.optional ? (enabled ? "Added" : "Optional") : "Core"}</em>
+                      </label>;
+                    })}
+                  </div>
+                </section>;
+              })}
+            </div>
+          </div>}
         </div>
         <div className="books-new-foot">
-          <span>{selected.chapters.map((chapter) => chapter.title).slice(0, 3).join(" · ")}{selected.chapters.length > 3 ? " · …" : ""}</span>
+          <span>{step === 1 ? `${selected.label} · ${selectedSections.length} starting ${selectedSections.length === 1 ? "section" : "sections"}` : selectedCountLabel}</span>
           <div>
             <button className="books-new-cancel" onClick={onClose} disabled={creating}>Cancel</button>
-            <button className="books-primary-action" onClick={() => onCreate(selectedId, title)} disabled={creating || !title.trim()}><Plus size={14} /> {creating ? "Creating…" : `Create ${selected.label}`}</button>
+            {step === 2 && <button className="books-new-back" onClick={() => setStep(1)} disabled={creating}><ChevronLeft size={14} /> Back</button>}
+            {step === 1 ? <button className="books-primary-action" onClick={() => setStep(2)} disabled={creating || !title.trim()}>Next <ChevronRight size={14} /></button> : <button className="books-primary-action" onClick={() => onCreate(selectedId, title, selectedSectionIds)} disabled={creating || !title.trim() }><Plus size={14} /> {creating ? "Creating…" : `Create ${selected.label}`}</button>}
           </div>
         </div>
       </section>
@@ -792,11 +861,11 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
     if (creatingBook) return;
     setNewBookOpen(true);
   };
-  const createBook = async (template: BookTemplateId, title: string) => {
+  const createBook = async (template: BookTemplateId, title: string, selectedSectionIds: string[]) => {
     if (creatingBook) return;
     setCreatingBook(true);
     try {
-      await createNewBook(template, title);
+      await createNewBook(template, title, selectedSectionIds);
       setNewBookOpen(false);
       setScreen("manuscript");
     } catch (error) {
@@ -989,7 +1058,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
           </main>
           {selectedBook && screen !== "export" && <PrintBook book={selectedBook} chapters={chapters} toc={selectedToc} />}
            <BooksCommandPalette open={commandOpen} bookTitle={selectedBook ? (selectedBook.title || "Untitled manuscript") : undefined} chapters={orderedChapters} onClose={() => setCommandOpen(false)} onNavigate={requestScreen} onNewChapter={(kind) => void newChapter(kind)} onOpenChapter={requestChapter} />
-           <NewManuscriptDialog open={newBookOpen} creating={creatingBook} onClose={() => setNewBookOpen(false)} onCreate={(template, title) => void createBook(template, title)} />
+           <NewManuscriptDialog open={newBookOpen} creating={creatingBook} onClose={() => setNewBookOpen(false)} onCreate={(template, title, selectedSectionIds) => void createBook(template, title, selectedSectionIds)} />
            {confirmation.dialog}
      </div>
   );

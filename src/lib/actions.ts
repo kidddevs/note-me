@@ -4,17 +4,20 @@ import { useTabs } from "../store/tabs";
 import { useBooks } from "../store/books";
 import { useBookTabs } from "../store/bookTabs";
 import { notify } from "../store/toast";
-import { bookTemplate, bookTemplateInput, bookTemplateLayout, type BookTemplateId } from "./bookTemplates";
+import { bookTemplate, bookTemplateInput, bookTemplateLayout, selectedBookTemplateSections, type BookTemplateId } from "./bookTemplates";
 import { sectionLayoutOverrideJson, sectionPageMasterLayout } from "./bookLayout";
 
-export async function createNewBook(templateId: BookTemplateId = "novel", title?: string) {
+export async function createNewBook(templateId: BookTemplateId = "novel", title?: string, selectedSectionIds?: readonly string[]) {
   const template = bookTemplate(templateId);
   const books = useBooks.getState();
   const book = await books.createBook(bookTemplateInput(template, title));
   const templateLayout = bookTemplateLayout(template);
   let openingChapterId: number | null = null;
-  for (const chapter of template.chapters) {
-    const created = await books.createChapter(book.id, chapter.title, chapter.kind, chapter.content);
+  const resolvedTitle = book.title || template.title;
+  for (const chapter of selectedBookTemplateSections(template, selectedSectionIds)) {
+    const chapterTitle = chapter.title === template.title ? resolvedTitle : chapter.title;
+    const content = chapter.content.split(template.title).join(resolvedTitle);
+    const created = await books.createChapter(book.id, chapterTitle, chapter.kind, content);
     openingChapterId ??= created.id;
     if (chapter.pageMaster) {
       const pageLayout = sectionPageMasterLayout(templateLayout, chapter.pageMaster);

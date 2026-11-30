@@ -412,7 +412,7 @@ const BOOK_TRIM_SIZES: [&str; 10] = [
     "9x12",
 ];
 const BOOK_FONT_FAMILIES: [&str; 4] = ["serif", "humanist", "sans", "mono"];
-const CHAPTER_KINDS: [&str; 25] = [
+const CHAPTER_KINDS: [&str; 34] = [
     "title_page",
     "cover",
     "masthead",
@@ -420,8 +420,12 @@ const CHAPTER_KINDS: [&str; 25] = [
     "dedication",
     "epigraph",
     "copyright",
+    "foreword",
+    "preface",
     "editorial",
     "prologue",
+    "introduction",
+    "part",
     "chapter",
     "feature",
     "department",
@@ -433,9 +437,14 @@ const CHAPTER_KINDS: [&str; 25] = [
     "recipe",
     "listing",
     "interlude",
+    "epilogue",
     "appendix",
+    "bibliography",
+    "glossary",
+    "index",
     "acknowledgements",
     "about_author",
+    "extras",
     "advertisement",
     "colophon",
 ];

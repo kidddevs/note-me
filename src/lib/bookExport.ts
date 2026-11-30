@@ -61,7 +61,7 @@ export interface BookExportCheck {
   chapterId?: number;
 }
 
-const STORY_KINDS = new Set(["editorial", "prologue", "chapter", "feature", "department", "column", "profile", "interview", "review", "photo_essay", "recipe", "listing", "interlude"]);
+const STORY_KINDS = new Set(["editorial", "prologue", "introduction", "part", "chapter", "feature", "department", "column", "profile", "interview", "review", "photo_essay", "recipe", "listing", "interlude", "epilogue"]);
 
 function normalizedFontWeight(value: number) {
   return Math.min(900, Math.max(100, Math.round(value / 100) * 100));

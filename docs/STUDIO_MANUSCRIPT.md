@@ -24,6 +24,33 @@ searched again and falls back to its first current match with an explanation;
 stale source offsets never become replacement commands. Results do not persist
 or alter the manuscript until the user edits text normally.
 
+## Starter section plans
+
+The **New manuscript** dialog is a two-step flow. The first step chooses the
+book system and working title. The second step exposes the template's section
+plan as three bands: Opening pages, Main text, and Closing pages. Core sections
+are selected and locked; optional sections such as dedication, epigraph,
+foreword, preface, prologue, parts, epilogue, acknowledgements, bibliography,
+glossary, index, and extras can be added or cleared before creation. The card
+counts show core versus optional sections, and the final create action passes
+the selected stable section ids to the real `create_chapter` path.
+
+`src/lib/bookTemplates.ts` owns this contract. `bookTemplateSections()` adds
+stable ids and semantic bands to the starter records,
+`defaultBookTemplateSectionIds()` supplies the focused starting set, and
+`selectedBookTemplateSections()` always retains required sections while
+honouring optional choices. The create action also replaces the starter title
+inside the title-page heading and body with the user's working title.
+
+After creation, the left **Sections** rail remains the source of truth for
+ongoing structure. Its Add menu uses the same shared section vocabulary, grouped
+by opening pages, main text, and closing pages. Writers can add another part,
+chapter, appendix, glossary, or any supported editorial section, change a
+section's kind, reorder within its band, exclude it from generated contents,
+and delete it through the existing confirmation path. These changes are saved
+through the typed Zustand/native chapter API; they are not local-only dialog
+state.
+
 The navigator's **Section plan** and **Export studio** links, plus the editor's
 Outline, settings and Previous/Next controls, save the latest writing draft before
 leaving. The Books Studio sidebar, book shelf, section rail, command palette,

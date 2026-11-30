@@ -215,7 +215,7 @@ keeps the spread on its own sheet and the interior text selectable. See
 ## Landed in this pass
 
 - **Magazine section vocabulary**: cover, masthead, contents page, editor's letter, feature, department, column, profile, interview, review, photo essay, recipe, listing, advertisement, and colophon.
-- **Starter templates**: novel, nonfiction, magazine issue, newsletter, photo book, and recipe book, each seeding a real section sequence and page system.
+- **Genre-aware starter plans**: novel, nonfiction, magazine issue, newsletter, photo book, and recipe book now expose core and optional section plans in the New manuscript flow. The shared vocabulary supports forewords, prefaces, introductions, prologues, parts, epilogues, appendices, bibliographies, glossaries, indexes, acknowledgements, author bios, and reader extras; the left section rail remains the saved add/remove/reorder/type-management path after creation.
 - **Editorial paper systems**: magazine, newsletter, lookbook, zine, annual report, and recipe book presets; new digest, newsstand, catalogue, and portfolio trim sizes.
 - **Editorial style kit**: kickers, standfirsts, bylines, section labels, cover lines, folios, contributor bios, and contents entries, with one-click insertion from the canvas toolbar.
 - **Typographic depth**: ligatures, oldstyle/lining/tabular figures, hanging punctuation, last-line alignment, widows/orphans, keep-lines, page breaks, and a non-printing baseline grid with leading snap.

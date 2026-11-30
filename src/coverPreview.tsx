@@ -9,7 +9,7 @@ import { ExportScreen } from "./components/BooksStudioExport";
 import { PlanScreen } from "./components/BooksStudioPlan";
 import { OutlineScreen } from "./components/BooksStudioOutline";
 import { SettingsScreen } from "./components/BooksStudioSettings";
-import { LibraryScreen, runBookBatchExport, type StudioScreen } from "./components/BooksStudio";
+import { LibraryScreen, NewManuscriptDialog, runBookBatchExport, type StudioScreen } from "./components/BooksStudio";
 import { api } from "./lib/api";
 import { orderBookChapters } from "./lib/bookToc";
 import { serializeChapterWorkflow } from "./lib/bookWorkflow";
@@ -55,6 +55,7 @@ function Preview() {
   const activeChapter = chapters.find((chapter) => chapter.id === activeChapterId) ?? chapters[0];
   const requested = new URLSearchParams(window.location.search).get("screen");
   const [screen, setScreen] = useState<StudioScreen>(requested && PREVIEW_SCREENS.includes(requested) ? requested as StudioScreen : "cover");
+  const [newBookOpen, setNewBookOpen] = useState(false);
   const [manuscriptLocation, setManuscriptLocation] = useState<ManuscriptLocation>();
   const openChapter = (id: number, destination?: ManuscriptDestination) => { setManuscriptLocation(destination ? { bookId: PREVIEW_BOOK_ID, chapterId: id, destination } : undefined); useBooks.setState({ activeChapterId: id }); setScreen("manuscript"); };
   const newChapter = () => void useBooks.getState().createChapter(PREVIEW_BOOK_ID, "New section")
@@ -67,13 +68,14 @@ function Preview() {
         ["library", "Library", LibraryIcon], ["manuscript", "Manuscript", BookOpen], ["cover", "Cover designer", Paintbrush], ["plan", "Section plan", ClipboardList], ["outline", "Outline", LayoutList], ["export", "Export studio", Download],
       ] as const).map(([value, label, Icon]) => <button key={value} type="button" aria-pressed={screen === value} onClick={() => setScreen(value)}><Icon size={14} />{label}</button>)}</nav>
       <div className="app-body books-studio">
-        {screen === "library" ? <LibraryScreen books={[currentBook]} selectedBookId={PREVIEW_BOOK_ID} creating={false} deletingBookId={null} onNew={() => undefined} onOpen={() => { const id = activeChapterId ?? chapters[0]?.id; if (id !== undefined) openChapter(id); }} onOpenScreen={(_id, next) => setScreen(next)} onDelete={() => undefined} onBatchExport={(ids, format) => runBookBatchExport([currentBook], ids, format)} />
+        {screen === "library" ? <LibraryScreen books={[currentBook]} selectedBookId={PREVIEW_BOOK_ID} creating={false} deletingBookId={null} onNew={() => setNewBookOpen(true)} onOpen={() => { const id = activeChapterId ?? chapters[0]?.id; if (id !== undefined) openChapter(id); }} onOpenScreen={(_id, next) => setScreen(next)} onDelete={() => undefined} onBatchExport={(ids, format) => runBookBatchExport([currentBook], ids, format)} />
           : screen === "manuscript" ? <ManuscriptScreen book={currentBook} chapters={chapters} activeChapter={activeChapter} focusMode={focusMode} onFocusModeChange={setFocusMode} onOpenOutline={() => setScreen("outline")} onOpenSettings={() => setScreen("settings")} onOpenScreen={(next) => setScreen(next)} onOpenBook={() => undefined} onNotesAction={(_action: BooksNotesAction) => undefined} onNewChapter={newChapter} onOpenChapter={openChapter} location={manuscriptLocation} onLocationHandled={() => setManuscriptLocation(undefined)} onOpenPlan={() => setScreen("plan")} onOpenExport={() => setScreen("export")} onNavigateSection={(direction) => { const index = chapters.findIndex((chapter) => chapter.id === activeChapterId); const next = chapters[index + direction]; if (next) openChapter(next.id); }} />
           : screen === "plan" ? <PlanScreen book={currentBook} chapters={chapters} activeChapterId={activeChapterId} onNewChapter={newChapter} onOpenChapter={openChapter} />
           : screen === "outline" ? <OutlineScreen book={currentBook} chapters={chapters} onNewChapter={newChapter} onOpenChapter={openChapter} onOpenMatter={() => setScreen("settings")} />
           : screen === "settings" ? <SettingsScreen book={currentBook} chapters={chapters} />
           : screen === "export" ? <main className="books-main"><ExportScreen book={currentBook} chapters={chapters} onNavigate={setScreen} onOpenChapter={openChapter} /></main>
           : <CoverScreen book={currentBook} chapters={chapters} onOpenChapter={openChapter} onNavigate={setScreen} />}
+        <NewManuscriptDialog open={newBookOpen} creating={false} onClose={() => setNewBookOpen(false)} onCreate={() => setNewBookOpen(false)} />
       </div>
       <Toasts />
     </div>

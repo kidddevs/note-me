@@ -5,6 +5,9 @@ const {
   bookTemplate,
   bookTemplateInput,
   bookTemplateLayout,
+  bookTemplateSections,
+  defaultBookTemplateSectionIds,
+  selectedBookTemplateSections,
 } = require("./.compiled/src/lib/bookTemplates.js");
 const { CHAPTER_KIND_OPTIONS, chapterIsOpeningPage } = require("./.compiled/src/lib/chapterKinds.js");
 const { parseBookLayout } = require("./.compiled/src/lib/bookLayout.js");
@@ -66,6 +69,36 @@ test("every starter template uses the shared section vocabulary", () => {
     for (const chapter of template.chapters) {
       assert.ok(validKinds.has(chapter.kind), `${template.id} uses an unknown section kind: ${chapter.kind}`);
       assert.ok(chapter.title.trim().length > 0, `${template.id} chapter should have a title`);
+    }
+  }
+});
+
+test("starter templates expose genre-aware core and optional section plans", () => {
+  const novel = bookTemplate("novel");
+  const novelSections = bookTemplateSections(novel);
+  const novelDefaults = selectedBookTemplateSections(novel).map((section) => section.kind);
+  assert.deepEqual(novelDefaults, ["title_page", "copyright", "chapter"]);
+  assert.ok(novelSections.find((section) => section.kind === "prologue")?.optional);
+  assert.ok(novelSections.find((section) => section.kind === "epilogue")?.optional);
+  assert.ok(novelSections.find((section) => section.kind === "extras")?.optional);
+
+  const nonfiction = bookTemplate("nonfiction");
+  assert.deepEqual(selectedBookTemplateSections(nonfiction).map((section) => section.kind), ["title_page", "copyright", "introduction", "chapter"]);
+
+  const prologue = novelSections.find((section) => section.kind === "prologue");
+  const copyright = novelSections.find((section) => section.kind === "copyright");
+  assert.ok(prologue);
+  assert.ok(copyright);
+  assert.deepEqual(selectedBookTemplateSections(novel, [copyright.id, prologue.id]).map((section) => section.kind), ["title_page", "copyright", "prologue", "chapter"]);
+  assert.deepEqual(defaultBookTemplateSectionIds(novel), novelSections.filter((section) => section.defaultEnabled).map((section) => section.id));
+});
+
+test("template section ids are stable and unique within every starter", () => {
+  for (const template of BOOK_TEMPLATES) {
+    const sections = bookTemplateSections(template);
+    assert.equal(new Set(sections.map((section) => section.id)).size, sections.length, `${template.id} section ids should be unique`);
+    for (const section of sections.filter((item) => item.optional)) {
+      assert.ok(section.description?.trim(), `${template.id} optional ${section.kind} should explain its purpose`);
     }
   }
 });
