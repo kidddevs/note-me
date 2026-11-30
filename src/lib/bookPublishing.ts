@@ -1741,7 +1741,7 @@ function docxCalloutParagraph(body: string, layout: BookLayout) {
 }
 
 function docxContentParagraphs(content: string, assets: DocxAssetState, layout: BookLayout) {
-  const lines = normalizeRichBlockBoundaries(content).split(/\r?\n/);
+  const lines = normalizeRichBlockBoundaries(stripCanvasModeMarkers(content)).split(/\r?\n/);
   const paragraphs: string[] = [];
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];

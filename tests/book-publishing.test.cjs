@@ -688,7 +688,7 @@ test("free-layout rich blocks travel through HTML, print, and EPUB while DOCX st
 
   const docx = textFiles(await bookDocx(manuscript, sections));
   assert.match(visibleText(docx["word/document.xml"]), /A portable feature note/);
-  assert.doesNotMatch(docx["word/document.xml"], /position:absolute|cqw/);
+  assert.doesNotMatch(docx["word/document.xml"], /position:absolute|cqw|note-me:free-layout/);
 });
 
 test("canvas typography carries drop caps and nested openings into preview markup", () => {
