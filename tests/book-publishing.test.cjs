@@ -21,6 +21,7 @@ const {
   markdownToHtml,
   manuscriptTitleHtml,
   paragraphStylesCss,
+  typographyCss,
   restyleCanvasTextSource,
   richPresentationLeft,
   richAlignForLeft,
@@ -720,6 +721,27 @@ test("named paragraph styles survive into exported HTML and print CSS", () => {
   assert.match(exportCss, /\.book-print-content \.book-style-folio\{/);
   assert.match(exportCss, /widows:3/);
   assert.match(exportCss, /text-transform:uppercase/);
+});
+
+test("role typography carries pagination rules into HTML, EPUB, and scoped print CSS", async () => {
+  const typography = {
+    ...DEFAULT_BOOK_TYPOGRAPHY,
+    paragraph: {
+      ...DEFAULT_BOOK_TYPOGRAPHY.paragraph,
+      keepLines: true,
+      keepWithNext: true,
+      breakBefore: true,
+      widows: 3,
+      orphans: 4,
+    },
+  };
+  const manuscript = book({ layout_json: JSON.stringify({ typography }) });
+  const html = bookHtml(manuscript, [chapter(1, "The Arrival", "A complete opening chapter.")]);
+  assert.match(html, /\.book-paragraph\{[^}]*widows:3;orphans:4;break-inside:avoid;break-after:avoid;break-before:page/);
+  assert.match(markdownToHtml("A complete opening chapter.", undefined, typography), /style="widows:3;orphans:4;break-inside:avoid;break-after:avoid;break-before:page"/);
+  const epub = unzipSync(await bookEpub(manuscript, [chapter(1, "The Arrival", "A complete opening chapter.")]));
+  assert.match(strFromU8(epub["OEBPS/chapter-1.xhtml"]), /\.book-paragraph\{[^}]*break-before:page/);
+  assert.match(typographyCss({ ...DEFAULT_BOOK_LAYOUT, typography }, ".book-print-content"), /.book-print-content \.book-paragraph\{[^}]*break-before:page/);
 });
 
 test("inline underline and strikethrough survive Markdown rendering", () => {

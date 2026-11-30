@@ -899,8 +899,11 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
     style.dropCap ? "has-drop-cap" : "",
     preset ? `book-style-${preset.id}` : "",
   ].filter(Boolean).join(" ");
-  const styledAttributes = (presentation: RichPresentation) => {
-    return styleAttribute(publishingPresentationStyles(presentation, freeLayout, { alignMargins: true }));
+  const styledAttributes = (presentation: RichPresentation, style?: BookTextStyle) => {
+    return styleAttribute([
+      ...publishingPresentationStyles(presentation, freeLayout, { alignMargins: true }),
+      ...(style ? [paginationStyleDeclarations(style)] : []),
+    ]);
   };
 
   const closeList = () => {
@@ -915,7 +918,7 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
       const style = preset?.style ?? typography.paragraph;
       const classes = styledClass("book-paragraph", preset, style);
       if (paragraph.join("").replace(/\u200B/g, "").trim()) {
-        html.push(`<p class="${classes}"${styledAttributes(paragraphPresentation)}>${paragraphInlineHtml(paragraph.join(" "), style, freeLayout)}</p>`);
+        html.push(`<p class="${classes}"${styledAttributes(paragraphPresentation, style)}>${paragraphInlineHtml(paragraph.join(" "), style, freeLayout)}</p>`);
       }
       paragraph = [];
       paragraphPresentation = DEFAULT_RICH_PRESENTATION;
@@ -985,7 +988,7 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
       const headingRole = `heading${level}` as BookTextRole;
       const preset = presetFor(presentations[lineIndex]);
       const style = preset?.style ?? typography[headingRole];
-      html.push(`<h${level} class="${styledClass(`book-heading-${level}`, preset, style)}"${id}${styledAttributes(presentations[lineIndex])}>${paragraphInlineHtml(heading[2], style, freeLayout)}</h${level}>`);
+      html.push(`<h${level} class="${styledClass(`book-heading-${level}`, preset, style)}"${id}${styledAttributes(presentations[lineIndex], style)}>${paragraphInlineHtml(heading[2], style, freeLayout)}</h${level}>`);
     } else if (/^(---|\*\*\*)$/.test(trimmed)) {
       flushParagraph();
       closeList();
@@ -1002,13 +1005,14 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
         list = nextList;
         html.push(`<${list}>`);
       }
-      html.push(`<li${styledAttributes(presentations[lineIndex])}>${inlineHtml((bullet ?? numbered)![1], freeLayout)}</li>`);
+      const preset = presetFor(presentations[lineIndex]);
+      html.push(`<li${styledAttributes(presentations[lineIndex], preset?.style ?? typography.paragraph)}>${inlineHtml((bullet ?? numbered)![1], freeLayout)}</li>`);
     } else if (trimmed.startsWith(">")) {
       flushParagraph();
       closeList();
       const preset = presetFor(presentations[lineIndex]);
       const style = preset?.style ?? typography.quote;
-      html.push(`<blockquote class="${styledClass("book-quote", preset, style)}"${styledAttributes(presentations[lineIndex])}>${paragraphInlineHtml(trimmed.replace(/^>\s?/, ""), style, freeLayout)}</blockquote>`);
+      html.push(`<blockquote class="${styledClass("book-quote", preset, style)}"${styledAttributes(presentations[lineIndex], style)}>${paragraphInlineHtml(trimmed.replace(/^>\s?/, ""), style, freeLayout)}</blockquote>`);
     } else {
       const presentation = presentations[lineIndex];
       if (presentation.styleId || presentation.width !== 100 || presentation.align !== "left" || presentation.x !== undefined || presentation.y !== undefined || presentation.height !== undefined || presentation.z !== undefined || presentation.bleed) {
@@ -1975,16 +1979,27 @@ export async function bookExportPayload(book: Book, chapters: Chapter[], format:
   throw new Error(`Unsupported book export format: ${format}`);
 }
 
-export function typographyCss(layout: BookLayout) {
+function paginationStyleDeclarations(style: BookTextStyle) {
+  return [
+    `widows:${Math.max(1, style.widows)}`,
+    `orphans:${Math.max(1, style.orphans)}`,
+    `break-inside:${style.keepLines ? "avoid" : "auto"}`,
+    `break-after:${style.breakAfter ? "page" : style.keepWithNext ? "avoid" : "auto"}`,
+    `break-before:${style.breakBefore ? "page" : "auto"}`,
+  ].join(";");
+}
+
+export function typographyCss(layout: BookLayout, scope = "") {
+  const prefix = scope ? `${scope} ` : "";
   const styleCss = (role: keyof BookLayout["typography"]) => {
     const style = layout.typography[role];
-    return `font-family:${fontCss(style.fontFamily)};font-size:${style.fontSize}pt;font-weight:${style.fontWeight};font-style:${style.fontStyle};text-align:${style.textAlign};line-height:${style.lineHeight};letter-spacing:${style.letterSpacing}em`;
+    return `font-family:${fontCss(style.fontFamily)};font-size:${style.fontSize}pt;font-weight:${style.fontWeight};font-style:${style.fontStyle};text-align:${style.textAlign};line-height:${style.lineHeight};letter-spacing:${style.letterSpacing}em;${paginationStyleDeclarations(style)}`;
   };
   const paragraph = layout.typography.paragraph;
   const paragraphExtras = `text-indent:${paragraph.firstLineIndent}em;padding-left:${paragraph.leftIndent}em;padding-right:${paragraph.rightIndent}em;margin-top:${paragraph.spaceBefore}em;margin-bottom:${paragraph.spaceAfter}em`;
-  const dropCap = paragraph.dropCap ? `.book-paragraph.has-drop-cap::first-letter{float:left;font-family:${fontCss(paragraph.dropCapFontFamily)};font-size:${paragraph.fontSize * paragraph.dropCapLines * 0.82}pt;line-height:.78;color:${paragraph.dropCapColor};padding-right:${paragraph.dropCapGap}em;margin-top:.06em;font-weight:${Math.max(400, paragraph.fontWeight)}}` : "";
-  const nested = `.book-nested-style{font-family:${fontCss(paragraph.nestedFontFamily)};color:${paragraph.nestedColor}}.book-nested-style.nested-small-caps{font-variant:small-caps;letter-spacing:.06em;text-transform:uppercase}.book-nested-style.nested-bold{font-weight:700}.book-nested-style.nested-italic{font-style:italic}.book-nested-style.nested-accent{color:${paragraph.nestedColor}}`;
-  return `.book-title{${styleCss("title")}}.book-paragraph{${styleCss("paragraph")};${paragraphExtras}}.book-quote{${styleCss("quote")}}${([1, 2, 3, 4, 5, 6] as const).map((level) => `.book-heading-${level}{${styleCss(`heading${level}`)}}`).join("")}${dropCap}${nested}`;
+  const dropCap = paragraph.dropCap ? `${prefix}.book-paragraph.has-drop-cap::first-letter{float:left;font-family:${fontCss(paragraph.dropCapFontFamily)};font-size:${paragraph.fontSize * paragraph.dropCapLines * 0.82}pt;line-height:.78;color:${paragraph.dropCapColor};padding-right:${paragraph.dropCapGap}em;margin-top:.06em;font-weight:${Math.max(400, paragraph.fontWeight)}}` : "";
+  const nested = `${prefix}.book-nested-style{font-family:${fontCss(paragraph.nestedFontFamily)};color:${paragraph.nestedColor}}${prefix}.book-nested-style.nested-small-caps{font-variant:small-caps;letter-spacing:.06em;text-transform:uppercase}${prefix}.book-nested-style.nested-bold{font-weight:700}${prefix}.book-nested-style.nested-italic{font-style:italic}${prefix}.book-nested-style.nested-accent{color:${paragraph.nestedColor}}`;
+  return `${prefix}.book-title{${styleCss("title")}}${prefix}.book-paragraph{${styleCss("paragraph")};${paragraphExtras}}${prefix}.book-quote{${styleCss("quote")}}${([1, 2, 3, 4, 5, 6] as const).map((level) => `${prefix}.book-heading-${level}{${styleCss(`heading${level}`)}}`).join("")}${dropCap}${nested}`;
 }
 
 function cssColor(value: string) {
@@ -2014,11 +2029,7 @@ function paragraphStyleDeclarations(style: BookTextStyle) {
     `font-variant-ligatures:${style.ligatures === "none" ? "no-common-ligatures" : "common-ligatures"}`,
     `font-variant-numeric:${style.figureStyle === "oldstyle" ? "oldstyle-nums" : style.figureStyle === "lining" ? "lining-nums" : style.figureStyle === "tabular" ? "tabular-nums" : "normal"}`,
     `text-decoration-line:${[style.underline ? "underline" : "", style.strikethrough ? "line-through" : ""].filter(Boolean).join(" ") || "none"}`,
-    `widows:${Math.max(1, style.widows)}`,
-    `orphans:${Math.max(1, style.orphans)}`,
-    `break-inside:${style.keepLines ? "avoid" : "auto"}`,
-    `break-after:${style.breakAfter ? "page" : style.keepWithNext ? "avoid" : "auto"}`,
-    `break-before:${style.breakBefore ? "page" : "auto"}`,
+    paginationStyleDeclarations(style),
   ];
   if (style.textCase === "small-caps") declarations.push("font-variant-caps:small-caps");
   else if (style.textCase !== "none") declarations.push(`text-transform:${style.textCase}`);

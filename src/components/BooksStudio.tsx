@@ -236,6 +236,11 @@ export function manuscriptStyle(book: Book): CSSProperties {
     [`--book-${role}-nested-words`, style.nestedWords],
     [`--book-${role}-nested-font`, fontCss(style.nestedFontFamily)],
     [`--book-${role}-nested-color`, style.nestedColor],
+    [`--book-${role}-widows`, style.widows],
+    [`--book-${role}-orphans`, style.orphans],
+    [`--book-${role}-break-inside`, style.keepLines ? "avoid" : "auto"],
+    [`--book-${role}-break-after`, style.breakAfter ? "page" : style.keepWithNext ? "avoid" : "auto"],
+    [`--book-${role}-break-before`, style.breakBefore ? "page" : "auto"],
   ]));
   const pageColor = layout.pageColor || "#ffffff";
   const lightPage = pageLuminance(pageColor) > 0.55;

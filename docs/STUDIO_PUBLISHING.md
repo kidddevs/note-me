@@ -49,6 +49,12 @@ spread cards. These signals keep the planning proof honest about authored page
 boundaries and protected text groups while the browser and print engines remain
 authoritative for exact line wrapping.
 
+The same pagination declarations are emitted for role defaults and named
+paragraph presets in standalone HTML, EPUB, and the native print portal. This
+keeps `break-before`, `break-after`, `break-inside`, widows, and orphans aligned
+with the canvas while the browser or system print engine resolves final line
+wrapping.
+
 Cover Designer's **Use estimate** action consumes this same reader-facing page
 plan rather than a separate word-only approximation. The Print setup card shows
 the current cover-spine page count beside the page-map estimate, including
