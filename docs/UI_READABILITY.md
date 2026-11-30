@@ -10,6 +10,9 @@ palette through `--boot-*` variables. They honor explicit `data-theme="light"`
 and `data-theme="dark"` values, and also include a system dark-mode fallback so
 the boot experience does not flash a light surface before the saved theme is
 applied. Keep their supporting text and focus rings readable in both modes.
+The welcome capture illustration reserves a dedicated caption rail below its
+bounded note card, so the explanatory caption never relies on a translucent
+overlay; preserve that separation at narrow widths as well.
 
 Accent and semantic colors have separate foreground tokens for solid buttons:
 use `--accent-text` and `--danger-text`, rather than hardcoded white. Light and
