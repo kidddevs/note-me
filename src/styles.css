@@ -7365,7 +7365,7 @@ button.cover-pill:hover { border-color: var(--book-accent); color: var(--book-ac
   .cover-designer { overflow: auto; }
   .cover-designer-body { flex-wrap: wrap; overflow: visible; }
   .cover-tool-rail { width: 100%; height: 46px; flex-direction: row; padding: 4px 8px; border-right: 0; border-bottom: 1px solid var(--border); overflow-x: auto; }
-  .cover-tool-rail button { width: 34px; height: 34px; }
+  .cover-tool-rail button { width: 34px; height: 34px; flex: 0 0 34px; }
   .cover-stage { min-height: 54vh; flex: 1 0 100%; }
   .cover-stage-meta { min-height: 38px; padding: 0 10px; }
   .cover-stage-trim,
