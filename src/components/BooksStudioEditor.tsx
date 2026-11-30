@@ -611,7 +611,7 @@ function ManuscriptCanvas({ content, selection, selectedStarts, searchMatches = 
         : block.kind === "callout"
           ? calloutBlockText(block.calloutTitle ?? "Note", block.calloutTone ?? "note", block.source.split(/\r?\n/).slice(2, -1).join("\n"), { ...(block.calloutPresentation ?? DEFAULT_RICH_PRESENTATION), width: 100 })
           : block.source;
-    return <div className="books-canvas-rich-inner" dangerouslySetInnerHTML={{ __html: markdownToHtml(canvasSource, undefined, typography) }} />;
+    return <div className="books-canvas-rich-inner" dangerouslySetInnerHTML={{ __html: markdownToHtml(canvasSource, undefined, typography, [], { richBlockFallback: "placeholder" }) }} />;
   };
 
   const isArtworkDrag = (event: React.DragEvent<HTMLElement>) => Array.from(event.dataTransfer.types).includes("application/x-note-me-artwork");

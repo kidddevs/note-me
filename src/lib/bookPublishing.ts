@@ -898,10 +898,25 @@ export function tableDataFromValue(value: unknown): TableData {
   };
 }
 
-function renderRichBlock(kind: RichBlockKind, body: string, typography: BookTypography = DEFAULT_BOOK_TYPOGRAPHY, freeLayout = false) {
+export type RichBlockFallback = "source" | "placeholder";
+
+export interface MarkdownToHtmlOptions {
+  /** Keep portable source visible in exports, or use a quiet recovery card in the editor canvas. */
+  richBlockFallback?: RichBlockFallback;
+}
+
+function richBlockFallback(kind: RichBlockKind, body: string, mode: RichBlockFallback) {
+  if (mode === "placeholder") {
+    const label = kind === "chart" ? "Chart" : kind === "table" ? "Table" : "Callout";
+    return `<aside class="rich-block-placeholder rich-block-placeholder-${kind}" role="status"><span class="rich-block-placeholder-mark" aria-hidden="true">${kind === "chart" ? "↗" : kind === "table" ? "▦" : "✦"}</span><strong>${label} preview unavailable</strong><small>Select this block to repair its data in the inspector.</small></aside>`;
+  }
+  return `<pre class="rich-block-fallback">${escapeHtml(body)}</pre>`;
+}
+
+function renderRichBlock(kind: RichBlockKind, body: string, typography: BookTypography = DEFAULT_BOOK_TYPOGRAPHY, freeLayout = false, fallback: RichBlockFallback = "source") {
   if (kind === "chart") {
     const data = chartDataFromJson(body);
-    return data ? renderChart(data, freeLayout) : `<pre class="rich-block-fallback">${escapeHtml(body)}</pre>`;
+    return data ? renderChart(data, freeLayout) : richBlockFallback(kind, body, fallback);
   }
   if (kind === "callout") return renderCallout(body, typography, freeLayout);
   const parsed = richJsonLine(body);
@@ -910,7 +925,8 @@ function renderRichBlock(kind: RichBlockKind, body: string, typography: BookTypo
   return renderTable(lines, options, freeLayout);
 }
 
-export function markdownToHtml(markdown: string, anchorPrefix?: string, typography: BookTypography = DEFAULT_BOOK_TYPOGRAPHY, paragraphStyles: BookParagraphStyle[] = []) {
+export function markdownToHtml(markdown: string, anchorPrefix?: string, typography: BookTypography = DEFAULT_BOOK_TYPOGRAPHY, paragraphStyles: BookParagraphStyle[] = [], options: MarkdownToHtmlOptions = {}) {
+  const richFallback = options.richBlockFallback ?? "source";
   const freeLayout = chapterUsesFreeLayout(markdown);
   const parsedLines = normalizeRichBlockBoundaries(stripCanvasModeMarkers(markdown))
     .replace(/\r\n/g, "\n")
@@ -966,7 +982,7 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
     const trimmed = line.trim();
     if (richBlock) {
       if (trimmed === richBlock.closing) {
-        html.push(renderRichBlock(richBlock.kind, richBlock.lines.join("\n"), typography, freeLayout));
+        html.push(renderRichBlock(richBlock.kind, richBlock.lines.join("\n"), typography, freeLayout, richFallback));
         richBlock = null;
       } else {
         richBlock.lines.push(line);
@@ -1057,7 +1073,7 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
       paragraph.push(trimmed);
     }
   }
-  if (richBlock) html.push(`<pre class="rich-block-fallback">${escapeHtml([`${richBlock.closing === ":::" ? `:::${richBlock.kind}` : "```chart"}`, ...richBlock.lines].join("\n"))}</pre>`);
+  if (richBlock) html.push(richBlockFallback(richBlock.kind, [`${richBlock.closing === ":::" ? `:::${richBlock.kind}` : "```chart"}`, ...richBlock.lines].join("\n"), richFallback));
   if (fencedCode) html.push(`<pre><code>${escapeHtml(fencedCode.join("\n"))}</code></pre>`);
   flushParagraph();
   closeList();

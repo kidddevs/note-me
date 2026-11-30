@@ -68,6 +68,11 @@ Implementation contracts:
   directive and JSON source as prose. Older drafts with a closing `:::` attached
   to the next Markdown heading are recognized at the same source offsets and
   rendered through the same visual-block path.
+- If a saved rich block is incomplete or contains invalid chart data, the canvas
+  keeps the portable source untouched but replaces the code-shaped fallback with
+  a theme-aware recovery card. Selecting that block still opens the table/chart/
+  callout inspector, while exports retain the source fallback so no authored data
+  is silently discarded.
 
 Use fresh `/cover-preview.html?screen=manuscript` fixtures for search, headings,
 keyboard focus, draft-save failure/retry, delayed-write edits, Replace/undo,

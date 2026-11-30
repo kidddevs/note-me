@@ -667,6 +667,19 @@ test("attached rich-block boundaries still render as assets instead of prose", a
   assert.ok(word["word/media/image1.svg"]);
 });
 
+test("editor rich-block previews hide malformed portable source behind a repair card", () => {
+  const malformed = ":::chart\nnot valid chart data\n:::";
+  const editorPreview = markdownToHtml(malformed, undefined, undefined, [], { richBlockFallback: "placeholder" });
+  assert.match(editorPreview, /class="rich-block-placeholder rich-block-placeholder-chart"/);
+  assert.match(editorPreview, /Chart preview unavailable/);
+  assert.match(editorPreview, /repair its data in the inspector/);
+  assert.doesNotMatch(editorPreview, /not valid chart data/);
+
+  const exportPreview = markdownToHtml(malformed);
+  assert.match(exportPreview, /class="rich-block-fallback"/);
+  assert.match(exportPreview, /not valid chart data/);
+});
+
 test("chart labels wrap and truncate inside bounded SVG cells", () => {
   const chart = JSON.stringify({
     type: "bar",
