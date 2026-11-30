@@ -43,6 +43,12 @@ front matter, remaining ordered sections, and closing matter. This keeps the
 planning ranges useful for checking export order even though final line
 wrapping and multi-page overflow remain engine-dependent.
 
+Cover Designer's **Use estimate** action consumes this same reader-facing page
+plan rather than a separate word-only approximation. The Print setup card shows
+the current cover-spine page count beside the page-map estimate, including
+contents, matter, and visual blocks, so a deliberately custom page count remains
+visible as a mismatch instead of silently changing the spine.
+
 `bookExportChecks` links missing metadata, empty sections and contents gaps to
 settings, writing, or Outline. Portable formats warn when the manuscript uses
 an installed/custom family. The default keeps only the family name, so the

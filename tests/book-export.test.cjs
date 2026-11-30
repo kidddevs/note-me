@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { bookExportChecks, bookForExport, bookPackageSummary, customFontRequests, estimateBookPagination, groupBookExportChecks } = require("./.compiled/src/lib/bookExport.js");
+const { bookExportChecks, bookForExport, bookPackageSummary, customFontRequests, estimateBookPagination, estimatedCoverPageCount, groupBookExportChecks } = require("./.compiled/src/lib/bookExport.js");
 const { buildBookFlatPlan } = require("./.compiled/src/lib/bookPagination.js");
 const { layoutForBook } = require("./.compiled/src/lib/bookLayout.js");
 
@@ -138,6 +138,23 @@ test("flat plan expands estimates into facing pages with section ranges", () => 
   assert.equal(plan.sections.find((section) => section.chapterId === 1).status, "ready");
   assert.equal(plan.sections.find((section) => section.chapterId === 2).status, "revising");
   assert.equal(plan.spreads.length, plan.estimatedPages === 0 ? 0 : 1 + Math.ceil((plan.estimatedPages - 1) / 2));
+});
+
+test("cover page planning uses the same reader-facing estimate as Export Studio", () => {
+  const chapters = [
+    chapter(1, "The Arrival", "The first story section.", "title_page"),
+    chapter(2, "Signals", [
+      "A short introduction.",
+      "",
+      ":::chart",
+      JSON.stringify({ type: "bar", title: "Signals", labels: ["A", "B"], series: [{ name: "Value", values: [4, 8] }] }),
+      ":::",
+    ].join("\n")),
+  ];
+  const pagination = estimateBookPagination(book(), chapters);
+  assert.equal(estimatedCoverPageCount(book(), chapters), pagination.estimatedPages);
+  assert.equal(estimatedCoverPageCount(book(), []), 0);
+  assert.ok(estimatedCoverPageCount(book({ dedication: "For the readers." }), []) > 0);
 });
 
 test("page map follows the export opening sequence and supplies a synthetic title page", () => {

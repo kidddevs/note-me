@@ -9,7 +9,7 @@ import { readSystemFontAsset, type SystemFontAsset } from "./systemFonts";
 import { parseChapterWorkflow } from "./bookWorkflow";
 import type { Book, Chapter } from "./types";
 
-export { estimateBookPagination } from "./bookPagination";
+export { estimateBookPagination, estimatedCoverPageCount } from "./bookPagination";
 
 export type BookExportCheckSeverity = "error" | "warning" | "info";
 export type BookExportCheckTarget = "settings" | "outline" | "manuscript";

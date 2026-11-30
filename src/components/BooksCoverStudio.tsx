@@ -143,7 +143,6 @@ import {
   createInitialCoverDocument,
   downloadCoverFile,
   emptyCoverDocument,
-  estimateManuscriptPages,
   hasCoverDocument,
   imageLayer,
   isbnDigits,
@@ -180,6 +179,7 @@ import {
   type CoverTextEffect,
   type CoverVerticalAlign,
 } from "../lib/bookCoverDoc";
+import { estimatedCoverPageCount } from "../lib/bookPagination";
 import {
   alignCoverLayers,
   coverGuidePanelPosition,
@@ -622,7 +622,7 @@ function formatDimension(value: number) {
 }
 
 function pageCountFor(book: Book, chapters: Chapter[]) {
-  return estimateManuscriptPages(book, chapters);
+  return estimatedCoverPageCount(book, chapters);
 }
 
 function historyLabel(key?: string) {
@@ -1020,7 +1020,7 @@ export function CoverScreen({
     let initial = next;
     const needsSeed = !next.cover.doc.templateId && next.cover.doc.layers.length === 0 && !next.cover.doc.backgroundImage?.src;
     if (needsSeed) {
-      const estimatedPages = estimateManuscriptPages(book, chapters);
+      const estimatedPages = estimatedCoverPageCount(book, chapters);
       const seededCover = { ...next.cover, pageCount: estimatedPages > 0 ? estimatedPages : next.cover.pageCount };
       const seededDoc = createInitialCoverDocument(book, seededCover);
       initial = { ...next, cover: { ...seededCover, enabled: true, doc: seededDoc } };
@@ -5358,9 +5358,13 @@ function DocumentInspector({
           <div><span>Spine width</span><strong>{formatDimension(metrics.spineWidth)} in</strong><small>{spineWidthMillimetres(metrics.spineWidth)} mm</small></div>
           <div><span>Full wrap</span><strong>{formatDimension(metrics.fullWidth)} × {formatDimension(metrics.fullHeight)} in</strong><small>with {cover.bleed} in bleed</small></div>
         </div>
-        <div className="cover-page-estimate">
-          <div><span>Page count</span><strong>{cover.pageCount.toLocaleString()} pages</strong><small>{cover.spineWidthOverride > 0 ? "Custom spine override" : `${COVER_PAPER_STOCKS.find((stock) => stock.id === cover.paperStock)?.label ?? "Paper"} · ${spineWidthMillimetres(metrics.spineWidth)} mm`}</small></div>
-          {pageEstimate > 0 && <button type="button" className="cover-mini-button" onClick={onEstimatePages}><Sparkles size={12} /> Use {pageEstimate.toLocaleString()} from manuscript</button>}
+        <div className={`cover-page-estimate ${pageEstimate > 0 && pageEstimate !== cover.pageCount ? "is-mismatch" : pageEstimate > 0 ? "is-matched" : ""}`}>
+          <div className="cover-page-estimate-reading"><div><span>Cover spine pages</span><strong>{cover.pageCount.toLocaleString()} pages</strong><small>{cover.spineWidthOverride > 0 ? "Custom spine override" : `${COVER_PAPER_STOCKS.find((stock) => stock.id === cover.paperStock)?.label ?? "Paper"} · ${spineWidthMillimetres(metrics.spineWidth)} mm`}</small></div></div>
+          {pageEstimate > 0 && <div className="cover-page-estimate-sync" role="status">
+            <i aria-hidden="true" />
+            <div><strong>{pageEstimate === cover.pageCount ? "Matches page map" : "Page map estimate"}</strong><small>{pageEstimate.toLocaleString()} reader-facing {pageEstimate === 1 ? "page" : "pages"} · includes contents, matter & visual blocks</small></div>
+            {pageEstimate !== cover.pageCount && <button type="button" className="cover-mini-button" onClick={onEstimatePages}><Sparkles size={12} /> Use estimate</button>}
+          </div>}
         </div>
         <div className="cover-transform-grid">
           <NumberField label="Pages" value={cover.pageCount} onChange={(pageCount) => onPageCount(Math.min(8000, Math.max(1, Math.round(pageCount))))} step={1} min={1} max={8000} suffix="" />

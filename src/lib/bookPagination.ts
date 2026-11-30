@@ -232,6 +232,21 @@ export function estimateBookPagination(book: Book, chapters: Chapter[]): BookPag
 }
 
 /**
+ * Return the page count that Cover Designer should use for spine planning.
+ *
+ * Keep an empty manuscript at zero so a blank new book does not silently
+ * acquire a one-page spine. Once reader-facing material exists, use the same
+ * ordered estimate as Export Studio so the two surfaces do not drift.
+ */
+export function estimatedCoverPageCount(book: Book, chapters: Chapter[]) {
+  const hasMatter = [book.dedication, book.epigraph, book.copyright_text, book.acknowledgements]
+    .some((value) => Boolean(value?.trim()));
+  const hasChapterMaterial = chapters.some((chapter) => chapter.title.trim() || canvasBlocks(chapter.content).some((block) => block.kind !== "text" || plainTextContent(block.source).trim()));
+  if (!hasMatter && !hasChapterMaterial) return 0;
+  return estimateBookPagination(book, chapters).estimatedPages;
+}
+
+/**
  * Expand the pagination estimate into a facing-page map for the publishing
  * desk. This is intentionally a planning proof: the browser and system print
  * engines remain authoritative for final line wrapping and page breaks.

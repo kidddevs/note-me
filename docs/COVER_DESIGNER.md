@@ -34,6 +34,16 @@ The development fixture also supports the section planner and outline; see
 | `src/lib/bookCoverPreflight.ts` | Print checks, including background image resolution |
 | `src/lib/bookCoverPdf.ts`, `bookCoverPackage.ts`, `bookCoverMockup.ts` | PDF, production package, and marketing output |
 
+## Page-count parity
+
+The Print setup inspector compares the saved cover page count with the shared
+Export Studio reader-facing estimate. That estimate follows the same opening
+sequence and visual-block accounting as the page map, including title pages,
+contents, standalone matter, charts, tables, callouts, and images. **Use
+estimate** is an explicit action: custom page counts remain intact until the
+writer chooses to update the spine calculation. An empty manuscript stays at
+zero rather than inventing a one-page spine.
+
 ## Layer ordering and groups
 
 `doc.layers` is stored from back to front. The Layers panel displays the reverse.
