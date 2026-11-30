@@ -243,10 +243,19 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
+    let outline = MenuItem::with_id(handle, "open-outline", "Outline", true, Some("Cmd+3"))?;
+    let book_settings = MenuItem::with_id(
+        handle,
+        "open-book-settings",
+        "Book Settings",
+        true,
+        Some("Cmd+4"),
+    )?;
     let cover_designer =
         MenuItem::with_id(handle, "open-cover", "Cover Designer", true, Some("Cmd+6"))?;
     let export_studio =
         MenuItem::with_id(handle, "open-export", "Export Studio", true, Some("Cmd+5"))?;
+    let section_plan = MenuItem::with_id(handle, "open-plan", "Section Plan", true, Some("Cmd+7"))?;
     let enter_fullscreen = PredefinedMenuItem::fullscreen(handle, None)?;
     let view_menu = Submenu::with_items(
         handle,
@@ -263,8 +272,11 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
             &workspace_notes,
             &workspace_books,
             &sep()?,
+            &outline,
+            &book_settings,
             &cover_designer,
             &export_studio,
+            &section_plan,
             &sep()?,
             &enter_fullscreen,
         ],
@@ -352,8 +364,11 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         quick_capture.clone(),
         workspace_notes.clone(),
         workspace_books.clone(),
+        outline.clone(),
+        book_settings.clone(),
         cover_designer.clone(),
         export_studio.clone(),
+        section_plan.clone(),
         next_tab.clone(),
         prev_tab.clone(),
         find.clone(),
@@ -409,15 +424,15 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         let _ = menu_state_items
             .13
             .set_enabled(state.books_ready && !in_books);
-        let _ = menu_state_items
-            .14
-            .set_enabled(state.books_loaded && state.book_selected);
-        let _ = menu_state_items
-            .15
-            .set_enabled(state.books_loaded && state.book_selected);
-        let _ = menu_state_items.16.set_enabled(tab_count > 1);
-        let _ = menu_state_items.17.set_enabled(tab_count > 1);
-        let _ = menu_state_items.18.set_enabled(state.can_find);
+        let book_surface_ready = state.books_loaded && state.book_selected;
+        let _ = menu_state_items.14.set_enabled(book_surface_ready);
+        let _ = menu_state_items.15.set_enabled(book_surface_ready);
+        let _ = menu_state_items.16.set_enabled(book_surface_ready);
+        let _ = menu_state_items.17.set_enabled(book_surface_ready);
+        let _ = menu_state_items.18.set_enabled(book_surface_ready);
+        let _ = menu_state_items.19.set_enabled(tab_count > 1);
+        let _ = menu_state_items.20.set_enabled(tab_count > 1);
+        let _ = menu_state_items.21.set_enabled(state.can_find);
     });
     Ok(())
 }

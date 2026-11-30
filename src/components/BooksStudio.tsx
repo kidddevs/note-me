@@ -764,7 +764,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled }:
     const openCommandPalette = () => setCommandOpen(true);
     const openBooksScreen = (event: Event) => {
       const next = (event as CustomEvent<StudioScreen>).detail;
-      if (next !== "cover" && next !== "export") return;
+      if (next !== "outline" && next !== "plan" && next !== "settings" && next !== "cover" && next !== "export") return;
       switchScreen(next);
     };
     const onKeyDown = (event: KeyboardEvent) => {

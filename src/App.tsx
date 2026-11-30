@@ -203,6 +203,21 @@ export default function App() {
             window.dispatchEvent(new CustomEvent("open-books-screen", { detail: "export" }));
           }
           break;
+        case "open-outline":
+          if (useWorkspace.getState().mode === "books") {
+            window.dispatchEvent(new CustomEvent("open-books-screen", { detail: "outline" }));
+          }
+          break;
+        case "open-plan":
+          if (useWorkspace.getState().mode === "books") {
+            window.dispatchEvent(new CustomEvent("open-books-screen", { detail: "plan" }));
+          }
+          break;
+        case "open-book-settings":
+          if (useWorkspace.getState().mode === "books") {
+            window.dispatchEvent(new CustomEvent("open-books-screen", { detail: "settings" }));
+          }
+          break;
         case "settings":
           setSettingsOpen(true);
           break;
