@@ -15,6 +15,7 @@ import {
   History,
   ImagePlus,
   Images,
+  LayoutGrid,
   LayoutList,
   ListTree,
   LayoutTemplate,
@@ -118,6 +119,7 @@ import {
 } from "../lib/bookPublishing";
 import { handleTabListKeyDown, manuscriptStyle, useConfirmationDialog } from "./BooksStudio";
 import { alignStudioRects, distributeStudioRects, type StudioAlign, type StudioArrangeReference, type StudioAxis, type StudioSpacing } from "../lib/studioGeometry";
+import { buildBookFlatPlan } from "../lib/bookPagination";
 
 const SPRINT_PRESETS = [15, 25, 45] as const;
 
@@ -499,6 +501,10 @@ function CanvasTextBlock({ block, index, width, left, freeY, layer, height, full
   </div>;
 }
 
+function CanvasPageBreakMarker() {
+  return <div className="books-canvas-page-break" role="separator" aria-label="Explicit page break"><span>Page break</span></div>;
+}
+
 function ManuscriptCanvas({ content, selection, selectedStarts, searchMatches = [], activeFindStart, typography, paragraphStyles, freeLayout, freeMargins, bleedLeft, bleedWidth, onSelectVisual, onTextChange, onTextSelection, onEditorKeyDown, onEditorDragOver, onEditorDrop, onEditorPaste, onResizeStart, onDeleteBlock, onInsertArtwork, onChangePresentation, onMoveRange, onMoveBlocks, onPlaceBlock, onParagraphBreak, onContextMenu, focusRequest, onFocusHandled, resizing }: {
   searchMatches?: ManuscriptMatch[];
   activeFindStart?: number;
@@ -826,6 +832,14 @@ function ManuscriptCanvas({ content, selection, selectedStarts, searchMatches = 
     aria-label="Manuscript canvas"
   >
     {blocks.map((block, index) => {
+      const previous = blocks[index - 1];
+      const previousStyle = previous?.kind === "text"
+        ? (previous.presentation.styleId ? paragraphStyles.find((item) => item.id === previous.presentation.styleId)?.style : undefined) ?? typography[previous.role ?? "paragraph"]
+        : undefined;
+      const currentStyle = block.kind === "text"
+        ? (block.presentation.styleId ? paragraphStyles.find((item) => item.id === block.presentation.styleId)?.style : undefined) ?? typography[block.role ?? "paragraph"]
+        : undefined;
+      const explicitBreakBefore = !freeLayout && Boolean(currentStyle?.breakBefore || previousStyle?.breakAfter);
       const selected = (groupSelected ? selectedStarts.includes(block.start) : isSelected(block)) && (block.kind !== "text" || block.source.trim().length > 0);
       const liveResize = resizing?.start === block.start ? resizing : null;
       const liveDrag = blockDrag?.start === block.start ? blockDrag : null;
@@ -843,6 +857,7 @@ function ManuscriptCanvas({ content, selection, selectedStarts, searchMatches = 
       const imageBleed = freeMargins && !freeLayout && block.kind === "image" && Boolean(block.image?.presentation.bleed);
       const flowClasses = `${imageWrap ? `wrap-${imageWrap}` : ""} ${imageBleed ? "bleed" : ""}`;
       return <Fragment key={`${block.start}-${index}`}>
+        {explicitBreakBefore && <CanvasPageBreakMarker />}
         {blockDrag && !freeLayout && blockDrag.dropIndex === index && dropLine(index)}
         {block.kind === "text" ? (
           <CanvasTextBlock searchMatches={searchMatches} activeFindStart={activeFindStart} block={block} index={index} width={width} left={left} freeY={freeY} layer={layer} height={liveHeight ?? block.presentation.height} fullResize={fullResize} selected={selected} moving={moving} resizing={Boolean(liveResize)} typography={blockTypography} focusRequest={focusRequest?.start === block.start ? focusRequest : null} onFocusHandled={onFocusHandled} onTextChange={onTextChange} onTextSelection={onTextSelection} onEditorKeyDown={onEditorKeyDown} onResizeStart={onResizeStart} onMoveStart={beginBlockMove} onParagraphBreak={onParagraphBreak} onContextMenu={onContextMenu} />
@@ -875,6 +890,11 @@ function ManuscriptCanvas({ content, selection, selectedStarts, searchMatches = 
         )}
       </Fragment>;
     })}
+    {!freeLayout && blocks.at(-1)?.kind === "text" && (() => {
+      const last = blocks.at(-1)!;
+      const style = last.presentation.styleId ? paragraphStyles.find((item) => item.id === last.presentation.styleId)?.style : undefined;
+      return (style ?? typography[last.role ?? "paragraph"])?.breakAfter ? <CanvasPageBreakMarker /> : null;
+    })()}
     {blockDrag && !freeLayout && blockDrag.dropIndex === blocks.length && dropLine(blocks.length)}
     {blockDrag?.guideX !== undefined && <div className="books-canvas-snap-guide vertical" style={{ left: `${blockDrag.guideX}%` }} aria-hidden="true" />}
     {blockDrag?.guideY !== undefined && <div className="books-canvas-snap-guide horizontal" style={{ top: `${blockDrag.guideY}cqw` }} aria-hidden="true" />}
@@ -965,6 +985,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   const [title, setTitle] = useState(activeChapter?.title ?? "");
   const [content, setContent] = useState(activeChapter?.content ?? "");
   const navigationChapters = useMemo(() => chapters.map((chapter) => chapter.id === activeChapter?.id ? { ...chapter, title, content } : chapter), [chapters, activeChapter?.id, title, content]);
+  const activePageSection = useMemo(() => buildBookFlatPlan(book, navigationChapters).sections.find((section) => section.chapterId === activeChapter?.id) ?? null, [book, navigationChapters, activeChapter?.id]);
   const freeLayout = chapterUsesFreeLayout(content);
   const findMatches = useMemo(() => findOpen ? findManuscriptMatches(content, findQuery, findOptions) : [], [findOpen, content, findQuery, findOptions]);
   const activeFindIndex = Math.min(findIndex, Math.max(0, findMatches.length - 1));
@@ -2857,6 +2878,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
             <ScrollableBar className="books-writing-topline" ariaLabel="Section controls">
               <div className="books-section-stepper" aria-label="Section navigation"><button onClick={() => navigateFromToolbar(() => onNavigateSection(-1))} disabled={navigating || activeChapterIndex <= 0} aria-label="Previous section" title="Previous section (⌘⌥↑)"><ArrowLeft size={12} /> Previous</button><button onClick={() => navigateFromToolbar(() => onNavigateSection(1))} disabled={navigating || activeChapterIndex < 0 || activeChapterIndex >= chapters.length - 1} aria-label="Next section" title="Next section (⌘⌥↓)">Next <ChevronRight size={12} /></button></div>
               <span className="books-doc-stats">{chapterWords.toLocaleString()} words <i>·</i> {Math.max(1, Math.ceil(chapterWords / 250))} min read</span>
+              {activePageSection && <button type="button" className="books-page-estimate" onClick={() => navigateFromToolbar(onOpenPlan)} disabled={navigating} title="Open the facing-page map for this section" aria-label={`Open page map. ${activePageSection.startPage === activePageSection.endPage ? `Page ${activePageSection.startPage}` : `Pages ${activePageSection.startPage} to ${activePageSection.endPage}`} estimated`}><LayoutGrid size={12} /> {activePageSection.startPage === activePageSection.endPage ? `p. ${activePageSection.startPage}` : `pp. ${activePageSection.startPage}–${activePageSection.endPage}`} <span>est.</span></button>}
               <div className="books-sprint-control">
                 <button className={`books-sprint-chip ${sprintRunning ? "running" : sprintPaused ? "paused" : sprintFinished ? "finished" : ""}`} onClick={() => setSprintOpen((value) => !value)} title="Writing sprint timer" aria-label="Writing sprint timer" aria-expanded={sprintOpen}>
                   <Timer size={12} />

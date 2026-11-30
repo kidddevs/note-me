@@ -43,6 +43,13 @@ front matter, remaining ordered sections, and closing matter. This keeps the
 planning ranges useful for checking export order even though final line
 wrapping and multi-page overflow remain engine-dependent.
 
+The manuscript canvas now surfaces authored `breakBefore` and `breakAfter`
+paragraph rules as flat **Page break** separators while drafting. The active
+section also shows its estimated page range and links straight to the facing-page
+map. These markers are editorial cues, not claims about final browser or print
+line wrapping; the saved PDF remains the authoritative count for a finished
+proof.
+
 The estimate also carries paragraph-style `breakBefore` and `breakAfter` rules
 into the section minimum, and reports `keepLines` / `keepWithNext` blocks on the
 spread cards. These signals keep the planning proof honest about authored page
