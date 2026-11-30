@@ -1587,7 +1587,7 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
 ${pageRules}
 ${embeddedFontsCss}
 * { box-sizing: border-box; }
- body { --document-accent: ${layout.accentColor}; margin: 0; color: #24211e; background-color: ${layout.pageColor}; ${pagePatternBackgroundCss(layout)} print-color-adjust: exact; -webkit-print-color-adjust: exact; font-family: ${fontCss(book.font_family)}; font-size: ${book.font_size}pt; line-height: ${book.line_height}; } ${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${freeLayoutCss(book.trim_size)}${coverCss()}
+ body { --document-accent: ${layout.accentColor}; margin: 0; color: #24211e; background-color: ${layout.pageColor}; ${pagePatternBackgroundCss(layout)} print-color-adjust: exact; -webkit-print-color-adjust: exact; font-family: ${fontCss(book.font_family)}; font-size: ${book.font_size}pt; line-height: ${book.line_height}; } ${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${richBlockCss(layout)}${freeLayoutCss(book.trim_size)}${coverCss()}
 .title-page { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; text-align: center; break-after: page; page-break-after: always; }
 h1 { margin: 0; font-size: 2.6em; line-height: 1.05; } .subtitle { margin: 1.3em 0 0; font-size: 1.15em; } .author { margin-top: 5em; font-size: .9em; text-transform: uppercase; letter-spacing: .16em; }
  .chapter, .book-matter { max-width: 100%; } .page-break { break-before: page; page-break-before: always; } .chapter-kicker { color: #8b6a43; font-size: .7em; letter-spacing: .18em; text-transform: uppercase; } h2 { margin: .45em 0 1.6em; font-size: 1.8em; } p { margin: 0 0 ${book.paragraph_spacing}em; text-align: justify; } img { display: block; max-width: 100%; height: auto; margin: 1.4em auto; } blockquote { margin: 1.4em 2em; font-style: italic; } .scene-break { margin: 1.8em 0; text-align: center; letter-spacing: .6em; } .book-toc { break-after: page; page-break-after: always; } .book-toc li { margin: .35em 0; margin-left: calc(var(--toc-indent) * 1.2em); list-style: none; } .book-chrome { margin: 0 0 2em; font-size: .68em; letter-spacing: .08em; text-transform: uppercase; } .book-chrome-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1em; min-height: 1.4em; } .book-chrome-row span:nth-child(2) { text-align: center; } .book-chrome-row span:last-child { text-align: right; } .book-chrome-row.footer { margin-top: .7em; color: #6f6259; }
@@ -1999,7 +1999,7 @@ export async function bookEpub(book: Book, chapters: Chapter[], options: BookPub
     manifest.push(`<item id="font-${index + 1}" href="fonts/${filename}" media-type="${fontMimeType(font.format)}"/>`);
   });
   const epubFontCss = embeddedFontFaceCss(embeddedFonts, (_font, index) => `fonts/font${index + 1}.${embeddedFonts[index].format}`);
-  const epubCss = `${epubFontCss}body{--document-accent:${layout.accentColor};font-family:${fontCss(book.font_family)};font-size:${book.font_size}pt;line-height:${book.line_height};margin:${layout.pageMargins.top}in ${layout.pageMargins.right}in ${layout.pageMargins.bottom}in ${layout.pageMargins.left}in;background-color:${layout.pageColor};${pagePatternBackgroundCss(layout)}}${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${freeLayoutCss(book.trim_size)}h1{font-size:1.8em}h2{font-size:1.4em}p{margin-bottom:${book.paragraph_spacing}em}img{display:block;max-width:100%;height:auto;margin:1.4em auto}.title-page{text-align:center;margin-top:30vh}.matter{text-align:left}.book-toc li{margin:.35em 0;margin-left:calc(var(--toc-indent) * 1.2em);list-style:none}.book-chrome{margin:0 0 2em;font-size:.68em;letter-spacing:.08em;text-transform:uppercase}.book-chrome-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1em;min-height:1.4em}.book-chrome-row span:nth-child(2){text-align:center}.book-chrome-row span:last-child{text-align:right}.book-chrome-row.footer{margin-top:.7em;color:#6f6259}${coverCss()}`;
+  const epubCss = `${epubFontCss}body{--document-accent:${layout.accentColor};font-family:${fontCss(book.font_family)};font-size:${book.font_size}pt;line-height:${book.line_height};margin:${layout.pageMargins.top}in ${layout.pageMargins.right}in ${layout.pageMargins.bottom}in ${layout.pageMargins.left}in;background-color:${layout.pageColor};${pagePatternBackgroundCss(layout)}}${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${richBlockCss(layout)}${freeLayoutCss(book.trim_size)}h1{font-size:1.8em}h2{font-size:1.4em}p{margin-bottom:${book.paragraph_spacing}em}img{display:block;max-width:100%;height:auto;margin:1.4em auto}.title-page{text-align:center;margin-top:30vh}.matter{text-align:left}.book-toc li{margin:.35em 0;margin-left:calc(var(--toc-indent) * 1.2em);list-style:none}.book-chrome{margin:0 0 2em;font-size:.68em;letter-spacing:.08em;text-transform:uppercase}.book-chrome-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1em;min-height:1.4em}.book-chrome-row span:nth-child(2){text-align:center}.book-chrome-row span:last-child{text-align:right}.book-chrome-row.footer{margin-top:.7em;color:#6f6259}${coverCss()}`;
   const embedImages = (body: string) => body.replace(/(src="|url\(')(data:(image\/(?:png|jpeg|jpg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/=]+))(?="|'\))/gi, (_match, prefix: string, dataUri: string, mime: string, encoded: string) => {
     const existingPath = epubImages.get(dataUri);
     if (existingPath) return `${prefix}${existingPath}`;
@@ -2097,6 +2097,40 @@ export function typographyCss(layout: BookLayout, scope = "") {
   const dropCap = paragraph.dropCap ? `${prefix}.book-paragraph.has-drop-cap::first-letter{float:left;font-family:${fontCss(paragraph.dropCapFontFamily)};font-size:${paragraph.fontSize * paragraph.dropCapLines * 0.82}pt;line-height:.78;color:${paragraph.dropCapColor};padding-right:${paragraph.dropCapGap}em;margin-top:.06em;font-weight:${Math.max(400, paragraph.fontWeight)}}` : "";
   const nested = `${prefix}.book-nested-style{font-family:${fontCss(paragraph.nestedFontFamily)};color:${paragraph.nestedColor}}${prefix}.book-nested-style.nested-small-caps{font-variant:small-caps;letter-spacing:.06em;text-transform:uppercase}${prefix}.book-nested-style.nested-bold{font-weight:700}${prefix}.book-nested-style.nested-italic{font-style:italic}${prefix}.book-nested-style.nested-accent{color:${paragraph.nestedColor}}`;
   return `${prefix}.book-title{${styleCss("title")}}${prefix}.book-paragraph{${styleCss("paragraph")};${paragraphExtras}}${prefix}.book-quote{${styleCss("quote")}}${([1, 2, 3, 4, 5, 6] as const).map((level) => `${prefix}.book-heading-${level}{${styleCss(`heading${level}`)}}`).join("")}${dropCap}${nested}`;
+}
+
+function richBlockCss(layout: BookLayout) {
+  const heading = layout.typography.heading3;
+  const paragraph = layout.typography.paragraph;
+  const accent = cssColor(layout.accentColor);
+  const paper = cssColor(layout.pageColor);
+  const ink = cssColor(heading.color);
+  const muted = "#6f6259";
+  const headingFont = fontCss(heading.fontFamily);
+  const paragraphFont = fontCss(paragraph.fontFamily);
+  return [
+    ".rich-table-figure,.rich-chart,.rich-callout{margin:1.8em 0;break-inside:avoid;page-break-inside:avoid}",
+    ".rich-table-figure.align-center,.rich-chart.align-center,.rich-callout.align-center{margin-right:auto;margin-left:auto}",
+    ".rich-table-figure.align-right,.rich-chart.align-right,.rich-callout.align-right{margin-left:auto}",
+    `.rich-table-figure figcaption,.rich-chart figcaption{display:flex;flex-direction:column;gap:.35em;margin-bottom:.6em;color:${ink};font-family:${headingFont};font-size:${heading.fontSize}pt;font-weight:${heading.fontWeight};line-height:${heading.lineHeight}}`,
+    `.rich-chart figcaption small{display:block;color:${muted};font-family:${paragraphFont};font-size:.82em;font-weight:400;line-height:${paragraph.lineHeight}}`,
+    `.rich-chart{padding:18px 18px 13px;border:1px solid ${accent};border-radius:10px;background:${paper}}`,
+    ".rich-chart figcaption{margin:0 0 5px}",
+    `.rich-chart figcaption strong{font-family:${headingFont};font-size:${heading.fontSize}pt;font-weight:${heading.fontWeight}}`,
+    ".rich-chart-svg{display:block;width:100%;height:auto;max-height:330px;overflow:visible}",
+    `.rich-chart-svg .chart-grid{stroke:${accent};stroke-width:1;stroke-opacity:.17}`,
+    `.rich-chart-svg .chart-label,.rich-chart-svg .chart-value{fill:${muted};font-family:${paragraphFont};font-size:11px}`,
+    `.rich-chart-svg .chart-stat-value{fill:${ink};font-family:${fontCss(layout.typography.heading1.fontFamily)};font-size:76px;font-weight:${layout.typography.heading1.fontWeight}}`,
+    `.rich-chart-svg .chart-stat-label{fill:${muted};font-family:${paragraphFont};font-size:15px}`,
+    `.rich-chart-legend{display:flex;flex-wrap:wrap;gap:11px 16px;margin-top:5px;color:${muted};font-family:${paragraphFont};font-size:10px}`,
+    ".rich-chart-legend span{display:inline-flex;align-items:center;gap:5px}.rich-chart-legend i{width:8px;height:8px;border-radius:50%}",
+    `.rich-table-scroll{width:100%;overflow-x:auto;border:1px solid ${accent};border-radius:8px}`,
+    `.rich-table{width:100%;border-collapse:collapse;color:${ink};font-family:${paragraphFont};font-size:${paragraph.fontSize}pt;line-height:${paragraph.lineHeight}}`,
+    `.rich-table th,.rich-table td{padding:10px 12px;border-bottom:1px solid ${accent};vertical-align:top}.rich-table th{background:${paper};color:${ink};font-weight:700}.rich-table tbody tr:last-child td{border-bottom:0}.rich-table.compact th,.rich-table.compact td{padding:6px 8px}`,
+    `.rich-callout{padding:14px 16px;border:1px solid ${accent};border-top:3px solid ${accent};border-radius:8px;background:${paper};color:${ink}}.rich-callout.tip{border-top-color:#6f7f6d}.rich-callout.warning{border-top-color:#a56b3e}.rich-callout.quote{border-top-color:#874e47}.rich-callout>strong{display:block;margin-bottom:7px;font-family:${headingFont};font-size:${heading.fontSize}pt;font-weight:${heading.fontWeight}}`,
+    ".rich-callout>div>:first-child{margin-top:0}.rich-callout>div>:last-child{margin-bottom:0}",
+    `.rich-block-fallback{padding:12px;border:1px dashed ${accent};border-radius:7px;color:${muted};font-family:monospace;font-size:10px;white-space:pre-wrap}`,
+  ].join("");
 }
 
 function cssColor(value: string) {

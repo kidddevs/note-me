@@ -114,7 +114,7 @@ findings guide review.
 | Format | Output |
 | --- | --- |
 | EPUB 3 | Reflowable chapters, optional front cover, reader navigation, and optional licensed TTF/OTF font faces. If generated contents are omitted or empty, navigation opens the title page via **Start reading**. |
-| Styled HTML | One styled document with optional front cover and linked contents. The file builder embeds bundled cover photos and optional licensed font faces as data URIs. |
+| Styled HTML | One styled document with optional front cover and linked contents. The file builder embeds bundled cover photos, rich-block presentation CSS, and optional licensed font faces as data URIs. |
 | DOCX | Editable text and styles, inline emphasis/underline/strike/code runs, compatible embedded images, captions and credits, standalone page-safe chart SVGs, and optional licensed regular/bold/italic font faces through grouped OOXML font parts. Other image sources become text descriptions. |
 | Markdown | Source with book metadata, image references, and portable layout attributes. |
 | Plain text | Section text and artwork descriptions. |

@@ -645,6 +645,10 @@ test("attached rich-block boundaries still render as assets instead of prose", a
   assert.match(html, /class="book-heading-2"/);
   assert.doesNotMatch(html, /rich-block-fallback/);
 
+  const exportedHtml = bookHtml(book(), [chapter(1, "North light", malformed)]);
+  assert.match(exportedHtml, /\.rich-chart figcaption\{display:flex;flex-direction:column;gap:\.35em/);
+  assert.match(exportedHtml, /\.rich-chart-svg\{display:block;width:100%;height:auto/);
+
   const word = textFiles(await bookDocx(book(), [chapter(1, "North light", malformed)]));
   assert.doesNotMatch(word["word/document.xml"], /:::chart/);
   assert.ok(word["word/media/image1.svg"]);
