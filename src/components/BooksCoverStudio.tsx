@@ -879,9 +879,15 @@ export function CoverScreen({
     return () => { mounted.current = false; };
   }, []);
   const pageEstimate = useMemo(() => pageCountFor(book, chapters), [book, chapters]);
-  const browserPagination = useMemo(() => readBookPaginationMeasurement(book, chapters), [book, chapters]);
+  const browserPagination = useMemo(() => readBookPaginationMeasurement(book, chapters, {
+    includesCover: cover.enabled,
+    includesContents: book.toc_enabled,
+  }), [book, chapters, cover.enabled, book.toc_enabled]);
   const browserPageCount = browserPagination?.interiorPageCount ?? 0;
-  const paginationProof = useMemo(() => readBookPaginationProof(book, chapters), [book, chapters]);
+  const paginationProof = useMemo(() => readBookPaginationProof(book, chapters, {
+    includesCover: cover.enabled,
+    includesContents: book.toc_enabled,
+  }), [book, chapters, cover.enabled, book.toc_enabled]);
   const verifiedPageCount = paginationProof?.interiorPageCount ?? 0;
   const coverChapter = chapters.find((chapter) => chapter.chapter_kind === "cover") ?? null;
   const designPanel: Exclude<CoverPanel, "wrap"> = panel === "wrap" ? "front" : panel;
