@@ -144,6 +144,27 @@ before making a separate title design. **Role default** returns to the base titl
 style. Creating or duplicating a title preset saves its assignment and definition
 in one layout update.
 
+## Markdown manuscript import
+
+**Import Markdown** in the Books Studio library accepts the parent directory
+containing five `book-1-` through `book-5-` folders. It reads only Markdown files
+directly inside those five folders, using `00-front-matter.md`, ordered chapter
+files, and `99-back-matter.md`; it does not recurse into adjacent documentation
+or notes. If `etuge/EAE.png` is present in the selected parent directory, the
+portrait is embedded in each imported About the Author section.
+
+The importer maps front matter, story sections and back matter to Books Studio
+chapter kinds, keeps the source prose and inline Markdown, removes the arithmetic,
+year and POV suffix from chapter headings, and drops redundant terminal “End of
+Chapter” labels. Chapter titles display separately from their generated chapter
+number. Existing opening block quotes are preserved; chapters without one receive
+a new short epigraph. Chapter openers
+use a centered small uppercase number, centered small-caps title, a centered
+flourish, an epigraph and a three-line drop cap on the first prose paragraph.
+Imported books use 6 × 9 trim, a white page, black text, and publication year
+2026. A matching title already in the library is updated section by section;
+additional existing sections are retained.
+
 Titles remain plain text in `chapters.title`, separate from body Markdown. Their
 textarea wraps and grows with the title and page width. Paragraph controls cover
 indents, spacing, alignment, leading, tabs and pagination; character controls,

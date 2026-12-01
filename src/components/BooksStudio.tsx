@@ -28,12 +28,14 @@ import {
 import type { ManuscriptDestination, ManuscriptLocation } from "../lib/bookManuscriptNavigation";
 import type { Book, Chapter, ChapterKind } from "../lib/types";
 import { layoutForBook, sectionLayoutOverrideJson, sectionPageMasterLayout, titleStyleForLayout, type BookLayout } from "../lib/bookLayout";
+import { parseMarkdownBookFolder, type ImportedMarkdownBook } from "../lib/bookMarkdownImport";
 import {
   buildBookToc,
   orderBookChapters,
 } from "../lib/bookToc";
 import {
   STATUS_OPTIONS,
+  bookInputFromBook,
   bookChromeValues,
   chapterKindLabel,
   defaultChapterTitle,
@@ -248,14 +250,15 @@ export function manuscriptStyle(book: Book): CSSProperties {
     [`--book-${role}-break-before`, style.breakBefore ? "page" : "auto"],
   ]));
   const pageColor = layout.pageColor || "#ffffff";
+  const explicitBlackInk = layout.typography.paragraph.color.toLocaleLowerCase() === "#000000";
   const lightPage = pageLuminance(pageColor) > 0.55;
   const [trimWidth = 6, trimHeight = 9] = (book.trim_size || "6x9").split("x").map((value) => Number(value) || 0);
   return {
     "--book-trim-width": String(trimWidth || 6),
     "--book-trim-height": String(trimHeight || 9),
     "--book-paper": pageColor,
-    "--book-ink": lightPage ? "#29231e" : "#f3e9dc",
-    "--book-muted": lightPage ? "#817970" : "#a99d91",
+    "--book-ink": explicitBlackInk ? "#000000" : lightPage ? "#29231e" : "#f3e9dc",
+    "--book-muted": explicitBlackInk ? "#000000" : lightPage ? "#817970" : "#a99d91",
     "--document-accent": layout.accentColor || "#a56b3e",
     "--document-accent-soft": colorWithAlpha(layout.accentColor || "#a56b3e", 0.12),
     "--book-font": fontCss(book.font_family),
@@ -587,7 +590,7 @@ export async function runBookBatchExport(books: Book[], bookIds: number[], forma
   return { format, directory, results };
 }
 
-export function LibraryScreen({ books, selectedBookId, creating, deletingBookId, onNew, onOpen, onOpenScreen, onDelete, onBatchExport }: { books: Book[]; selectedBookId: number | null; creating: boolean; deletingBookId: number | null; onNew: () => void; onOpen: (id: number) => void; onOpenScreen: (id: number, screen: StudioScreen) => void; onDelete: (book: Book) => void; onBatchExport?: (bookIds: number[], format: BookExportFormat) => Promise<BookBatchExportReport | null> }) {
+export function LibraryScreen({ books, selectedBookId, creating, deletingBookId, onNew, onOpenMarkdownImport, onOpen, onOpenScreen, onDelete, onBatchExport }: { books: Book[]; selectedBookId: number | null; creating: boolean; deletingBookId: number | null; onNew: () => void; onOpenMarkdownImport?: () => void; onOpen: (id: number) => void; onOpenScreen: (id: number, screen: StudioScreen) => void; onDelete: (book: Book) => void; onBatchExport?: (bookIds: number[], format: BookExportFormat) => Promise<BookBatchExportReport | null> }) {
   const [menuBookId, setMenuBookId] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<LibraryStatusFilter>("all");
@@ -668,7 +671,10 @@ export function LibraryScreen({ books, selectedBookId, creating, deletingBookId,
           <h1>A room for the<br /><em>long sentence.</em></h1>
           <p>Shape an idea into a manuscript, one considered page at a time.</p>
         </div>
-        <button className="books-primary-action" onClick={onNew} disabled={creating}><Plus size={16} /> {creating ? "Creating…" : "New manuscript"}</button>
+        <div className="books-hero-actions">
+          {onOpenMarkdownImport && <button className="books-new-cancel books-hero-import" onClick={onOpenMarkdownImport}><BookOpen size={14} /> Import Markdown</button>}
+          <button className="books-primary-action" onClick={onNew} disabled={creating}><Plus size={16} /> {creating ? "Creating…" : "New manuscript"}</button>
+        </div>
       </div>
       <div className="books-section-heading">
         <div><span className="books-eyebrow">Your shelf</span><h2>Manuscripts</h2></div>
@@ -777,6 +783,37 @@ export function LibraryScreen({ books, selectedBookId, creating, deletingBookId,
   );
 }
 
+function MarkdownImportDialog({ books, hasAuthorPhoto, busy, onClose, onImport }: { books: ImportedMarkdownBook[]; hasAuthorPhoto: boolean; busy: boolean; onClose: () => void; onImport: () => void }) {
+  if (!books.length) return null;
+  const totalSections = books.reduce((sum, book) => sum + book.sections.length, 0);
+  const existingTitles = new Set(useBooks.getState().books.map((book) => book.title.trim().toLocaleLowerCase()));
+  return (
+    <div className="modal-overlay books-markdown-import-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section className="books-markdown-import-dialog" role="dialog" aria-modal="true" aria-labelledby="books-markdown-import-title" aria-busy={busy}>
+        <div className="books-markdown-import-head">
+          <div>
+            <span className="books-eyebrow"><BookOpen size={13} /> Books Studio import</span>
+            <h2 id="books-markdown-import-title">Prepare the five manuscripts.</h2>
+            <p>The Markdown prose will be carried into Books Studio. Chapter heading metadata will be removed, and original chapter quotes will be kept. A new short quote is added only where a chapter has no opening quote.</p>
+          </div>
+          <button className="books-new-close" onClick={onClose} disabled={busy} aria-label="Close Markdown import"><X size={15} /></button>
+        </div>
+        <div className="books-markdown-import-summary"><strong>{books.length} books · {totalSections} complete sections</strong><span>6 × 9 in · white pages · black text · 2026</span></div>
+        <div className="books-markdown-import-list" role="list" aria-label="Manuscripts to import">
+          {books.map((book) => (
+            <div key={book.input.title} className="books-markdown-import-book" role="listitem">
+              <span className="books-markdown-import-number">{book.sourceFolder.match(/^book-(\d)/)?.[1] ?? "•"}</span>
+              <span className="books-markdown-import-copy"><strong>{book.input.title}</strong><small>{book.sections.length} sections · {book.wordCount.toLocaleString()} words · {existingTitles.has(book.input.title.trim().toLocaleLowerCase()) ? "Update existing draft" : "Create manuscript"}</small></span>
+            </div>
+          ))}
+        </div>
+        <p className={`books-markdown-import-photo ${hasAuthorPhoto ? "ready" : "missing"}`} role="status">{hasAuthorPhoto ? "Etuge Anselm E.’s portrait will be placed in each About the Author section." : "Author portrait not found at etuge/EAE.png; the About the Author text will still be imported."}</p>
+        <div className="books-markdown-import-foot"><button className="books-new-cancel" onClick={onClose} disabled={busy}>Cancel</button><button className="books-primary-action" onClick={onImport} disabled={busy}><BookOpen size={14} /> {busy ? "Formatting manuscripts…" : `Import ${books.length} manuscripts`}</button></div>
+      </section>
+    </div>
+  );
+}
+
 export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, onNotesAction }: { openNewBookRequest?: number; onNewBookRequestHandled?: () => void; onNotesAction: (action: BooksNotesAction) => void }) {
   const books = useBooks((state) => state.books);
   const chapters = useBooks((state) => state.chapters);
@@ -787,6 +824,8 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
   const init = useBooks((state) => state.init);
   const deleteBook = useBooks((state) => state.deleteBook);
   const createChapter = useBooks((state) => state.createChapter);
+  const createBookAction = useBooks((state) => state.createBook);
+  const updateBookAction = useBooks((state) => state.updateBook);
   const selectBook = useBooks((state) => state.selectBook);
   const selectChapter = useBooks((state) => state.selectChapter);
   const sidebarCollapsed = useWorkspace((state) => state.booksSidebarCollapsed);
@@ -801,6 +840,9 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
   const [newBookOpen, setNewBookOpen] = useState(false);
   const [contentsOpen, setContentsOpen] = useState(false);
   const [creatingBook, setCreatingBook] = useState(false);
+  const [markdownImportPreview, setMarkdownImportPreview] = useState<ImportedMarkdownBook[]>([]);
+  const [markdownImportHasPhoto, setMarkdownImportHasPhoto] = useState(false);
+  const [markdownImportBusy, setMarkdownImportBusy] = useState(false);
   const [deletingBookId, setDeletingBookId] = useState<number | null>(null);
   const [shelfOpen, setShelfOpen] = useState(true);
   const [editorFocusMode, setEditorFocusMode] = useState(false);
@@ -863,6 +905,109 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
   const newBook = () => {
     if (creatingBook) return;
     setNewBookOpen(true);
+  };
+  const openMarkdownImport = async () => {
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        title: "Choose the folder containing the five book folders",
+        defaultPath: "/Users/dakid/booksdraft/the veil",
+      });
+      if (!selected || Array.isArray(selected)) return;
+      const [{ readDir, readFile, readTextFile }, { join }] = await Promise.all([
+        import("@tauri-apps/plugin-fs"),
+        import("@tauri-apps/api/path"),
+      ]);
+      const entries = await readDir(selected);
+      const folders = entries
+        .filter((entry) => entry.isDirectory && /^book-[1-5]-/i.test(entry.name ?? ""))
+        .sort((left, right) => (left.name ?? "").localeCompare(right.name ?? "", undefined, { numeric: true }));
+      if (folders.length !== 5) throw new Error(`Expected five book-* folders in the selected directory; found ${folders.length}.`);
+
+      let authorPhoto: string | null = null;
+      try {
+        const photoBytes = await readFile(await join(selected, "etuge", "EAE.png"));
+        let binary = "";
+        for (let offset = 0; offset < photoBytes.length; offset += 0x8000) {
+          binary += String.fromCharCode(...photoBytes.subarray(offset, offset + 0x8000));
+        }
+        authorPhoto = `data:image/png;base64,${btoa(binary)}`;
+      } catch {
+        authorPhoto = null;
+      }
+
+      const imported = await Promise.all(folders.map(async (folder) => {
+        const folderName = folder.name ?? "";
+        const folderPath = await join(selected, folderName);
+        const markdownEntries = (await readDir(folderPath))
+          .filter((entry) => entry.isFile && /\.md$/i.test(entry.name ?? ""))
+          .sort((left, right) => (left.name ?? "").localeCompare(right.name ?? "", undefined, { numeric: true }));
+        const files = await Promise.all(markdownEntries.map(async (entry) => ({
+          name: entry.name ?? "",
+          content: await readTextFile(await join(folderPath, entry.name ?? "")),
+        })));
+        return parseMarkdownBookFolder(folderName, files, authorPhoto);
+      }));
+      setMarkdownImportHasPhoto(Boolean(authorPhoto));
+      setMarkdownImportPreview(imported);
+    } catch (error) {
+      notify("error", "Markdown import could not be prepared", error instanceof Error ? error.message : String(error));
+    }
+  };
+  const importMarkdownBooks = async () => {
+    if (markdownImportBusy || markdownImportPreview.length !== 5) return;
+    setMarkdownImportBusy(true);
+    let firstBookId: number | null = null;
+    try {
+      for (const importedBook of markdownImportPreview) {
+        const currentBooks = useBooks.getState().books;
+        const existing = currentBooks.find((book) => book.title.trim().toLocaleLowerCase() === importedBook.input.title.trim().toLocaleLowerCase());
+        let bookId: number;
+        if (existing) {
+          await updateBookAction(existing.id, { ...bookInputFromBook(existing), ...importedBook.input });
+          bookId = existing.id;
+        } else {
+          const created = await createBookAction(importedBook.input);
+          bookId = created.id;
+        }
+        if (firstBookId === null) firstBookId = bookId;
+        const existingSections = await api.listChapters(bookId);
+        for (let index = 0; index < importedBook.sections.length; index += 1) {
+          const section = importedBook.sections[index];
+          const current = existingSections[index];
+          if (current) {
+            await api.updateChapter(current.id, section.title, section.content, section.chapterKind, section.tocInclude, []);
+          } else {
+            await api.createChapter(bookId, {
+              title: section.title,
+              content: section.content,
+              chapterKind: section.chapterKind,
+              tocInclude: section.tocInclude,
+              tocHeadingExclusions: [],
+            });
+          }
+        }
+      }
+      if (firstBookId !== null) {
+        await useBooks.getState().refresh();
+        await selectBook(firstBookId);
+        const firstBook = useBooks.getState().books.find((book) => book.id === firstBookId);
+        if (firstBook) {
+          const tabState = useBookTabs.getState();
+          const tab = tabState.openBook(firstBook.id, firstBook.title);
+          tabState.setScreen(tab.id, "manuscript");
+          setScreen("manuscript");
+        }
+      }
+      setMarkdownImportPreview([]);
+      notify("success", "Five manuscripts imported", "All Markdown sections are in Books Studio with consistent 6 × 9 formatting.");
+    } catch (error) {
+      notify("error", "Markdown import stopped", error instanceof Error ? error.message : String(error));
+    } finally {
+      setMarkdownImportBusy(false);
+    }
   };
   const createBook = async (template: BookTemplateId, title: string, selectedSectionIds: string[]) => {
     if (creatingBook) return;
@@ -1071,7 +1216,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
        <main className="books-main">
          {screen !== "manuscript" && screen !== "cover" && <div className="books-main-header"><div className="books-breadcrumb"><button onClick={() => switchScreen("library")}>Books Studio</button>{selectedBook && <><ChevronRight size={13} /><strong>{selectedBook.title || "Untitled manuscript"}</strong></>}</div>{selectedBook && <div className="books-header-actions"><span className={`book-status-pill ${selectedBook.status}`}>{selectedBook.status.replace("revising", "in revision")}</span><button className="books-header-icon" onClick={() => switchScreen("settings")} title="Book settings" aria-label="Book settings"><Settings2 size={15} /></button></div>}</div>}
             {!selectedBook && screen !== "library" ? <div className="books-no-selection"><ArrowLeft size={20} /><h2>Choose a manuscript first.</h2><button className="books-primary-action" onClick={() => switchScreen("library")}>Back to library</button></div>
-              : screen === "library" ? <LibraryScreen books={books} selectedBookId={selectedBookId} creating={creatingBook} deletingBookId={deletingBookId} onNew={() => void newBook()} onOpen={(id) => void openBook(id)} onOpenScreen={(id, next) => void openBookScreen(id, next)} onDelete={(book) => void removeBook(book)} onBatchExport={(ids, format) => runBookBatchExport(books, ids, format)} />
+              : screen === "library" ? <LibraryScreen books={books} selectedBookId={selectedBookId} creating={creatingBook} deletingBookId={deletingBookId} onNew={() => void newBook()} onOpenMarkdownImport={() => void openMarkdownImport()} onOpen={(id) => void openBook(id)} onOpenScreen={(id, next) => void openBookScreen(id, next)} onDelete={(book) => void removeBook(book)} onBatchExport={(ids, format) => runBookBatchExport(books, ids, format)} />
               : selectedBook && screen === "manuscript" ? <ManuscriptScreen book={selectedBook} chapters={orderedChapters} activeChapter={activeChapter} focusMode={editorFocusMode} onFocusModeChange={setEditorFocusMode} onOpenOutline={() => switchScreen("outline")} onOpenSettings={() => switchScreen("settings")} onOpenScreen={switchScreen} onOpenBook={(id) => void openBook(id)} onNotesAction={onNotesAction} onNewChapter={() => void newChapter()} onNavigateSection={navigateSection} onOpenChapter={openChapter} location={manuscriptLocation} onLocationHandled={() => setManuscriptLocation(undefined)} onOpenPlan={() => switchScreen("plan")} onOpenExport={() => switchScreen("export")} onOpenContents={openContents} />
               : selectedBook && screen === "cover" ? <CoverScreen book={selectedBook} chapters={orderedChapters} onOpenChapter={openChapter} onNavigate={switchScreen} />
               : selectedBook && screen === "outline" ? <OutlineScreen book={selectedBook} chapters={chapters} onNewChapter={(kind) => void newChapter(kind)} onOpenMatter={openMatter} onOpenChapter={openChapter} onOpenContents={openContents} />
@@ -1083,6 +1228,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
           {selectedBook && screen !== "export" && <PrintBook book={selectedBook} chapters={chapters} toc={selectedToc} />}
            <BooksCommandPalette open={commandOpen} bookTitle={selectedBook ? (selectedBook.title || "Untitled manuscript") : undefined} chapters={orderedChapters} onClose={() => setCommandOpen(false)} onNavigate={requestScreen} onNewChapter={(kind) => void newChapter(kind)} onOpenChapter={requestChapter} onOpenContents={openContents} />
            <NewManuscriptDialog open={newBookOpen} creating={creatingBook} onClose={() => setNewBookOpen(false)} onCreate={(template, title, selectedSectionIds) => void createBook(template, title, selectedSectionIds)} />
+           <MarkdownImportDialog books={markdownImportPreview} hasAuthorPhoto={markdownImportHasPhoto} busy={markdownImportBusy} onClose={() => setMarkdownImportPreview([])} onImport={() => void importMarkdownBooks()} />
            {selectedBook && <BooksContentsModal book={selectedBook} chapters={chapters} open={contentsOpen} onClose={() => setContentsOpen(false)} onOpenOutline={() => { setContentsOpen(false); switchScreen("outline"); }} onOpenChapter={(id) => { setContentsOpen(false); openChapter(id); }} />}
            {confirmation.dialog}
      </div>

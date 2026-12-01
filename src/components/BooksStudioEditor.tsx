@@ -70,6 +70,7 @@ import { ChapterWorkflowPopover } from "./BookWorkflowControls";
 import { registerBookStudioCloseTask } from "../lib/bookStudioClose";
 import { htmlToMarkdown } from "../lib/richtext";
 import { useBooks } from "../store/books";
+import { hasStyledChapterOpening } from "../lib/bookMarkdownImport";
 import type { BookTabScreen } from "../store/bookTabs";
 import { isBooksNotesAction, type BooksNotesAction } from "../lib/workspaceActions";
 import { useWorkspace } from "../store/workspace";
@@ -999,6 +1000,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   const [pendingCanvasFocus, setPendingCanvasFocus] = useState<{ start: number; cursor: number } | null>(null);
   const [title, setTitle] = useState(activeChapter?.title ?? "");
   const [content, setContent] = useState(activeChapter?.content ?? "");
+  const hideSectionTitleInCanvas = hasStyledChapterOpening(content);
   const navigationChapters = useMemo(() => chapters.map((chapter) => chapter.id === activeChapter?.id ? { ...chapter, title, content } : chapter), [chapters, activeChapter?.id, title, content]);
   const activePageSection = useMemo(() => buildBookFlatPlan(book, navigationChapters).sections.find((section) => section.chapterId === activeChapter?.id) ?? null, [book, navigationChapters, activeChapter?.id]);
   const freeLayout = chapterUsesFreeLayout(content);
@@ -3092,7 +3094,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
                           {activeChrome.header.some(Boolean) && <div className="books-page-chrome-row header">{activeChrome.header.map((slot, index) => <span key={`spread-header-${index}`}>{slot}</span>)}</div>}
                           {activeChrome.footer.some(Boolean) && <div className="books-page-chrome-row footer">{activeChrome.footer.map((slot, index) => <span key={`spread-footer-${index}`}>{slot}</span>)}</div>}
                         </div>}
-                        <div className={`books-chapter-heading-row ${textStyleClasses(titleStyle)}`} style={textStyleVars(titleStyle)}><textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" /></div>
+                        <div className={`books-chapter-heading-row ${hideSectionTitleInCanvas ? "books-chapter-heading-hidden" : ""} ${textStyleClasses(titleStyle)}`} style={textStyleVars(titleStyle)}><textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" /></div>
                         {manuscriptBody}
                       </div>
                     </div>
@@ -3103,7 +3105,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
                         {activeChrome.header.some(Boolean) && <div className="books-page-chrome-row header">{activeChrome.header.map((slot, index) => <span key={`header-${index}`}>{slot}</span>)}</div>}
                         {activeChrome.footer.some(Boolean) && <div className="books-page-chrome-row footer">{activeChrome.footer.map((slot, index) => <span key={`footer-${index}`}>{slot}</span>)}</div>}
                       </div>}
-                      <div className={`books-chapter-heading-row ${textStyleClasses(titleStyle)}`} style={textStyleVars(titleStyle)}><textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" /></div>
+                      <div className={`books-chapter-heading-row ${hideSectionTitleInCanvas ? "books-chapter-heading-hidden" : ""} ${textStyleClasses(titleStyle)}`} style={textStyleVars(titleStyle)}><textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" /></div>
                       {manuscriptBody}
                     </div>
                   )}
