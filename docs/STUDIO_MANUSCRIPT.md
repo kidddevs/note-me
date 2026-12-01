@@ -207,6 +207,11 @@ shading, borders, bullets, columns, and heading/quote roles remain visible
 while the writer types. Drop-cap openings use start alignment so a floated
 initial cannot introduce stretched word gaps through justification.
 
+Pressing Enter inside a heading inserts a soft line break in that same heading
+block, so a title such as `The Veil Speaks` followed by `(before Chapter 1)`
+stays together. Enter in ordinary prose still creates a new canvas paragraph;
+Shift+Enter remains the soft-break shortcut for prose.
+
 `estimateBookPagination(book, chapters)` turns the selected trim, page margins,
 body leading, columns, generated contents, and section-level overrides into an
 interior-page planning estimate for Export Studio. It intentionally does not

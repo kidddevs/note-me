@@ -419,7 +419,12 @@ function CanvasTextBlock({ block, index, width, left, freeY, layer, height, full
   const normalizeMarkdown = (value: string) => value.replace(/\u200B/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   const commitEditor = (target: HTMLDivElement) => {
     const markdown = normalizeMarkdown(htmlToMarkdown(target.innerHTML));
-    onTextChange(block, markdown || EMPTY_CANVAS_PARAGRAPH, caretOffsetWithin(target), caretOffsetWithin(target));
+    const editable = block.level
+      ? markdown.replace(/^\s*#{1,6}\s+/, "")
+      : block.role === "quote"
+        ? markdown.replace(/^\s*>\s?/gm, "")
+        : markdown;
+    onTextChange(block, editable || EMPTY_CANVAS_PARAGRAPH, caretOffsetWithin(target), caretOffsetWithin(target));
   };
   const splitAtCaret = (target: HTMLDivElement) => {
     const selection = window.getSelection();
@@ -493,6 +498,21 @@ function CanvasTextBlock({ block, index, width, left, freeY, layer, height, full
       onClick={(event) => onTextSelection(block, event.currentTarget)}
       onBlur={() => setEditing(false)}
       onKeyDown={(event) => {
+        if (event.key === "Enter" && block.level && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          event.preventDefault();
+          const selection = window.getSelection();
+          if (!selection || selection.rangeCount === 0 || !editor.current?.contains(selection.anchorNode) || !editor.current?.contains(selection.focusNode)) return;
+          const range = selection.getRangeAt(0);
+          range.deleteContents();
+          const lineBreak = document.createTextNode("\u2028");
+          range.insertNode(lineBreak);
+          range.setStartAfter(lineBreak);
+          range.collapse(true);
+          selection.removeAllRanges();
+          selection.addRange(range);
+          commitEditor(event.currentTarget);
+          return;
+        }
         if (event.key === "Enter" && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
           event.preventDefault();
           const split = splitAtCaret(event.currentTarget);

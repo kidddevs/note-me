@@ -4883,6 +4883,18 @@ textarea:focus-visible,
 .books-canvas-text-editor .book-heading-5 { font-family: var(--book-heading5-font); font-size: var(--book-heading5-size); font-weight: var(--book-heading5-weight); font-style: var(--book-heading5-style); letter-spacing: var(--book-heading5-letter-spacing); line-height: var(--book-heading5-line-height); text-align: var(--book-heading5-align); }
 .books-canvas-text-preview .book-heading-6,
 .books-canvas-text-editor .book-heading-6 { font-family: var(--book-heading6-font); font-size: var(--book-heading6-size); font-weight: var(--book-heading6-weight); font-style: var(--book-heading6-style); letter-spacing: var(--book-heading6-letter-spacing); line-height: var(--book-heading6-line-height); text-align: var(--book-heading6-align); }
+.books-canvas-text-preview .book-heading-1,
+.books-canvas-text-editor .book-heading-1,
+.books-canvas-text-preview .book-heading-2,
+.books-canvas-text-editor .book-heading-2,
+.books-canvas-text-preview .book-heading-3,
+.books-canvas-text-editor .book-heading-3,
+.books-canvas-text-preview .book-heading-4,
+.books-canvas-text-editor .book-heading-4,
+.books-canvas-text-preview .book-heading-5,
+.books-canvas-text-editor .book-heading-5,
+.books-canvas-text-preview .book-heading-6,
+.books-canvas-text-editor .book-heading-6 { white-space: pre-wrap; }
 .books-canvas-text-preview .book-quote,
 .books-canvas-text-editor .book-quote { margin: 0 0 var(--book-quote-space-after); padding-right: var(--book-quote-right-indent); padding-left: var(--book-quote-left-indent); text-indent: var(--book-quote-first-line-indent); font-family: var(--book-quote-font); font-size: var(--book-quote-size); font-weight: var(--book-quote-weight); font-style: var(--book-quote-style); letter-spacing: var(--book-quote-letter-spacing); line-height: var(--book-quote-line-height); text-align: var(--book-quote-align); }
 .books-canvas-text-preview .book-paragraph,

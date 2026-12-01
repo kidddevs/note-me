@@ -678,6 +678,20 @@ test("canvas paragraph breaks split blocks, keep styles, and create a typing tar
   assert.deepEqual(canvasBlocks(removed.source).map((part) => part.display), ["Alpha", "gamma"]);
 });
 
+test("heading line breaks stay inside one canvas block", () => {
+  const source = "## The Veil Speaks\u2028(before Chapter 1)";
+  const blocks = canvasBlocks(source);
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].role, "heading2");
+  assert.equal(blocks[0].display, "The Veil Speaks\u2028(before Chapter 1)");
+
+  const html = markdownToHtml(source);
+  assert.equal((html.match(/<h2\b/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /<p\b/);
+  assert.match(html, /The Veil Speaks/);
+  assert.match(html, /before Chapter 1/);
+});
+
 test("structured canvas insertion keeps rich blocks and prose on separate lines", () => {
   const block = ":::chart\n{\"type\":\"bar\",\"title\":\"Signals\"}\n:::";
   const content = "## The coast remembers\n\nAn archive of places.";
