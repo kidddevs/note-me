@@ -4585,7 +4585,8 @@ textarea:focus-visible,
   pointer-events: none;
 }
 .books-page-sheet.show-baseline-grid > .books-chapter-heading-row,
-.books-page-sheet.show-baseline-grid > .books-canvas-host { position: relative; z-index: 1; }
+.books-page-sheet.show-baseline-grid > .books-canvas-host,
+.books-page-sheet.show-baseline-grid > .books-flow-page-body { position: relative; z-index: 1; }
 .books-page-sheet {
   --page-inch: calc(100cqw / var(--book-trim-width, 6));
   --book-trim-aspect: 6 / 9;
@@ -4763,6 +4764,11 @@ textarea:focus-visible,
 .manuscript-editor { flex: 1; min-height: 340px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--book-ink); font-family: var(--book-font); font-size: var(--book-font-size); line-height: var(--book-line-height); resize: none; tab-size: 4; }
 .manuscript-editor::placeholder { color: var(--book-muted); opacity: .7; }
 .books-canvas-host { flex: 1; min-height: 340px; }
+.books-canvas-host-flow { flex: 0 0 auto; min-height: 0; width: 100%; }
+.books-manuscript-pages { display: flex; width: 100%; min-height: 340px; flex-direction: column; gap: 28px; color: var(--book-ink); font-family: var(--book-paragraph-font, var(--book-font)); font-size: var(--book-paragraph-size, var(--book-font-size)); line-height: var(--book-paragraph-line-height, var(--book-line-height)); }
+.books-manuscript-pages > .books-page-sheet { flex: 0 0 auto; }
+.books-flow-page-body { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.books-flow-page-body > .books-manuscript-canvas { min-height: 0; flex: 1; }
 .books-manuscript-canvas { display: flex; min-height: 340px; flex-direction: column; gap: 1.15em; padding-top: 12px; color: var(--book-ink); container-type: inline-size; font-family: var(--book-paragraph-font, var(--book-font)); font-size: var(--book-paragraph-size, var(--book-font-size)); line-height: var(--book-paragraph-line-height, var(--book-line-height)); }
 .books-canvas-page-break { display: flex; align-items: center; gap: 9px; min-height: 22px; margin: 4px 0 2px; color: var(--book-accent); font-family: var(--font); font-size: 8px; font-weight: 700; letter-spacing: .12em; line-height: 1; text-transform: uppercase; }
 .books-canvas-page-break::before,

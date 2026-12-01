@@ -136,6 +136,14 @@ keep the same physical page ratio on both facing pages. The shared trim parser
 also keeps the canvas, rulers, print CSS, and publishing previews on the same
 fallback dimensions when a legacy or malformed trim value is encountered.
 
+Long Flow-mode sections now render as a vertical stack of physical paper sheets.
+The first sheet carries the section title and running furniture; measured block
+overflow moves to continuation sheets that reuse the saved trim, paper pattern,
+guides, margins and typography. Free-layout sections and opening spreads retain
+their existing dedicated canvas behavior. The editor stack is a visual writing
+aid; Export Studio and the target print/consumer engine remain authoritative for
+final line wrapping and pagination.
+
 Focus the section title to open its **Paragraph style** picker. Titles can use,
 create, rename, duplicate and delete presets from the same library as body text.
 The assignment applies to titles throughout the book. Editing a linked preset

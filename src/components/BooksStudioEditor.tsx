@@ -472,7 +472,7 @@ function CanvasTextBlock({ block, index, width, left, freeY, layer, height, full
     });
   }, [editing]);
   const beginEditing = () => setEditing(true);
-  return <div className={`books-canvas-text-block align-${block.presentation.align} ${selected ? "selected" : ""} ${moving ? "is-moving" : ""} ${block.presentation.bleed ? "bleed" : ""} ${height !== undefined ? "fixed-height" : ""} ${textStyleClasses(style)}`} style={{ ...canvasBlockStyle(width, left, freeY, moving, layer, height), ...textStyleVars(style) }} data-canvas-block data-block-start={block.start} onContextMenu={(event) => onContextMenu(event, block)} onPointerDown={(event) => {
+  return <div className={`books-canvas-text-block align-${block.presentation.align} ${selected ? "selected" : ""} ${moving ? "is-moving" : ""} ${block.presentation.bleed ? "bleed" : ""} ${height !== undefined ? "fixed-height" : ""} ${textStyleClasses(style)}`} style={{ ...canvasBlockStyle(width, left, freeY, moving, layer, height), ...textStyleVars(style) }} data-canvas-block data-block-start={block.start} data-flow-index={index} onContextMenu={(event) => onContextMenu(event, block)} onPointerDown={(event) => {
     if ((event.target as HTMLElement).closest(".books-canvas-text-preview")) onMoveStart(event, block);
   }}>
     <CanvasMoveHandle label={label} onMoveStart={(event) => onMoveStart(event, block)} />
@@ -512,7 +512,7 @@ function CanvasPageBreakMarker() {
   return <div className="books-canvas-page-break" role="separator" aria-label="Explicit page break"><span>Page break</span></div>;
 }
 
-function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, paginationSectionId, searchMatches = [], activeFindStart, typography, paragraphStyles, freeLayout, spread = false, freeMargins, bleedLeft, bleedWidth, onSelectVisual, onTextChange, onTextSelection, onEditorKeyDown, onEditorDragOver, onEditorDrop, onEditorPaste, onResizeStart, onDeleteBlock, onInsertArtwork, onChangePresentation, onMoveRange, onMoveBlocks, onPlaceBlock, onParagraphBreak, onContextMenu, focusRequest, onFocusHandled, resizing }: {
+function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, paginationSectionId, searchMatches = [], activeFindStart, typography, paragraphStyles, freeLayout, spread = false, freeMargins, bleedLeft, bleedWidth, flowPageHeight, flowPageStyle, flowPageClassName, flowPagePrelude, flowPageDecor, flowPageRef, flowPagePointerDown, flowPageContextMenu, onSelectVisual, onTextChange, onTextSelection, onEditorKeyDown, onEditorDragOver, onEditorDrop, onEditorPaste, onResizeStart, onDeleteBlock, onInsertArtwork, onChangePresentation, onMoveRange, onMoveBlocks, onPlaceBlock, onParagraphBreak, onContextMenu, focusRequest, onFocusHandled, resizing }: {
   searchMatches?: ManuscriptMatch[];
   activeFindStart?: number;
   content: string;
@@ -524,6 +524,14 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
   paragraphStyles: BookParagraphStyle[];
   freeLayout: boolean;
   spread?: boolean;
+  flowPageHeight?: number;
+  flowPageStyle?: CSSProperties;
+  flowPageClassName?: string;
+  flowPagePrelude?: ReactNode;
+  flowPageDecor?: () => ReactNode;
+  flowPageRef?: React.RefObject<HTMLDivElement>;
+  flowPagePointerDown?: (event: React.PointerEvent<HTMLElement>) => void;
+  flowPageContextMenu?: (event: React.MouseEvent<HTMLElement>) => void;
   freeMargins: boolean;
   bleedLeft: number;
   bleedWidth: number;
@@ -557,6 +565,40 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
   const [blockDrag, setBlockDrag] = useState<{ start: number; width: number; x: number; y?: number; dropIndex: number; guideX?: number; guideY?: number; moving: boolean } | null>(null);
   const [artworkOver, setArtworkOver] = useState(false);
   const [freeHeight, setFreeHeight] = useState<number | undefined>(undefined);
+  const flowPageMode = !freeLayout && !spread && flowPageHeight !== undefined;
+  const [flowPageBreaks, setFlowPageBreaks] = useState<number[]>([]);
+  const flowPageBreaksRef = useRef<number[]>([]);
+  flowPageBreaksRef.current = flowPageBreaks;
+  const [flowPageMeasureVersion, setFlowPageMeasureVersion] = useState(0);
+
+  const explicitFlowPageBreaks = useMemo(() => {
+    if (!flowPageMode) return [];
+    const breaks: number[] = [];
+    blocks.forEach((block, index) => {
+      if (index === 0) return;
+      const previous = blocks[index - 1];
+      const previousStyle = previous?.kind === "text"
+        ? (previous.presentation.styleId ? paragraphStyles.find((item) => item.id === previous.presentation.styleId)?.style : undefined) ?? typography[previous.role ?? "paragraph"]
+        : undefined;
+      const currentStyle = block.kind === "text"
+        ? (block.presentation.styleId ? paragraphStyles.find((item) => item.id === block.presentation.styleId)?.style : undefined) ?? typography[block.role ?? "paragraph"]
+        : undefined;
+      if (currentStyle?.breakBefore || previousStyle?.breakAfter) breaks.push(index);
+    });
+    return breaks;
+  }, [blocks, flowPageMode, paragraphStyles, typography]);
+
+  const flowPageStarts = useMemo(() => {
+    if (!flowPageMode) return [0];
+    return Array.from(new Set([0, ...explicitFlowPageBreaks, ...flowPageBreaks]
+      .filter((index) => index >= 0 && index < blocks.length))).sort((a, b) => a - b);
+  }, [blocks.length, explicitFlowPageBreaks, flowPageBreaks, flowPageMode]);
+
+  const flowPageGroups = useMemo(() => flowPageStarts.map((start, pageIndex) => ({
+    pageIndex,
+    start,
+    blocks: blocks.slice(start, flowPageStarts[pageIndex + 1] ?? blocks.length).map((block, index) => ({ block, index: start + index })),
+  })), [blocks, flowPageStarts]);
 
   useEffect(() => () => {
     dragCleanupRef.current?.();
@@ -588,6 +630,48 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
       window.removeEventListener("resize", measure);
     };
   }, [freeLayout, content, typography, paragraphStyles, resizing, blockDrag]);
+
+  useLayoutEffect(() => {
+    if (!flowPageMode) {
+      if (flowPageBreaksRef.current.length) {
+        flowPageBreaksRef.current = [];
+        setFlowPageBreaks([]);
+      }
+      return;
+    }
+    const root = canvasRootRef.current;
+    if (!root) return;
+    const measure = () => {
+      const next = new Set<number>(flowPageBreaksRef.current);
+      root.querySelectorAll<HTMLElement>("[data-flow-page]").forEach((page) => {
+        const body = page.querySelector<HTMLElement>("[data-flow-page-body]");
+        if (!body) return;
+        const bodyRect = body.getBoundingClientRect();
+        let hasBlock = false;
+        let breakAdded = false;
+        page.querySelectorAll<HTMLElement>("[data-canvas-block]").forEach((element) => {
+          const index = Number(element.dataset.flowIndex);
+          const overflow = element.getBoundingClientRect().bottom > bodyRect.bottom + 1;
+          if (overflow && hasBlock && !breakAdded && Number.isFinite(index)) {
+            next.add(index);
+            breakAdded = true;
+          }
+          hasBlock = true;
+        });
+      });
+      const normalized = Array.from(next).sort((a, b) => a - b);
+      const current = flowPageBreaksRef.current;
+      if (current.length === normalized.length && current.every((value, index) => value === normalized[index])) return;
+      flowPageBreaksRef.current = normalized;
+      setFlowPageBreaks(normalized);
+    };
+    measure();
+    const onResize = () => setFlowPageMeasureVersion((value) => value + 1);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+    };
+  }, [blockDrag, content, flowPageBreaks, flowPageHeight, flowPageMeasureVersion, flowPageMode, paragraphStyles, resizing, typography]);
 
   const renderVisual = (block: CanvasBlock, liveImageHeight?: number) => {
     if (block.kind === "image" && block.image) {
@@ -819,6 +903,136 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
 
   const dropLine = (index: number) => <div key={`drop-${index}`} className={`books-canvas-drop-zone ${blockDrag?.dropIndex === index ? "active" : ""}`} aria-hidden="true"><span /></div>;
 
+  const renderBlock = (block: CanvasBlock, index: number) => {
+    const previous = blocks[index - 1];
+    const previousStyle = previous?.kind === "text"
+      ? (previous.presentation.styleId ? paragraphStyles.find((item) => item.id === previous.presentation.styleId)?.style : undefined) ?? typography[previous.role ?? "paragraph"]
+      : undefined;
+    const currentStyle = block.kind === "text"
+      ? (block.presentation.styleId ? paragraphStyles.find((item) => item.id === block.presentation.styleId)?.style : undefined) ?? typography[block.role ?? "paragraph"]
+      : undefined;
+    const explicitBreakBefore = !freeLayout && Boolean(currentStyle?.breakBefore || previousStyle?.breakAfter);
+    const selected = (groupSelected ? selectedStarts.includes(block.start) : isSelected(block)) && (block.kind !== "text" || block.source.trim().length > 0);
+    const liveResize = resizing?.start === block.start ? resizing : null;
+    const liveDrag = blockDrag?.start === block.start ? blockDrag : null;
+    const blockBleed = freeMargins && (block.kind === "image" ? Boolean(block.image?.presentation.bleed) : Boolean(block.presentation.bleed));
+    const width = liveResize?.width ?? liveDrag?.width ?? (freeLayout && blockBleed ? bleedWidth : block.presentation.width);
+    const left = liveResize ? (liveResize.x ?? richPresentationLeft({ ...block.presentation, width: liveResize.width })) : liveDrag?.x ?? (freeLayout ? (blockBleed ? bleedLeft : richPresentationLeft({ ...block.presentation, width })) : block.presentation.x);
+    const freeY = freeLayout ? liveResize?.y ?? liveDrag?.y ?? block.presentation.y ?? 0 : undefined;
+    const liveHeight = liveResize?.height;
+    const fullResize = freeLayout && (block.kind === "text" || block.kind === "image");
+    const layer = freeLayout ? block.presentation.z ?? index : undefined;
+    const moving = Boolean(liveDrag);
+    const preset = block.presentation.styleId ? paragraphStyles.find((item) => item.id === block.presentation.styleId) ?? null : null;
+    const blockTypography = block.kind === "text" && block.role ? resolvedBlockTypography(typography, block.role, preset) : typography;
+    const imageWrap = !freeLayout && block.kind === "image" ? block.image?.presentation.wrap : undefined;
+    const imageBleed = freeMargins && !freeLayout && block.kind === "image" && Boolean(block.image?.presentation.bleed);
+    const flowClasses = `${imageWrap ? `wrap-${imageWrap}` : ""} ${imageBleed ? "bleed" : ""}`;
+    return <Fragment key={`${block.start}-${index}`}>
+      {explicitBreakBefore && <CanvasPageBreakMarker />}
+      {blockDrag && !freeLayout && blockDrag.dropIndex === index && dropLine(index)}
+      {block.kind === "text" ? (
+        <CanvasTextBlock searchMatches={searchMatches} activeFindStart={activeFindStart} block={block} index={index} width={width} left={left} freeY={freeY} layer={layer} height={liveHeight ?? block.presentation.height} fullResize={fullResize} selected={selected} moving={moving} resizing={Boolean(liveResize)} typography={blockTypography} focusRequest={focusRequest?.start === block.start ? focusRequest : null} onFocusHandled={onFocusHandled} onTextChange={onTextChange} onTextSelection={onTextSelection} onEditorKeyDown={onEditorKeyDown} onResizeStart={onResizeStart} onMoveStart={beginBlockMove} onParagraphBreak={onParagraphBreak} onContextMenu={onContextMenu} />
+      ) : (
+        <div className={`books-canvas-visual ${block.kind === "image" ? "is-image" : ""} ${selected ? "selected" : ""} ${moving ? "is-moving" : ""} align-${block.presentation.align} ${block.presentation.bleed ? "bleed" : ""} ${flowClasses}`} style={{ ...canvasBlockStyle(width, left, freeY, moving, layer), ...(imageWrap ? { marginRight: imageWrap === "left" ? `${block.image?.presentation.wrapGap ?? 1.4}em` : undefined, marginLeft: imageWrap === "right" ? `${block.image?.presentation.wrapGap ?? 1.4}em` : undefined } : {}) }} role="button" tabIndex={0} data-canvas-block data-block-start={block.start} data-flow-index={index} onContextMenu={(event) => onContextMenu(event, block)} onPointerDown={(event) => beginBlockMove(event, block)} onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onSelectVisual(block, event.shiftKey || event.metaKey);
+          } else if ((event.key === "Backspace" || event.key === "Delete") && selected) {
+            event.preventDefault();
+            onDeleteBlock(block);
+          } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+            event.preventDefault();
+            const step = event.shiftKey ? 5 : 1;
+            const currentLeft = richPresentationLeft(block.presentation);
+            const nextLeft = Math.max(0, Math.min(100 - block.presentation.width, currentLeft + (event.key === "ArrowLeft" ? -step : step)));
+            onChangePresentation(block, { x: nextLeft, align: richAlignForLeft(nextLeft, block.presentation.width) });
+          } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+            event.preventDefault();
+            onMoveRange(block.start, block.end, event.key === "ArrowUp" ? -1 : 1);
+          }
+        }} aria-label={`Select ${block.kind === "image" ? "artwork" : block.kind}`}>
+          <span className="books-canvas-visual-label">{block.kind === "image" ? "Artwork" : block.kind === "table" ? "Data table" : block.kind === "chart" ? "Chart / graph" : "Callout"}</span>
+          <CanvasMoveHandle label={block.kind} onMoveStart={(event) => beginBlockMove(event, block)} />
+          {renderVisual(block, liveHeight)}
+          {selected && <><CanvasResizeHandles label={block.kind} full={fullResize} onResizeStart={(event, direction) => onResizeStart(event, block, direction)} /></>}
+          {liveResize && <span className="books-canvas-resize-badge">{roundCanvasPercent(width)}% wide{liveHeight !== undefined ? ` · ${roundCanvasPercent(liveHeight)}% tall` : ""}</span>}
+          {moving && <span className="books-canvas-move-badge">{roundCanvasPercent(left ?? 0)}% left · {roundCanvasPercent(width)}% wide</span>}
+        </div>
+      )}
+    </Fragment>;
+  };
+
+  const renderCanvasBlocks = (pageBlocks: Array<{ block: CanvasBlock; index: number }>) => <>
+    {pageBlocks.map(({ block, index }) => renderBlock(block, index))}
+  </>;
+
+  const renderCanvasTail = () => <>
+    {!freeLayout && blocks.at(-1)?.kind === "text" && (() => {
+      const last = blocks.at(-1)!;
+      const style = last.presentation.styleId ? paragraphStyles.find((item) => item.id === last.presentation.styleId)?.style : undefined;
+      return (style ?? typography[last.role ?? "paragraph"])?.breakAfter ? <CanvasPageBreakMarker /> : null;
+    })()}
+    {blockDrag && !freeLayout && blockDrag.dropIndex === blocks.length && dropLine(blocks.length)}
+    {blockDrag?.guideX !== undefined && <div className="books-canvas-snap-guide vertical" style={{ left: `${blockDrag.guideX}%` }} aria-hidden="true" />}
+    {blockDrag?.guideY !== undefined && <div className="books-canvas-snap-guide horizontal" style={{ top: `${blockDrag.guideY}cqw` }} aria-hidden="true" />}
+    {artworkOver && <div className="books-canvas-artwork-drop-hint" aria-hidden="true">Drop artwork to place it in the manuscript</div>}
+  </>;
+
+  const canvasHandlers = {
+    onDragOver: (event: React.DragEvent<HTMLElement>) => {
+      if (isArtworkDrag(event)) {
+        event.preventDefault();
+        setArtworkOver(true);
+      }
+      onEditorDragOver(event);
+    },
+    onDragLeave: (event: React.DragEvent<HTMLElement>) => {
+      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setArtworkOver(false);
+    },
+    onDrop: (event: React.DragEvent<HTMLElement>) => {
+      if (handleArtworkDrop(event)) return;
+      setArtworkOver(false);
+      onEditorDrop(event);
+    },
+    onPaste: onEditorPaste,
+  };
+
+  if (flowPageMode) {
+    return <div
+      ref={canvasRootRef}
+      className={`books-manuscript-pages ${artworkOver ? "artwork-drop" : ""}`}
+      data-pagination-role={paginationRole}
+      data-pagination-section={paginationSectionId}
+      {...canvasHandlers}
+      aria-label="Manuscript pages"
+    >
+      {flowPageGroups.map((group) => (
+        <div
+          key={`flow-page-${group.pageIndex}-${group.start}`}
+          ref={group.pageIndex === 0 ? flowPageRef : undefined}
+          className={flowPageClassName ?? "books-page-sheet"}
+          style={flowPageStyle}
+          data-flow-page
+          data-flow-page-index={group.pageIndex}
+          onPointerDown={flowPagePointerDown}
+          onContextMenu={flowPageContextMenu}
+        >
+          {flowPageDecor?.()}
+          {group.pageIndex === 0 && flowPagePrelude}
+          <div className="books-flow-page-body" data-flow-page-body>
+            <div className={`books-manuscript-canvas ${flowWrap ? "flow-wrap" : ""}`}>
+              {blockDrag && !freeLayout && blockDrag.dropIndex === group.start && dropLine(group.start)}
+              {renderCanvasBlocks(group.blocks)}
+              {group.pageIndex === flowPageGroups.length - 1 && renderCanvasTail()}
+            </div>
+          </div>
+        </div>
+      ))}
+      {artworkOver && <div className="books-canvas-artwork-drop-hint" aria-hidden="true">Drop artwork to place it in the manuscript</div>}
+    </div>;
+  }
+
   return <div
     ref={canvasRootRef}
     className={`books-manuscript-canvas ${freeLayout ? "free-layout" : ""} ${spread ? "opening-spread-canvas" : ""} ${flowWrap ? "flow-wrap" : ""} ${blockDrag ? "is-dragging" : ""} ${artworkOver ? "artwork-drop" : ""}`}
@@ -874,7 +1088,7 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
         {block.kind === "text" ? (
           <CanvasTextBlock searchMatches={searchMatches} activeFindStart={activeFindStart} block={block} index={index} width={width} left={left} freeY={freeY} layer={layer} height={liveHeight ?? block.presentation.height} fullResize={fullResize} selected={selected} moving={moving} resizing={Boolean(liveResize)} typography={blockTypography} focusRequest={focusRequest?.start === block.start ? focusRequest : null} onFocusHandled={onFocusHandled} onTextChange={onTextChange} onTextSelection={onTextSelection} onEditorKeyDown={onEditorKeyDown} onResizeStart={onResizeStart} onMoveStart={beginBlockMove} onParagraphBreak={onParagraphBreak} onContextMenu={onContextMenu} />
         ) : (
-          <div className={`books-canvas-visual ${block.kind === "image" ? "is-image" : ""} ${selected ? "selected" : ""} ${moving ? "is-moving" : ""} align-${block.presentation.align} ${block.presentation.bleed ? "bleed" : ""} ${flowClasses}`} style={{ ...canvasBlockStyle(width, left, freeY, moving, layer), ...(imageWrap ? { marginRight: imageWrap === "left" ? `${block.image?.presentation.wrapGap ?? 1.4}em` : undefined, marginLeft: imageWrap === "right" ? `${block.image?.presentation.wrapGap ?? 1.4}em` : undefined } : {}) }} role="button" tabIndex={0} data-canvas-block data-block-start={block.start} onContextMenu={(event) => onContextMenu(event, block)} onPointerDown={(event) => beginBlockMove(event, block)} onKeyDown={(event) => {
+          <div className={`books-canvas-visual ${block.kind === "image" ? "is-image" : ""} ${selected ? "selected" : ""} ${moving ? "is-moving" : ""} align-${block.presentation.align} ${block.presentation.bleed ? "bleed" : ""} ${flowClasses}`} style={{ ...canvasBlockStyle(width, left, freeY, moving, layer), ...(imageWrap ? { marginRight: imageWrap === "left" ? `${block.image?.presentation.wrapGap ?? 1.4}em` : undefined, marginLeft: imageWrap === "right" ? `${block.image?.presentation.wrapGap ?? 1.4}em` : undefined } : {}) }} role="button" tabIndex={0} data-canvas-block data-block-start={block.start} data-flow-index={index} onContextMenu={(event) => onContextMenu(event, block)} onPointerDown={(event) => beginBlockMove(event, block)} onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
               onSelectVisual(block, event.shiftKey || event.metaKey);
@@ -2844,45 +3058,6 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     : chapterIsOpeningPage(activeChapter.chapter_kind)
       ? "title"
       : chapterPageBand(activeChapter) === "story" ? "chapter" : "matter";
-  const manuscriptBody = (
-    <div ref={canvasRef} className="books-canvas-host">
-      <ManuscriptCanvas
-        content={content}
-        searchMatches={findOpen ? findMatches : undefined}
-        activeFindStart={findOpen ? findMatches[activeFindIndex]?.start : undefined}
-        selection={editorSelection}
-        selectedStarts={selectedStarts}
-        paginationRole={paginationRole}
-        paginationSectionId={`chapter:${activeChapter.id}`}
-        typography={inspectorLayout.typography}
-        paragraphStyles={inspectorLayout.paragraphStyles}
-        freeLayout={freeLayout}
-        spread={openingSpread}
-        freeMargins={inspectorLayout.freeMargins}
-        bleedLeft={bleedLeftPercent}
-        bleedWidth={bleedWidthPercent}
-        onSelectVisual={selectCanvasBlock}
-        onTextChange={updateCanvasText}
-        onTextSelection={syncCanvasSelection}
-        onEditorKeyDown={onEditorKeyDown}
-        onEditorDragOver={onEditorDragOver}
-        onEditorDrop={onEditorDrop}
-        onEditorPaste={onEditorPaste}
-        onResizeStart={startCanvasResize}
-        onDeleteBlock={(block) => confirmDeleteCanvasRange(block.start, block.end)}
-        onInsertArtwork={insertAsset}
-        onChangePresentation={changeCanvasPresentation}
-        onMoveRange={moveCanvasRange}
-        onMoveBlocks={moveCanvasBlocks}
-        onPlaceBlock={placeCanvasBlock}
-        onParagraphBreak={breakCanvasParagraph}
-        onContextMenu={openCanvasMenu}
-        focusRequest={pendingCanvasFocus}
-        onFocusHandled={() => setPendingCanvasFocus(null)}
-        resizing={canvasResize}
-      />
-    </div>
-  );
   const activeChapterIndex = chapters.findIndex((chapter) => chapter.id === activeChapter.id);
   const activeBand = chapterPageBand(activeChapter);
   const activeSectionKey = layoutSectionKey(activeBand, activeChapter.id);
@@ -2936,6 +3111,61 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     const y = ((event.clientY - rect.top) / Math.max(1, rect.width)) * 100 - 2;
     addTextBlock(x, y);
   };
+  const flowPagePrelude = <>
+    {showCanvasChrome && <div className="books-page-chrome books-canvas-page-chrome" contentEditable={false} aria-hidden="true">
+      {activeChrome.header.some(Boolean) && <div className="books-page-chrome-row header">{activeChrome.header.map((slot, index) => <span key={`flow-header-${index}`}>{slot}</span>)}</div>}
+      {activeChrome.footer.some(Boolean) && <div className="books-page-chrome-row footer">{activeChrome.footer.map((slot, index) => <span key={`flow-footer-${index}`}>{slot}</span>)}</div>}
+    </div>}
+    <div className={`books-chapter-heading-row ${hideSectionTitleInCanvas ? "books-chapter-heading-hidden" : ""} ${textStyleClasses(titleStyle)}`} style={textStyleVars(titleStyle)}><textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" /></div>
+  </>;
+  const flowPageDecor = () => showGuides ? <div className="books-page-margin-lines" aria-hidden="true"><span className="top" /><span className="right" /><span className="bottom" /><span className="left" /></div> : null;
+  const manuscriptBody = (
+    <div ref={canvasRef} className={!openingSpread && !freeLayout ? "books-canvas-host books-canvas-host-flow" : "books-canvas-host"}>
+      <ManuscriptCanvas
+        content={content}
+        searchMatches={findOpen ? findMatches : undefined}
+        activeFindStart={findOpen ? findMatches[activeFindIndex]?.start : undefined}
+        selection={editorSelection}
+        selectedStarts={selectedStarts}
+        paginationRole={paginationRole}
+        paginationSectionId={`chapter:${activeChapter.id}`}
+        typography={inspectorLayout.typography}
+        paragraphStyles={inspectorLayout.paragraphStyles}
+        freeLayout={freeLayout}
+        spread={openingSpread}
+        flowPageHeight={!openingSpread && !freeLayout ? spreadHeight : undefined}
+        flowPageStyle={pageSurfaceStyle}
+        flowPageClassName={`books-page-sheet paper-${inspectorLayout.pagePattern} ${showGuides ? "show-guides" : ""} ${inspectorLayout.baselineGrid.enabled ? "show-baseline-grid" : ""} ${inspectorLayout.freeMargins ? "free-margins" : ""}`}
+        flowPagePrelude={flowPagePrelude}
+        flowPageDecor={flowPageDecor}
+        flowPageRef={pageSheetRef}
+        flowPagePointerDown={handlePagePointerDown}
+        flowPageContextMenu={handlePageContextMenu}
+        freeMargins={inspectorLayout.freeMargins}
+        bleedLeft={bleedLeftPercent}
+        bleedWidth={bleedWidthPercent}
+        onSelectVisual={selectCanvasBlock}
+        onTextChange={updateCanvasText}
+        onTextSelection={syncCanvasSelection}
+        onEditorKeyDown={onEditorKeyDown}
+        onEditorDragOver={onEditorDragOver}
+        onEditorDrop={onEditorDrop}
+        onEditorPaste={onEditorPaste}
+        onResizeStart={startCanvasResize}
+        onDeleteBlock={(block) => confirmDeleteCanvasRange(block.start, block.end)}
+        onInsertArtwork={insertAsset}
+        onChangePresentation={changeCanvasPresentation}
+        onMoveRange={moveCanvasRange}
+        onMoveBlocks={moveCanvasBlocks}
+        onPlaceBlock={placeCanvasBlock}
+        onParagraphBreak={breakCanvasParagraph}
+        onContextMenu={openCanvasMenu}
+        focusRequest={pendingCanvasFocus}
+        onFocusHandled={() => setPendingCanvasFocus(null)}
+        resizing={canvasResize}
+      />
+    </div>
+  );
   return (
     <>
     <ManuscriptNavigator open={navigatorOpen} mode={navigatorMode} onModeChange={setNavigatorMode} chapters={navigationChapters} activeChapterId={activeChapter.id} onOpen={(id, destination) => leaveEditor(() => onOpenChapter(id, destination))} onPlan={() => leaveEditor(onOpenPlan)} onExport={() => leaveEditor(onOpenExport)} onClose={() => setNavigatorOpen(false)} />
@@ -3098,8 +3328,8 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
                         {manuscriptBody}
                       </div>
                     </div>
-                  ) : (
-                    <div ref={pageSheetRef} className={`books-page-sheet paper-${inspectorLayout.pagePattern} ${showGuides ? "show-guides" : ""} ${inspectorLayout.baselineGrid.enabled ? "show-baseline-grid" : ""} ${freeLayout ? "free-layout" : ""} ${inspectorLayout.freeMargins ? "free-margins" : ""}`} style={pageSurfaceStyle} onPointerDown={handlePagePointerDown} onContextMenu={handlePageContextMenu} onDoubleClick={handlePageDoubleClick}>
+                  ) : freeLayout ? (
+                    <div ref={pageSheetRef} className={`books-page-sheet paper-${inspectorLayout.pagePattern} ${showGuides ? "show-guides" : ""} ${inspectorLayout.baselineGrid.enabled ? "show-baseline-grid" : ""} free-layout ${inspectorLayout.freeMargins ? "free-margins" : ""}`} style={pageSurfaceStyle} onPointerDown={handlePagePointerDown} onContextMenu={handlePageContextMenu} onDoubleClick={handlePageDoubleClick}>
                       {showGuides && <div className="books-page-margin-lines" aria-hidden="true"><span className="top" /><span className="right" /><span className="bottom" /><span className="left" /></div>}
                       {showCanvasChrome && <div className="books-page-chrome books-canvas-page-chrome" contentEditable={false} aria-hidden="true">
                         {activeChrome.header.some(Boolean) && <div className="books-page-chrome-row header">{activeChrome.header.map((slot, index) => <span key={`header-${index}`}>{slot}</span>)}</div>}
@@ -3108,7 +3338,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
                       <div className={`books-chapter-heading-row ${hideSectionTitleInCanvas ? "books-chapter-heading-hidden" : ""} ${textStyleClasses(titleStyle)}`} style={textStyleVars(titleStyle)}><textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" /></div>
                       {manuscriptBody}
                     </div>
-                  )}
+                  ) : manuscriptBody}
                 </div>
                 </div>
              </div>
