@@ -241,6 +241,11 @@ export default function App() {
             window.dispatchEvent(new CustomEvent("open-books-screen", { detail: "settings" }));
           }
           break;
+        case "update-toc":
+          if (useWorkspace.getState().mode === "books") {
+            window.dispatchEvent(new CustomEvent("open-books-toc"));
+          }
+          break;
         case "settings":
           setSettingsOpen(true);
           break;

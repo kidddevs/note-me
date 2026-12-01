@@ -112,10 +112,19 @@ Books use first-class `books` and `book_chapters` tables instead of serialized s
 The manuscript template contract now derives stable core/optional section plans
 from `src/lib/bookTemplates.ts`. The New manuscript flow lets writers choose
 those sections before creation, while the Sections rail uses the shared
-vocabulary for later add/remove/reorder/type changes. The vocabulary includes
-forewords, prefaces, introductions, prologues, parts, epilogues, appendices,
-bibliographies, glossaries, indexes, and reader extras in addition to the
-existing editorial and traditional book matter.
+vocabulary for later add/remove/reorder/type changes. Each genre plan can restore
+its missing optional sections with the original title, starter copy, and page
+master. The vocabulary includes forewords, prefaces, introductions, prologues,
+parts, epilogues, appendices, bibliographies, glossaries, indexes, and reader
+extras in addition to the existing editorial and traditional book matter.
+
+Generated contents is derived from the same persisted section and heading model.
+The Contents modal is shared by the rail, Outline, manuscript toolbar, context
+menu, command palette, and the native View → Update Contents menu action. It
+stores title, depth, matter inclusion, and per-heading visibility settings. A
+`contents_page` is a placement marker rather than a second authored chapter, so
+the generated map is not duplicated in reader exports or page planning; long
+maps flow across pages and remain subject to the browser/system print proof.
 
 Books Studio keeps its custom interaction surfaces keyboard-operable: tab groups implement roving focus and arrow navigation, command search exposes an active listbox option, popup menus support arrow/Home/End/Escape behavior, and destructive actions use focus-trapped `alertdialog` confirmations that restore focus to their trigger.
 

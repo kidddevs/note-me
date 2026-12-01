@@ -7,7 +7,7 @@ import {
   type BookPublication,
 } from "./bookLayout";
 import { chapterGroup } from "./chapterKinds";
-import type { BookInput, ChapterKind } from "./types";
+import type { Book, BookInput, ChapterKind } from "./types";
 
 export type BookTemplateId = "novel" | "nonfiction" | "magazine" | "newsletter" | "photo-book" | "recipe-book";
 
@@ -95,6 +95,10 @@ export const BOOK_TEMPLATES: BookTemplate[] = [
       optionalSection("epilogue", "epilogue", "Epilogue", "After the last chapter, show what remains or where the characters go next.", { description: "A closing scene after the main plot resolves." }),
       optionalSection("acknowledgements", "acknowledgements", "Acknowledgements", "Thank the editors, beta readers, family and supporters who helped bring this book into the world.", { description: "Thanks to the people who helped the book become real." }),
       optionalSection("about-author", "about_author", "About the author", "Add a short biography and links to your other work.", { description: "A short author biography and links to other work." }),
+      optionalSection("appendix", "appendix", "Appendix", "Add supporting documents, a timeline, a map key or other material that sits outside the story.", { description: "Optional supporting material for the reader." }),
+      optionalSection("glossary", "glossary", "Glossary", "Define names, invented terms, places or references a reader may want to revisit.", { description: "Definitions for specialized or story-specific terms." }),
+      optionalSection("bibliography", "bibliography", "Bibliography", "List sources, inspirations, archives or further reading for this work.", { description: "Sources and further reading." }),
+      optionalSection("index", "index", "Index", "Collect names, places and subjects for quick navigation through the book.", { description: "A reader-facing index of names, places and subjects." }),
       optionalSection("extras", "extras", "Extras", "Add a glossary, map, character list, timeline, discussion questions or a preview of the next book.", { description: "Optional reader extras that sit after the story." }),
     ],
   },
@@ -120,6 +124,7 @@ export const BOOK_TEMPLATES: BookTemplate[] = [
       optionalSection("epigraph", "epigraph", "Epigraph", "Add a line that opens the book's question.\n\n— Source", { description: "A quote or excerpt that frames the book's argument." }),
       optionalSection("foreword", "foreword", "Foreword", "A foreword from another voice goes here.", { description: "An optional introduction written by another person." }),
       optionalSection("preface", "preface", "Preface", "Explain the research, reporting or lived experience behind this book.", { description: "An author's note about the book's origin or method." }),
+      optionalSection("prologue", "prologue", "Prologue", "Open with the scene, case or question that makes the argument immediate.", { description: "An opening scene before the main argument begins." }),
       section("introduction", "introduction", "Introduction", "Open with the question that made this book necessary.\n\n", { description: "The opening frame for the book's argument or inquiry." }),
       optionalSection("part-one", "part", "Part One", "A larger argument division. Use parts to group chapters by theme, period or movement.", { description: "An optional division for grouping chapters into a larger argument." }),
       section("chapter-1", "chapter", "Chapter 1", "Build the first movement of the argument.\n\n", { description: "The first main chapter of the book." }),
@@ -127,6 +132,7 @@ export const BOOK_TEMPLATES: BookTemplate[] = [
       optionalSection("bibliography", "bibliography", "Bibliography", "List the books, papers, interviews and sources that informed this work.", { description: "Sources and further reading for the reader." }),
       optionalSection("glossary", "glossary", "Glossary", "Define the terms, names or concepts a reader may need to revisit.", { description: "Definitions for specialized terms and concepts." }),
       optionalSection("index", "index", "Index", "Collect names, places and subjects for a navigable reader index.", { description: "A reader-facing index of names, subjects and places." }),
+      optionalSection("epilogue", "epilogue", "Epilogue", "Close the argument with what remains unresolved, changed or worth carrying forward.", { description: "A closing reflection after the main text." }),
       optionalSection("acknowledgements", "acknowledgements", "Acknowledgements", "Thank the people who contributed research, editing, reporting and care.", { description: "Thanks to collaborators, sources, editors and supporters." }),
       optionalSection("about-author", "about_author", "About the author", "Add a short biography, credentials and links to related work.", { description: "A short author biography and links to other work." }),
       optionalSection("extras", "extras", "Extras", "Add discussion questions, a timeline, a reading guide or other useful appendices.", { description: "Optional reader resources that sit after the main text." }),
@@ -180,7 +186,10 @@ export const BOOK_TEMPLATES: BookTemplate[] = [
       optionalSection("interview", "interview", "Interview", "A conversation with a contributor, maker or guest.", { description: "A Q&A or long-form conversation." }),
       optionalSection("profile", "profile", "Profile", "A portrait of a person, place or practice.", { description: "A reported profile for the issue." }),
       optionalSection("review", "review", "Review", "A considered review of a book, object, exhibition or meal.", { description: "A review or critical response." }),
+      optionalSection("column", "column", "Column", "A recurring point of view, dispatch or short-form argument.", { description: "A recurring column or opinion page." }),
       optionalSection("photo-essay", "photo_essay", "Photo essay", "Add a sequence of images, captions and visual notes.", { pageMaster: "photo-essay", description: "A visual sequence with captions and supporting text." }),
+      optionalSection("listing", "listing", "Listings", "Gather events, recommendations, resources or places to know.", { pageMaster: "department", description: "A compact list of useful references or notices." }),
+      optionalSection("recipe", "recipe", "Recipe", "Add a recipe, ingredients and method for a food-led issue.", { pageMaster: "recipe", description: "A recipe page for a food or culture issue." }),
       optionalSection("advertisement", "advertisement", "Advertisement", "Reserve this page for a sponsor, announcement or house message.", { description: "An optional advertising or announcement page." }),
       {
         kind: "colophon",
@@ -212,6 +221,10 @@ export const BOOK_TEMPLATES: BookTemplate[] = [
       optionalSection("editorial", "editorial", "Editor's letter", "A note from the editor about this issue and what deserves attention.", { description: "A brief editorial frame for the issue." }),
       optionalSection("interview", "interview", "Interview", "A conversation with someone in the community.", { description: "A Q&A or community conversation." }),
       optionalSection("profile", "profile", "Profile", "A closer look at a person, project or place.", { description: "A short profile for the issue." }),
+      optionalSection("column", "column", "Column", "A recurring note, opinion or practical dispatch for subscribers.", { pageMaster: "department", description: "A recurring column or short-form dispatch." }),
+      optionalSection("photo-essay", "photo_essay", "Photo essay", "Add a small visual sequence with captions and source notes.", { pageMaster: "photo-essay", description: "A visual sequence for the issue." }),
+      optionalSection("advertisement", "advertisement", "Advertisement", "Reserve space for a sponsor, announcement or community message.", { description: "An optional sponsor or house message." }),
+      optionalSection("acknowledgements", "acknowledgements", "Acknowledgements", "Thank the contributors, volunteers and readers who keep the newsletter moving.", { description: "Thanks to collaborators and supporters." }),
       optionalSection("about-author", "about_author", "About the editor", "Add a short biography and a way for readers to get in touch.", { description: "A short editor or publisher biography." }),
       { kind: "colophon", title: "Colophon", content: "Thanks for reading. Forward this issue to someone who would find it useful." },
     ],
@@ -236,6 +249,8 @@ export const BOOK_TEMPLATES: BookTemplate[] = [
       { kind: "photo_essay", title: "Coastline", content: "A second visual sequence. Let the edit carry the argument.", pageMaster: "photo-essay" },
       optionalSection("contents", "contents_page", "Plates", "Add a custom plate list or let the generated contents page handle navigation.", { description: "A navigable list of plates and visual essays." }),
       optionalSection("dedication", "dedication", "Dedication", "For the people and places that taught me how to look.", { description: "A short dedication for the collection." }),
+      optionalSection("epigraph", "epigraph", "Epigraph", "Add a line that opens the collection's visual question.", { description: "A quote or excerpt to frame the visual work." }),
+      optionalSection("foreword", "foreword", "Foreword", "Invite another voice to introduce the work and its context.", { description: "An optional introduction from another writer or curator." }),
       optionalSection("acknowledgements", "acknowledgements", "Acknowledgements", "Thank the people, archives and places that made this work possible.", { description: "Thanks to collaborators, subjects and supporters." }),
       optionalSection("about-author", "about_author", "About the photographer", "Add a short biography, practice statement and links to related work.", { description: "A short photographer or artist biography." }),
       optionalSection("extras", "extras", "Extras", "Add a map, image notes, a timeline or a list of sources.", { description: "Optional notes and supporting material for the visual work." }),
@@ -262,7 +277,10 @@ export const BOOK_TEMPLATES: BookTemplate[] = [
       { kind: "recipe", title: "Bread, patience", content: "A recipe that rewards waiting.\n\nWrite the method in short, calm steps. Keep ingredients and quantities easy to scan.", pageMaster: "recipe" },
       optionalSection("contents", "contents_page", "Recipes", "Add a custom recipe index or let the generated contents page handle navigation.", { description: "A navigable list of recipes and kitchen notes." }),
       optionalSection("dedication", "dedication", "Dedication", "For everyone who has ever made room at the table.", { description: "A short dedication for the collection." }),
+      optionalSection("foreword", "foreword", "Foreword", "Invite a cook, grower or collaborator to introduce the collection.", { description: "An optional introduction from another voice." }),
+      optionalSection("epigraph", "epigraph", "Epigraph", "Add a line about appetite, hospitality or the season.", { description: "A quote or excerpt to frame the recipes." }),
       optionalSection("interlude", "interlude", "Kitchen notes", "Use this page for seasonal notes, techniques or the story behind a dish.", { description: "A short bridge between recipe sections." }),
+      optionalSection("glossary", "glossary", "Kitchen glossary", "Explain ingredients, techniques or regional names a reader may encounter.", { description: "Definitions for ingredients and techniques." }),
       optionalSection("index", "index", "Ingredient index", "Collect ingredients and page references for quick kitchen navigation.", { description: "A practical index of ingredients and recipes." }),
       optionalSection("acknowledgements", "acknowledgements", "Acknowledgements", "Thank the cooks, growers, editors and friends who shared the table.", { description: "Thanks to collaborators, testers and supporters." }),
       optionalSection("about-author", "about_author", "About the author", "Add a short biography and a note about your kitchen or practice.", { description: "A short cook or author biography." }),
@@ -273,6 +291,31 @@ export const BOOK_TEMPLATES: BookTemplate[] = [
 
 export function bookTemplate(id: BookTemplateId): BookTemplate {
   return BOOK_TEMPLATES.find((template) => template.id === id) ?? BOOK_TEMPLATES[0];
+}
+
+/** Resolve the starter plan that best matches an already-created book. */
+export function bookTemplateForBook(book: Pick<Book, "genre">): BookTemplate | null {
+  const genre = book.genre.trim().toLocaleLowerCase();
+  if (!genre) return null;
+  if (genre.includes("nonfiction") || genre.includes("non-fiction") || genre.includes("memoir") || genre.includes("essay")) return bookTemplate("nonfiction");
+  if (genre.includes("fiction") || genre.includes("novel")) return bookTemplate("novel");
+  if (genre.includes("magazine") || genre.includes("editorial")) return bookTemplate("magazine");
+  if (genre.includes("newsletter") || genre.includes("bulletin")) return bookTemplate("newsletter");
+  if (genre.includes("photograph") || genre.includes("photo") || genre.includes("lookbook")) return bookTemplate("photo-book");
+  if (genre.includes("cook") || genre.includes("recipe")) return bookTemplate("recipe-book");
+  return null;
+}
+
+/** Return starter sections that are not represented by the current manuscript. */
+export function suggestedBookTemplateSections(book: Pick<Book, "genre">, chapters: Pick<BookTemplateChapter, "title">[] | undefined = []): { template: BookTemplate; sections: BookTemplateSection[] } | null {
+  const template = bookTemplateForBook(book);
+  if (!template) return null;
+  const existing = chapters ?? [];
+  const sections = bookTemplateSections(template).filter((section) => {
+    const exactTitle = section.title.trim().toLocaleLowerCase();
+    return !existing.some((chapter) => chapter.title.trim().toLocaleLowerCase() === exactTitle);
+  });
+  return { template, sections };
 }
 
 export function bookTemplateSections(template: BookTemplate): BookTemplateSection[] {

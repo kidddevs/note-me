@@ -56,6 +56,11 @@ export function sectionAnchorId(chapterId: number) {
   return `section-${chapterId}`;
 }
 
+/** A contents chapter is a placement marker for the generated reader map. */
+export function isContentsChapter(chapter: Pick<Chapter, "chapter_kind">) {
+  return chapter.chapter_kind === "contents_page";
+}
+
 export function matterAnchorId(key: string) {
   return `matter-${key}`;
 }
@@ -202,6 +207,7 @@ export function buildBookToc(book: Book, chapters: Chapter[], options: { include
 
   let chapterNumber = 0;
   for (const chapter of orderBookChapters(chapters)) {
+    if (isContentsChapter(chapter)) continue;
     if (chapter.chapter_kind === "chapter") chapterNumber += 1;
     if (chapter.toc_include === false) continue;
     addSectionEntries(

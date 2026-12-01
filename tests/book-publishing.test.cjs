@@ -35,6 +35,9 @@ const {
   DEFAULT_RICH_PRESENTATION,
   fontCss,
   normalizeFontFamily,
+  bookTrimDimensions,
+  bookTrimAspectRatio,
+  trimCssSize,
   openingSpreadPaginationCss,
   paginationBoundaryCss,
   paginationBreakRule,
@@ -48,6 +51,15 @@ test("system font family stacks stay usable in publishing CSS", () => {
   assert.equal(normalizeFontFamily('  Avenir Next, "Helvetica Neue", sans-serif; '), "Avenir Next, Helvetica Neue, sans-serif");
   assert.equal(fontCss("Avenir Next, Helvetica Neue, sans-serif"), "Avenir Next, Helvetica Neue, sans-serif");
   assert.equal(fontCss("<>{};"), "Georgia, 'Times New Roman', serif");
+});
+
+test("trim geometry stays consistent across editor and publishing surfaces", () => {
+  assert.deepEqual(bookTrimDimensions("6x9"), { width: 6, height: 9 });
+  assert.deepEqual(bookTrimDimensions("8.5x11"), { width: 8.5, height: 11 });
+  assert.equal(bookTrimAspectRatio("6x9"), "6 / 9");
+  assert.equal(trimCssSize("8.5x11"), "8.5in 11in");
+  assert.deepEqual(bookTrimDimensions("not-a-trim"), { width: 6, height: 9 });
+  assert.equal(bookTrimAspectRatio("not-a-trim"), "6 / 9");
 });
 
 test("licensed font embedding travels through HTML, EPUB, and Word packages", async () => {

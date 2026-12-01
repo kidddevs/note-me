@@ -82,3 +82,9 @@ test("contents honors section and individual heading visibility", () => {
   assert.deepEqual(entries.map(({ label }) => label), ["Opening", "Keep", "Keep too"]);
   assert.deepEqual(buildBookToc(book({ toc_enabled: false }), [source]), []);
 });
+
+test("a contents placement section never lists or duplicates itself", () => {
+  const contents = chapter({ id: 5, chapter_kind: "contents_page", title: "Contents", content: "A hand-authored placeholder" });
+  const source = chapter({ id: 6, title: "Chapter one", content: "# A beginning" });
+  assert.deepEqual(buildBookToc(book(), [contents, source]).map(({ label }) => label), ["Chapter one", "A beginning"]);
+});

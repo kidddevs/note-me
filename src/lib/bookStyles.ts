@@ -35,6 +35,7 @@ export function textStyleClasses(style: BookTextStyle | null) {
   if (style.breakAfter) classes.push("styled-break-after");
   classes.push(...paginationStyleClassNames(style));
   if (style.hangingPunctuation) classes.push("styled-hanging-punctuation");
+  if (style.dropCap) classes.push("styled-drop-cap");
   return classes.join(" ");
 }
 

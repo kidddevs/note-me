@@ -6,7 +6,9 @@ const {
   bookTemplateInput,
   bookTemplateLayout,
   bookTemplateSections,
+  bookTemplateForBook,
   defaultBookTemplateSectionIds,
+  suggestedBookTemplateSections,
   selectedBookTemplateSections,
 } = require("./.compiled/src/lib/bookTemplates.js");
 const { CHAPTER_KIND_OPTIONS, chapterIsOpeningPage } = require("./.compiled/src/lib/chapterKinds.js");
@@ -101,6 +103,19 @@ test("template section ids are stable and unique within every starter", () => {
       assert.ok(section.description?.trim(), `${template.id} optional ${section.kind} should explain its purpose`);
     }
   }
+});
+
+test("genre plans can restore optional sections after a writer removes them", () => {
+  const novelPlan = bookTemplateForBook({ genre: "Literary fiction" });
+  assert.equal(novelPlan.id, "novel");
+  const suggestions = suggestedBookTemplateSections({ genre: "Literary fiction" }, [{ title: "Untitled novel" }]);
+  assert.ok(suggestions);
+  assert.ok(suggestions.sections.some((section) => section.kind === "prologue"));
+  assert.ok(suggestions.sections.some((section) => section.kind === "epilogue"));
+  assert.equal(bookTemplateForBook({ genre: "Nonfiction" }).id, "nonfiction");
+  assert.equal(bookTemplateForBook({ genre: "Independent magazine" }).id, "magazine");
+  assert.equal(bookTemplateForBook({ genre: "Cookbook" }).id, "recipe-book");
+  assert.equal(bookTemplateForBook({ genre: "Unknown format" }), null);
 });
 
 test("the magazine template starts with a cover, masthead, editorial and feature", () => {

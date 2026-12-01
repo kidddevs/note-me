@@ -19,6 +19,9 @@ export type BookFigureStyle = "normal" | "lining" | "oldstyle" | "tabular";
 export type BookLastLineAlign = "auto" | "left" | "center" | "right";
 export type BookLigatures = "normal" | "none";
 
+/** Supported drop-cap heights keep the opening glyph aligned to a readable rhythm. */
+export const DROP_CAP_LINE_OPTIONS = [2, 3, 4, 5] as const;
+
 export interface BookChrome {
   left: string;
   center: string;
@@ -384,11 +387,45 @@ export const DEFAULT_PARAGRAPH_STYLES: BookParagraphStyle[] = [
       ...DEFAULT_BOOK_TYPOGRAPHY.paragraph,
       fontSize: 13,
       lineHeight: 1.55,
+      textAlign: "left",
       firstLineIndent: 0,
       dropCap: true,
       dropCapLines: 3,
       nestedStyle: "small-caps",
       nestedWords: 4,
+    },
+  },
+  {
+    id: "epigraph",
+    name: "Epigraph",
+    style: {
+      ...DEFAULT_BOOK_TYPOGRAPHY.quote,
+      fontSize: 13,
+      lineHeight: 1.45,
+      textAlign: "center",
+      firstLineIndent: 0,
+      leftIndent: 1.4,
+      rightIndent: 1.4,
+      spaceBefore: 0.9,
+      spaceAfter: 0.9,
+    },
+  },
+  {
+    id: "scene-break",
+    name: "Scene break",
+    style: {
+      ...DEFAULT_BOOK_TYPOGRAPHY.paragraph,
+      fontFamily: "sans",
+      fontSize: 8.5,
+      fontWeight: 700,
+      lineHeight: 1.2,
+      textAlign: "center",
+      firstLineIndent: 0,
+      spaceBefore: 0.9,
+      spaceAfter: 0.9,
+      letterSpacing: 0.14,
+      textCase: "uppercase",
+      color: "accent",
     },
   },
   {
@@ -835,7 +872,7 @@ function textStyle(value: unknown, fallback: BookTextStyle): BookTextStyle {
     spaceBefore: decimal(source.spaceBefore, fallback.spaceBefore, 0, 4),
     spaceAfter: decimal(source.spaceAfter, fallback.spaceAfter, 0, 4),
     dropCap: boolean(source.dropCap, fallback.dropCap),
-    dropCapLines: whole(source.dropCapLines, fallback.dropCapLines, 2, 6),
+    dropCapLines: whole(source.dropCapLines, fallback.dropCapLines, DROP_CAP_LINE_OPTIONS[0], DROP_CAP_LINE_OPTIONS[DROP_CAP_LINE_OPTIONS.length - 1]),
     dropCapGap: decimal(source.dropCapGap, fallback.dropCapGap, 0, 1),
     dropCapFontFamily: text(source.dropCapFontFamily) || fallback.dropCapFontFamily,
     dropCapColor: color(source.dropCapColor, fallback.dropCapColor),

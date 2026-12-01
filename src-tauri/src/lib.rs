@@ -244,6 +244,13 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let outline = MenuItem::with_id(handle, "open-outline", "Outline", true, Some("Cmd+3"))?;
+    let update_toc = MenuItem::with_id(
+        handle,
+        "update-toc",
+        "Update Contents",
+        true,
+        Some("Cmd+Shift+U"),
+    )?;
     let book_settings = MenuItem::with_id(
         handle,
         "open-book-settings",
@@ -273,6 +280,7 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
             &workspace_books,
             &sep()?,
             &outline,
+            &update_toc,
             &book_settings,
             &cover_designer,
             &export_studio,
@@ -365,6 +373,7 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         workspace_notes.clone(),
         workspace_books.clone(),
         outline.clone(),
+        update_toc.clone(),
         book_settings.clone(),
         cover_designer.clone(),
         export_studio.clone(),
@@ -430,9 +439,10 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         let _ = menu_state_items.16.set_enabled(book_surface_ready);
         let _ = menu_state_items.17.set_enabled(book_surface_ready);
         let _ = menu_state_items.18.set_enabled(book_surface_ready);
-        let _ = menu_state_items.19.set_enabled(tab_count > 1);
+        let _ = menu_state_items.19.set_enabled(book_surface_ready);
         let _ = menu_state_items.20.set_enabled(tab_count > 1);
-        let _ = menu_state_items.21.set_enabled(state.can_find);
+        let _ = menu_state_items.21.set_enabled(tab_count > 1);
+        let _ = menu_state_items.22.set_enabled(state.can_find);
     });
     Ok(())
 }

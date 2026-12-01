@@ -23,6 +23,7 @@ import {
   buildBookToc,
   frontMatterSections,
   headingAnchorId,
+  isContentsChapter,
   matterAnchorId,
   orderBookChapters,
   sectionAnchorId,
@@ -86,9 +87,21 @@ export const PAGE_START_OPTIONS = [
   { value: "closing", label: "Closing pages" },
 ] as const;
 
-export function trimCssSize(trimSize: string) {
-  const [width, height] = trimSize.split("x");
-  return `${width ?? 6}in ${height ?? 9}in`;
+export function bookTrimDimensions(trimSize = "6x9") {
+  const [rawWidth, rawHeight] = trimSize.split("x").map(Number);
+  const width = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : 6;
+  const height = Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 9;
+  return { width, height };
+}
+
+export function bookTrimAspectRatio(trimSize = "6x9") {
+  const { width, height } = bookTrimDimensions(trimSize);
+  return `${width} / ${height}`;
+}
+
+export function trimCssSize(trimSize = "6x9") {
+  const { width, height } = bookTrimDimensions(trimSize);
+  return `${width}in ${height}in`;
 }
 
 export interface OpeningSpreadPaginationCssOptions {
@@ -1599,8 +1612,8 @@ export function bookMarkdown(book: Book, chapters: Chapter[]) {
     "",
   ].join("\n");
   const orderedChapters = orderBookChapters(chapters);
-  const chaptersMarkdown = orderedChapters.map((chapter, index) => {
-    const displayLabel = chapterHeading(chapter, index, orderedChapters);
+  const chaptersMarkdown = orderedChapters.filter((chapter) => !isContentsChapter(chapter)).map((chapter) => {
+    const displayLabel = chapterHeading(chapter, orderedChapters.indexOf(chapter), orderedChapters);
     return `<a id="${sectionAnchorId(chapter.id)}"></a>\n# ${displayLabel}\n\n${addMarkdownHeadingAnchors(chapter.content.replace(/\u200B/g, "").replace(/<!--\s*note-me:free-layout\s*-->/gi, "").trim(), sectionAnchorId(chapter.id))}\n`;
   }).join("\n");
   const front = frontMatterSections(book, chapters);
@@ -1636,7 +1649,7 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
   const subtitle = book.subtitle ? `<p class="subtitle">${escapeHtml(book.subtitle)}</p>` : "";
   const author = book.author ? `<p class="author">${escapeHtml(book.author)}</p>` : "";
   const titlePageChapter = orderedChapters.find((chapter) => chapterIsOpeningPage(chapter.chapter_kind));
-  const contentChapters = orderedChapters.filter((chapter) => chapter.id !== titlePageChapter?.id);
+  const contentChapters = orderedChapters.filter((chapter) => chapter.id !== titlePageChapter?.id && !isContentsChapter(chapter));
   const titlePageHtml = titlePageChapter
      ? (() => {
          const titleLayout = chapterLayouts.get(titlePageChapter.id) ?? layout;
@@ -1709,7 +1722,7 @@ export function bookText(book: Book, chapters: Chapter[]) {
     "",
     ...tocEntriesText(book, chapters),
     ...frontMatterSections(book, chapters).flatMap((section) => [section.title, "", plainTextContent(section.content), ""]),
-    ...orderedChapters.flatMap((chapter, index) => [chapterHeading(chapter, index, orderedChapters), "", plainTextContent(chapter.content), ""]),
+    ...orderedChapters.filter((chapter) => !isContentsChapter(chapter)).flatMap((chapter) => [chapterHeading(chapter, orderedChapters.indexOf(chapter), orderedChapters), "", plainTextContent(chapter.content), ""]),
     ...backMatterSections(book, chapters).flatMap((section) => [section.title, "", plainTextContent(section.content), ""]),
   ].filter((line, index, all) => !(line === "" && all[index - 1] === "")).join("\n");
 }
@@ -2027,7 +2040,7 @@ export async function bookDocx(book: Book, chapters: Chapter[], options: BookPub
       `<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:pageBreakBefore/></w:pPr><w:r><w:t>${docxXml(section.title)}</w:t></w:r></w:p>`,
         ...docxContentParagraphs(section.content, assets, layout),
     ]),
-     ...orderedChapters.filter((chapter) => chapter.id !== titlePageChapter?.id).flatMap((chapter) => [
+     ...orderedChapters.filter((chapter) => chapter.id !== titlePageChapter?.id && !isContentsChapter(chapter)).flatMap((chapter) => [
        (() => {
          const index = orderedChapters.indexOf(chapter);
          const pageBreak = "<w:pageBreakBefore/>";
@@ -2128,7 +2141,7 @@ export async function bookEpub(book: Book, chapters: Chapter[], options: BookPub
   }
   const front = frontMatterSections(book, chapters);
    if (front.length) addSection("front-matter", "Front matter", `<section class="matter">${front.map((section, index) => `<section id="${matterAnchorId(section.key)}">${bookChromeHtml(book, layout, "opening", section.title, "opening", index)}<h1 class="book-heading-1">${escapeHtml(section.title)}</h1>${renderMarkdown(section.content, matterAnchorId(section.key))}</section>`).join("")}</section>`);
-  orderedChapters.filter((chapter) => chapter.id !== titlePageChapter?.id).forEach((chapter) => {
+  orderedChapters.filter((chapter) => chapter.id !== titlePageChapter?.id && !isContentsChapter(chapter)).forEach((chapter) => {
     const index = orderedChapters.indexOf(chapter);
     const id = `chapter-${chapter.id}`;
     const band = chapterPageBand(chapter);
@@ -2331,10 +2344,7 @@ export function imagePresentationCss() {
 }
 
 function freeLayoutAspectRatio(trimSize: string) {
-  const [rawWidth, rawHeight] = trimSize.split("x").map(Number);
-  const width = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : 6;
-  const height = Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 9;
-  return `${width} / ${height}`;
+  return bookTrimAspectRatio(trimSize);
 }
 
 /** CSS contract for sections whose canvas coordinates are expressed in cqw units. */

@@ -25,6 +25,13 @@ the current choices. Export Studio keeps those choices in the mounted screen
 for one manuscript. Use **Use manuscript defaults** to reset them. Preview,
 preflight, and the file builders read the same resolved edition.
 
+When a manuscript contains a `contents_page` chapter, that record marks where
+the generated contents belongs but is not itself emitted as authored reader
+content. The shared contents map is inserted once in the resolved reader order
+for Markdown, HTML, EPUB, DOCX, plain text, print, and the page plan. Its entry
+count contributes a rough multi-page estimate; final page breaks and wrapping
+remain the responsibility of the browser or system print proof.
+
 `bookPackageSummary` reports section readiness, generated contents, and how the
 format handles placed manuscript artwork. It counts artwork blocks and whether
 credits are present. It also shows an estimated interior page count derived from

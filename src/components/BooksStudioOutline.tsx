@@ -40,6 +40,7 @@ import {
 import { handleMenuKeyDown, useConfirmationDialog } from "./BooksStudio";
 import { ChapterWorkflowBadge } from "./BookWorkflowControls";
 import type { MatterFocus } from "./BooksStudio";
+import { suggestedBookTemplateSections, type BookTemplateSection } from "../lib/bookTemplates";
 
 const SECTION_GROUP_LABELS: Record<"front" | "story" | "back", string> = {
   front: "Opening pages",
@@ -47,7 +48,7 @@ const SECTION_GROUP_LABELS: Record<"front" | "story" | "back", string> = {
   back: "Closing pages",
 };
 
-export function SectionsRail({ chapters, activeChapterId, onSelect, onNewChapter }: { chapters: Chapter[]; activeChapterId: number | null; onSelect: (id: number) => void; onNewChapter: (kind: ChapterKind) => void }) {
+export function SectionsRail({ book, chapters, activeChapterId, onSelect, onNewChapter, onOpenContents }: { book: Book; chapters: Chapter[]; activeChapterId: number | null; onSelect: (id: number) => void; onNewChapter: (kind: ChapterKind, templateSection?: BookTemplateSection) => void; onOpenContents?: () => void }) {
   const updateChapter = useBooks((state) => state.updateChapter);
   const deleteChapter = useBooks((state) => state.deleteChapter);
   const reorderChapters = useBooks((state) => state.reorderChapters);
@@ -195,6 +196,10 @@ export function SectionsRail({ chapters, activeChapterId, onSelect, onNewChapter
   };
 
   const orderedChapters = orderBookChapters(chapters);
+  const starterSuggestions = useMemo(() => {
+    const plan = suggestedBookTemplateSections(book, chapters);
+    return plan ? plan.sections.filter((section) => section.optional) : [];
+  }, [book, chapters]);
   const filteredChapters = orderedChapters
     .map((chapter, index) => ({ chapter, index }))
     .filter(({ chapter }) => !searchQuery.trim() || `${chapter.title} ${chapterKindLabel(chapter.chapter_kind)}`.toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase()));
@@ -215,6 +220,7 @@ export function SectionsRail({ chapters, activeChapterId, onSelect, onNewChapter
           {railOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
         </button>
         {railOpen && <div className="books-sections-heading-actions">
+          {onOpenContents && <button className="books-section-add-button" onClick={onOpenContents} aria-label="Customize generated contents" title="Customize generated contents"><LayoutList size={13} /></button>}
            {chapters.length > 4 && <button className="books-section-add-button" onClick={() => { setAddOpen(false); closeContextMenu(); setSearchOpen((open) => !open); }} aria-label="Search sections" aria-expanded={searchOpen} title="Search sections"><Search size={13} /></button>}
            <button className="books-section-add-button" onClick={(event) => { menuTriggerRef.current = event.currentTarget; closeContextMenu(); setSearchOpen(false); if (addOpen) closeAddMenu(true); else { setAddOpen(true); setAddMenuStyle(popoverStyle(event.currentTarget, 430)); } }} aria-label="Add section" aria-expanded={addOpen} aria-haspopup="menu" title="Add section"><Plus size={14} /></button>
          </div>}
@@ -224,6 +230,11 @@ export function SectionsRail({ chapters, activeChapterId, onSelect, onNewChapter
        {addOpen && (
          <div ref={addMenuRef} className="books-section-add-menu" role="menu" aria-label="Add section" style={addMenuStyle ?? undefined} onKeyDown={(event) => handleMenuKeyDown(event, () => closeAddMenu(true))}>
           <span className="books-section-menu-kicker">Add to manuscript</span>
+          {starterSuggestions.length > 0 && <div className="books-section-suggestions">
+            <small><Sparkles size={11} /> Starter sections</small>
+            {starterSuggestions.map((section) => <button key={section.id} role="menuitem" onClick={() => { setAddOpen(false); setAddMenuStyle(null); onNewChapter(section.kind, section); }}><span>{section.title}</span><em>{section.optional ? "Optional" : "Core"}</em></button>)}
+          </div>}
+          {starterSuggestions.length > 0 && <div className="books-section-menu-divider" />}
           {(["front", "story", "back"] as const).map((group) => (
             <div key={group} className="books-section-option-group">
               <small>{SECTION_GROUP_LABELS[group]}</small>
@@ -316,7 +327,7 @@ export function SectionsRail({ chapters, activeChapterId, onSelect, onNewChapter
     </>
   );
 }
-export function OutlineScreen({ book, chapters, onNewChapter, onOpenMatter, onOpenChapter }: { book: Book; chapters: Chapter[]; onNewChapter: (kind?: ChapterKind) => void; onOpenMatter: (focus: MatterFocus) => void; onOpenChapter: (id: number, destination?: ManuscriptDestination) => void }) {
+export function OutlineScreen({ book, chapters, onNewChapter, onOpenMatter, onOpenChapter, onOpenContents }: { book: Book; chapters: Chapter[]; onNewChapter: (kind?: ChapterKind) => void; onOpenMatter: (focus: MatterFocus) => void; onOpenChapter: (id: number, destination?: ManuscriptDestination) => void; onOpenContents?: () => void }) {
   const measurementUnit = useTheme((state) => state.measurementUnit);
   const reorderChapters = useBooks((state) => state.reorderChapters);
   const deleteChapter = useBooks((state) => state.deleteChapter);
@@ -411,6 +422,7 @@ export function OutlineScreen({ book, chapters, onNewChapter, onOpenMatter, onOp
         <div><span className="books-eyebrow"><LayoutList size={13} /> Structure</span><h1>Outline</h1><p>Shape the reading order, see the weight of each section, and curate the contents map.</p></div>
         <div className="books-outline-actions">
           <button className="books-outline-secondary" onClick={() => resumeChapter && onOpenChapter(resumeChapter.id)} disabled={!resumeChapter}><BookOpen size={14} /> Resume writing</button>
+          {onOpenContents && <button className="books-outline-secondary" onClick={onOpenContents}><LayoutList size={14} /> Customize contents</button>}
           <button className="books-primary-action" onClick={() => onNewChapter("chapter")}><Plus size={15} /> Add chapter</button>
         </div>
       </div>
@@ -474,7 +486,7 @@ export function OutlineScreen({ book, chapters, onNewChapter, onOpenMatter, onOp
         </div>
         <aside className="books-outline-aside">
           <section className="books-outline-card books-outline-toc-card" aria-labelledby="generated-toc-heading">
-            <div className="books-outline-card-heading"><div><span className="books-eyebrow"><LayoutList size={13} /> Generated contents</span><strong id="generated-toc-heading">{tocTitle(book)}</strong></div><span>{visibleTocCount === toc.length ? `${toc.length} entries` : `${visibleTocCount} of ${toc.length} visible`}</span></div>
+            <div className="books-outline-card-heading"><div><span className="books-eyebrow"><LayoutList size={13} /> Generated contents</span><strong id="generated-toc-heading">{tocTitle(book)}</strong></div><div className="books-outline-card-actions"><span>{visibleTocCount === toc.length ? `${toc.length} entries` : `${visibleTocCount} of ${toc.length} visible`}</span>{onOpenContents && <button onClick={onOpenContents} aria-label="Customize generated contents" title="Customize generated contents"><LayoutList size={12} /></button>}</div></div>
             {toc.length === 0 ? <p className="books-generated-toc-empty">Enable contents in Book settings, then add headings to a section to build this map.</p> : <div className="books-generated-toc-list">{toc.map((entry) => <div key={entry.id} className={`books-generated-toc-item ${entry.included === false ? "hidden" : ""}`} style={{ paddingLeft: `${Math.max(0, entry.level - 1) * 18}px` }}><button className={`books-generated-toc-entry ${entry.source === "heading" ? "heading" : "section"}`} onClick={() => entry.chapterId !== undefined && onOpenChapter(entry.chapterId, entry.source === "heading" && entry.headingKey ? { kind: "heading", key: entry.headingKey } : { kind: "title" })}><span>{entry.label}</span>{entry.source === "heading" && <small>H{entry.headingLevel}</small>}</button>{entry.source === "heading" && entry.chapterId !== undefined && <button className="books-generated-toc-toggle" onClick={(event) => { event.stopPropagation(); void toggleHeading(entry); }} aria-label={entry.included === false ? `Include ${entry.label} in contents` : `Hide ${entry.label} from contents`} aria-pressed={entry.included !== false} title={entry.included === false ? "Include heading in contents" : "Hide heading from contents"}>{entry.included === false ? <EyeOff size={13} /> : <Eye size={13} />}</button>}</div>)}</div>}
             <p className="books-outline-card-note">Section visibility is controlled from the eye toggle in the sections rail. Heading visibility is curated here.</p>
           </section>

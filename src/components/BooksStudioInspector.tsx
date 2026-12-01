@@ -41,7 +41,7 @@ import {
   Underline,
   X,
 } from "lucide-react";
-import { DEFAULT_BOOK_TYPOGRAPHY, SECTION_PAGE_MASTERS, hasEditorialStyles, mergeEditorialStyles, pageRuleFor, suggestedSectionPageMaster, type BookBulletType, type BookGrepStyle, type BookLayout, type BookNestedStyle, type BookParagraphStyle, type BookRuleStyle, type BookTextAlign, type BookTextCase, type BookTextRole, type BookTextStyle } from "../lib/bookLayout";
+import { DEFAULT_BOOK_TYPOGRAPHY, DROP_CAP_LINE_OPTIONS, SECTION_PAGE_MASTERS, hasEditorialStyles, mergeEditorialStyles, pageRuleFor, suggestedSectionPageMaster, type BookBulletType, type BookGrepStyle, type BookLayout, type BookNestedStyle, type BookParagraphStyle, type BookRuleStyle, type BookTextAlign, type BookTextCase, type BookTextRole, type BookTextStyle } from "../lib/bookLayout";
 import {
   addTableColumn,
   addTableRow,
@@ -109,6 +109,14 @@ function NumberField({ value, onChange, min, max, step = 1, suffix }: { value: n
 function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (checked: boolean) => void; label: string }) {
   return <label className="design-toggle"><span>{label}</span><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /></label>;
 }
+
+const CHARACTER_STYLE_PRESETS = [
+  { id: "emphasis", label: "Emphasis", description: "Italic voice", sample: "Aa", prefix: "*", suffix: "*" },
+  { id: "strong", label: "Strong", description: "Bold emphasis", sample: "Aa", prefix: "**", suffix: "**" },
+  { id: "underline", label: "Underline", description: "Editorial underline", sample: "Aa", prefix: "++", suffix: "++" },
+  { id: "strike", label: "Strike", description: "Visible revision", sample: "Aa", prefix: "~~", suffix: "~~" },
+  { id: "code", label: "Inline code", description: "Technical detail", sample: "<> ", prefix: "`", suffix: "`" },
+] as const;
 
 function ColorField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const resolved = value === "accent" ? "#a56b3e" : value.startsWith("#") ? value : "#2b2621";
@@ -196,6 +204,16 @@ function TextStyleEditor({ style, preset, role, showInlineFormatting, onPatch, o
       </div>
     </InspectorSection>
 
+    {showInlineFormatting && onInlineFormat && <InspectorSection icon={<Type size={14} />} title="Character styles" summary="Portable inline emphasis">
+      <div className="design-character-style-grid" role="toolbar" aria-label="Character styles" onMouseDown={(event) => event.preventDefault()}>
+        {CHARACTER_STYLE_PRESETS.map((preset) => <button key={preset.id} type="button" className={`design-character-style ${preset.id}`} onClick={() => onInlineFormat(preset.prefix, preset.suffix)} title={`${preset.label}: ${preset.description}`}>
+          <span className="design-character-style-sample">{preset.sample}</span>
+          <span><strong>{preset.label}</strong><small>{preset.description}</small></span>
+        </button>)}
+      </div>
+      <p className="design-help">Select text inside the canvas before applying a character style. The result stays portable Markdown and travels into HTML, EPUB, and Word.</p>
+    </InspectorSection>}
+
     <InspectorSection icon={<AlignJustify size={14} />} title="Paragraph" summary="Indents, spacing, hyphenation, tabs">
       <div className="design-grid">
         <Field label="First line"><NumberField value={style.firstLineIndent} min={-2} max={8} step={0.1} onChange={(firstLineIndent) => onPatch({ firstLineIndent })} suffix="em" /></Field>
@@ -228,7 +246,7 @@ function TextStyleEditor({ style, preset, role, showInlineFormatting, onPatch, o
         <div className="design-subgroup">
           <div className="design-subgroup-head"><strong>Drop cap</strong><Toggle checked={style.dropCap} onChange={(dropCap) => onPatch({ dropCap })} label={style.dropCap ? "On" : "Off"} /></div>
           {style.dropCap && <div className="design-grid">
-            <Field label="Lines"><NumberField value={style.dropCapLines} min={2} max={6} onChange={(dropCapLines) => onPatch({ dropCapLines })} /></Field>
+            <Field label="Lines"><select value={style.dropCapLines} onChange={(event) => onPatch({ dropCapLines: Number(event.target.value) })} aria-label="Drop cap line count">{DROP_CAP_LINE_OPTIONS.map((lines) => <option key={lines} value={lines}>{lines} lines</option>)}</select></Field>
             <Field label="Gap"><NumberField value={style.dropCapGap} min={0} max={1} step={0.05} onChange={(dropCapGap) => onPatch({ dropCapGap })} suffix="em" /></Field>
             <Field label="Font" wide><FontPicker value={style.dropCapFontFamily} onChange={(dropCapFontFamily) => onPatch({ dropCapFontFamily })} customPlaceholder="e.g. Baskerville, Georgia, serif" /></Field>
             <Field label="Color" wide><ColorField value={style.dropCapColor} onChange={(dropCapColor) => onPatch({ dropCapColor })} /></Field>

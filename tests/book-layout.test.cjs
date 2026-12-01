@@ -69,6 +69,18 @@ test("invalid layouts normalize to safe publishing defaults", () => {
   assert.equal(parsed.typography.paragraph.nestedWords, 12);
 });
 
+test("drop cap heights stay within the readable two-to-five line range", () => {
+  assert.equal(parseBookLayout("{}").typography.paragraph.dropCapLines, 3);
+  assert.equal(parseBookLayout(JSON.stringify({ typography: { paragraph: { dropCapLines: 1 } } })).typography.paragraph.dropCapLines, 2);
+  assert.equal(parseBookLayout(JSON.stringify({ typography: { paragraph: { dropCapLines: 99 } } })).typography.paragraph.dropCapLines, 5);
+  assert.equal(parseBookLayout(JSON.stringify({ paragraphStyles: [{ id: "opening", name: "Opening", style: { dropCapLines: 6 } }] })).paragraphStyles[0].style.dropCapLines, 5);
+});
+
+test("feature openings avoid justified drop-cap word gaps", () => {
+  const opening = parseBookLayout("{}").paragraphStyles.find((style) => style.id === "feature-opening");
+  assert.equal(opening?.style.textAlign, "left");
+});
+
 test("page colors default to white and parse independently from the cover", () => {
   assert.equal(parseBookLayout("{}").pageColor, "#ffffff");
   assert.equal(parseBookLayout("{}").accentColor, "#a56b3e");

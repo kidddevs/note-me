@@ -43,13 +43,34 @@ honouring optional choices. The create action also replaces the starter title
 inside the title-page heading and body with the user's working title.
 
 After creation, the left **Sections** rail remains the source of truth for
-ongoing structure. Its Add menu uses the same shared section vocabulary, grouped
-by opening pages, main text, and closing pages. Writers can add another part,
-chapter, appendix, glossary, or any supported editorial section, change a
-section's kind, reorder within its band, exclude it from generated contents,
-and delete it through the existing confirmation path. These changes are saved
-through the typed Zustand/native chapter API; they are not local-only dialog
-state.
+ongoing structure. Its Add menu first offers the missing optional sections from
+the selected genre plan, with their starter title, copy, and page master, then
+falls back to the shared section vocabulary grouped by opening pages, main text,
+and closing pages. Writers can add another part, chapter, appendix, glossary,
+or any supported editorial section, change a section's kind, reorder within its
+band, exclude it from generated contents, and delete it through the existing
+confirmation path. These changes are saved through the typed Zustand/native
+chapter API; they are not local-only dialog state. The six starter systems
+(novel, nonfiction, magazine, newsletter, photo book, and recipe book) each
+carry their own supported optional sections, so removing a section during
+creation never prevents restoring it later from the rail.
+
+## Generated contents
+
+Generated contents is a first-class placement and editing surface. The **Contents**
+button in the section rail, Outline, manuscript toolbar, and editor context menu
+opens one modal that derives entries from section titles and Markdown headings.
+The modal lets writers change the display title, heading depth, front/back matter
+inclusion, and individual heading visibility; changes are persisted through the
+book/chapter API. The command palette exposes the same action, and macOS View →
+**Update Contents** (Cmd+Shift+U) opens it when Books Studio is active.
+
+A `contents_page` chapter is only a placement marker for the generated map. It
+is excluded from the map itself and from reader-facing Markdown, HTML, EPUB,
+DOCX, plain-text, print, and page-plan chapter lists, preventing duplicate
+contents pages. The generated map still flows across as many pages as its
+entries require; the page plan uses the entry count as a planning estimate while
+the browser and system print proofs resolve final wrapping.
 
 The navigator's **Section plan** and **Export studio** links, plus the editor's
 Outline, settings and Previous/Next controls, save the latest writing draft before
@@ -108,6 +129,13 @@ for these checks. Browser results do not prove native desktop navigation.
 
 ## Titles and paragraph presets
 
+The manuscript canvas uses the saved book trim dimensions for its paper frame in
+both Flow and Free layout modes. A 6 x 9 in book therefore opens as a portrait
+6:9 page rather than the editor's previous square-ish fallback; opening spreads
+keep the same physical page ratio on both facing pages. The shared trim parser
+also keeps the canvas, rulers, print CSS, and publishing previews on the same
+fallback dimensions when a legacy or malformed trim value is encountered.
+
 Focus the section title to open its **Paragraph style** picker. Titles can use,
 create, rename, duplicate and delete presets from the same library as body text.
 The assignment applies to titles throughout the book. Editing a linked preset
@@ -119,8 +147,11 @@ in one layout update.
 Titles remain plain text in `chapters.title`, separate from body Markdown. Their
 textarea wraps and grows with the title and page width. Paragraph controls cover
 indents, spacing, alignment, leading, tabs and pagination; character controls,
-rules, borders and shading also apply. Prose-only columns, drop caps, nested
-openings, bullets and GREP are omitted from titles, including when inherited
+rules, borders and shading also apply. Drop caps are opt-in and expose a 2–5 line
+selector (default 3), with independent gap, font, and color controls. The
+Character styles group applies portable inline emphasis, strong, underline,
+strike, and inline-code treatments to a selected text range. Prose-only columns,
+drop caps, nested openings, bullets and GREP are omitted from titles, including when inherited
 from a body preset. The underlying preset is preserved for its body users.
 Cmd/Ctrl+B, I and U toggle the title's shared style. Cmd/Ctrl+S saves the section;
 Cmd/Ctrl+Z and Shift+Z use manuscript history for title text and style changes.
@@ -133,6 +164,19 @@ title role. It leaves body content and unrelated styles unchanged. No database
 migration is needed. Unconfigured titles/headings keep their role sizes and
 leading instead of inheriting the body size. New title defaults include space
 after and keep-with-next; explicit saved values still win.
+
+`BookTextStyle.dropCapLines` is normalized through the shared
+`DROP_CAP_LINE_OPTIONS` contract: 2, 3, 4, or 5 lines, with 3 as the default.
+The same value drives the canvas, preview, print CSS, HTML, EPUB, and DOCX
+drop-cap sizing. Inline character-style actions use the existing portable
+Markdown emphasis markers, so they remain editable in the content canvas and
+survive the text-based and Word-oriented publishing paths.
+
+The editable canvas keeps the same semantic paragraph wrappers as preview
+mode. This means drop caps, nested openings, inline code, paragraph rules,
+shading, borders, bullets, columns, and heading/quote roles remain visible
+while the writer types. Drop-cap openings use start alignment so a floated
+initial cannot introduce stretched word gaps through justification.
 
 `estimateBookPagination(book, chapters)` turns the selected trim, page margins,
 body leading, columns, generated contents, and section-level overrides into an

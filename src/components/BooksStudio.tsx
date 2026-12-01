@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import type { ManuscriptDestination, ManuscriptLocation } from "../lib/bookManuscriptNavigation";
 import type { Book, Chapter, ChapterKind } from "../lib/types";
-import { layoutForBook, titleStyleForLayout, type BookLayout } from "../lib/bookLayout";
+import { layoutForBook, sectionLayoutOverrideJson, sectionPageMasterLayout, titleStyleForLayout, type BookLayout } from "../lib/bookLayout";
 import {
   buildBookToc,
   orderBookChapters,
@@ -54,13 +54,14 @@ import { useBookTabs } from "../store/bookTabs";
 import { useWorkspace } from "../store/workspace";
 import { notify } from "../store/toast";
 import { createNewBook } from "../lib/actions";
-import { BOOK_TEMPLATES, bookTemplate, bookTemplateSections, defaultBookTemplateSectionIds, selectedBookTemplateSections, type BookTemplate, type BookTemplateIcon, type BookTemplateId } from "../lib/bookTemplates";
+import { BOOK_TEMPLATES, bookTemplate, bookTemplateSections, defaultBookTemplateSectionIds, selectedBookTemplateSections, type BookTemplate, type BookTemplateIcon, type BookTemplateId, type BookTemplateSection } from "../lib/bookTemplates";
 import { ManuscriptScreen } from "./BooksStudioEditor";
 import { CoverArtwork, CoverScreen } from "./BooksCoverStudio";
 import { OutlineScreen, SectionsRail } from "./BooksStudioOutline";
 import { ExportScreen, PrintBook } from "./BooksStudioExport";
 import { PlanScreen } from "./BooksStudioPlan";
 import { SettingsScreen } from "./BooksStudioSettings";
+import { BooksContentsModal } from "./BooksContentsModal";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 export type StudioScreen = "library" | "manuscript" | "cover" | "outline" | "plan" | "settings" | "export";
@@ -313,7 +314,7 @@ function ScreenNav({ screen, hasBook, onChange }: { screen: StudioScreen; hasBoo
   );
 }
 
-function BooksCommandPalette({ open, bookTitle, chapters, onClose, onNavigate, onNewChapter, onOpenChapter }: { open: boolean; bookTitle?: string; chapters: Chapter[]; onClose: () => void; onNavigate: (screen: StudioScreen) => void; onNewChapter: (kind?: ChapterKind) => void; onOpenChapter: (id: number) => void }) {
+function BooksCommandPalette({ open, bookTitle, chapters, onClose, onNavigate, onNewChapter, onOpenChapter, onOpenContents }: { open: boolean; bookTitle?: string; chapters: Chapter[]; onClose: () => void; onNavigate: (screen: StudioScreen) => void; onNewChapter: (kind?: ChapterKind) => void; onOpenChapter: (id: number) => void; onOpenContents?: () => void }) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -344,6 +345,7 @@ function BooksCommandPalette({ open, bookTitle, chapters, onClose, onNavigate, o
         { id: "plan", label: "Open section plan", sub: "⌘7", icon: <ClipboardList size={15} />, action: () => onNavigate("plan") },
         { id: "settings", label: "Open book settings", sub: "⌘4", icon: <Settings2 size={15} />, action: () => onNavigate("settings") },
         { id: "export", label: "Open export studio", sub: "⌘5", icon: <Download size={15} />, action: () => onNavigate("export") },
+        ...(onOpenContents ? [{ id: "contents", label: "Customize generated contents", sub: "Reader map", icon: <LayoutList size={15} />, action: onOpenContents }] : []),
         { id: "new-chapter", label: "Add chapter", sub: "New section", icon: <Plus size={15} />, action: () => onNewChapter("chapter") },
       ] : []),
       ...chapters.map((chapter) => ({
@@ -359,7 +361,7 @@ function BooksCommandPalette({ open, bookTitle, chapters, onClose, onNavigate, o
       ? commands.filter((command) => `${command.label} ${command.sub}`.toLocaleLowerCase().includes(normalized))
       : commands;
     return filtered.length ? filtered : [{ id: "none", label: "No matching commands", sub: "Try a section title or action", icon: <Search size={15} />, action: () => {} }];
-  }, [bookTitle, chapters, onNavigate, onNewChapter, onOpenChapter, query]);
+  }, [bookTitle, chapters, onNavigate, onNewChapter, onOpenChapter, onOpenContents, query]);
 
   useEffect(() => {
     if (index >= items.length) setIndex(0);
@@ -797,6 +799,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
   const [settingsFocus, setSettingsFocus] = useState<MatterFocus | undefined>();
   const [commandOpen, setCommandOpen] = useState(false);
   const [newBookOpen, setNewBookOpen] = useState(false);
+  const [contentsOpen, setContentsOpen] = useState(false);
   const [creatingBook, setCreatingBook] = useState(false);
   const [deletingBookId, setDeletingBookId] = useState<number | null>(null);
   const [shelfOpen, setShelfOpen] = useState(true);
@@ -920,11 +923,18 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
       notify("error", "Manuscript could not be opened", String(error));
     }
   };
-  const newChapter = async (kind: ChapterKind = "chapter") => {
+  const newChapter = async (kind: ChapterKind = "chapter", templateSection?: BookTemplateSection) => {
     if (selectedBookId !== null) {
       try {
         const chapterNumber = chapters.filter((chapter) => chapter.chapter_kind === "chapter").length + 1;
-        await createChapter(selectedBookId, defaultChapterTitle(kind, chapterNumber), kind);
+        const created = await createChapter(selectedBookId, templateSection?.title || defaultChapterTitle(kind, chapterNumber), kind, templateSection?.content ?? "");
+        if (templateSection?.pageMaster) {
+          const templateLayout = selectedBook ? layoutForBook(selectedBook) : null;
+          if (templateLayout) {
+            const pageLayout = sectionPageMasterLayout(templateLayout, templateSection.pageMaster);
+            await useBooks.getState().updateChapterLayout(created.id, sectionLayoutOverrideJson(templateLayout, pageLayout));
+          }
+        }
         switchScreen("manuscript");
       } catch (error) {
         notify("error", "Section could not be created", String(error));
@@ -979,6 +989,9 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
     }
     openChapter(chapterId, destination);
   };
+  const openContents = () => {
+    if (selectedBook) setContentsOpen(true);
+  };
 
   useEffect(() => {
     const requestWorkspace = (event: Event) => {
@@ -1006,6 +1019,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
       if (next !== "outline" && next !== "plan" && next !== "settings" && next !== "cover" && next !== "export") return;
       requestScreen(next);
     };
+    const openBooksContents = () => openContents();
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -1028,10 +1042,12 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
     };
     window.addEventListener("open-books-palette", openCommandPalette);
     window.addEventListener("open-books-screen", openBooksScreen);
+    window.addEventListener("open-books-toc", openBooksContents);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("open-books-palette", openCommandPalette);
       window.removeEventListener("open-books-screen", openBooksScreen);
+      window.removeEventListener("open-books-toc", openBooksContents);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [screen, selectedBookId, selectedBook]);
@@ -1050,15 +1066,24 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
           <button className="books-shelf-add" onClick={() => void newBook()} title="New manuscript" aria-label="New manuscript" disabled={creatingBook}><Plus size={13} /></button>
         </div>
          {shelfOpen && <div className="books-sidebar-books">{books.map((book) => <button key={book.id} className={`books-sidebar-book ${book.id === selectedBookId ? "active" : ""}`} onClick={() => requestBook(book.id)}><span>{book.title || "Untitled manuscript"}</span></button>)}{books.length === 0 && <span className="books-no-books">No manuscripts yet</span>}</div>}
-         {selectedBook && <SectionsRail chapters={chapters} activeChapterId={activeChapterId} onSelect={requestChapter} onNewChapter={(kind) => void newChapter(kind)} />}
+         {selectedBook && <SectionsRail book={selectedBook} chapters={chapters} activeChapterId={activeChapterId} onSelect={requestChapter} onNewChapter={(kind, templateSection) => void newChapter(kind, templateSection)} onOpenContents={openContents} />}
        </aside>
        <main className="books-main">
          {screen !== "manuscript" && screen !== "cover" && <div className="books-main-header"><div className="books-breadcrumb"><button onClick={() => switchScreen("library")}>Books Studio</button>{selectedBook && <><ChevronRight size={13} /><strong>{selectedBook.title || "Untitled manuscript"}</strong></>}</div>{selectedBook && <div className="books-header-actions"><span className={`book-status-pill ${selectedBook.status}`}>{selectedBook.status.replace("revising", "in revision")}</span><button className="books-header-icon" onClick={() => switchScreen("settings")} title="Book settings" aria-label="Book settings"><Settings2 size={15} /></button></div>}</div>}
-            {!selectedBook && screen !== "library" ? <div className="books-no-selection"><ArrowLeft size={20} /><h2>Choose a manuscript first.</h2><button className="books-primary-action" onClick={() => switchScreen("library")}>Back to library</button></div> : screen === "library" ? <LibraryScreen books={books} selectedBookId={selectedBookId} creating={creatingBook} deletingBookId={deletingBookId} onNew={() => void newBook()} onOpen={(id) => void openBook(id)} onOpenScreen={(id, next) => void openBookScreen(id, next)} onDelete={(book) => void removeBook(book)} onBatchExport={(ids, format) => runBookBatchExport(books, ids, format)} /> : selectedBook && screen === "manuscript" ? <ManuscriptScreen book={selectedBook} chapters={orderedChapters} activeChapter={activeChapter} focusMode={editorFocusMode} onFocusModeChange={setEditorFocusMode} onOpenOutline={() => switchScreen("outline")} onOpenSettings={() => switchScreen("settings")} onOpenScreen={switchScreen} onOpenBook={(id) => void openBook(id)} onNotesAction={onNotesAction} onNewChapter={() => void newChapter()} onNavigateSection={navigateSection} onOpenChapter={openChapter} location={manuscriptLocation} onLocationHandled={() => setManuscriptLocation(undefined)} onOpenPlan={() => switchScreen("plan")} onOpenExport={() => switchScreen("export")} /> : selectedBook && screen === "cover" ? <CoverScreen book={selectedBook} chapters={orderedChapters} onOpenChapter={openChapter} onNavigate={switchScreen} /> : selectedBook && screen === "outline" ? <OutlineScreen book={selectedBook} chapters={chapters} onNewChapter={(kind) => void newChapter(kind)} onOpenMatter={openMatter} onOpenChapter={openChapter} /> : selectedBook && screen === "plan" ? <PlanScreen book={selectedBook} chapters={chapters} activeChapterId={activeChapterId} onNewChapter={() => void newChapter()} onOpenChapter={openChapter} /> : selectedBook && screen === "settings" ? <SettingsScreen book={selectedBook} chapters={chapters} focus={settingsFocus} /> : selectedBook ? <ExportScreen key={selectedBook.id} book={selectedBook} chapters={chapters} onNavigate={switchScreen} onOpenChapter={openChapter} /> : null}
+            {!selectedBook && screen !== "library" ? <div className="books-no-selection"><ArrowLeft size={20} /><h2>Choose a manuscript first.</h2><button className="books-primary-action" onClick={() => switchScreen("library")}>Back to library</button></div>
+              : screen === "library" ? <LibraryScreen books={books} selectedBookId={selectedBookId} creating={creatingBook} deletingBookId={deletingBookId} onNew={() => void newBook()} onOpen={(id) => void openBook(id)} onOpenScreen={(id, next) => void openBookScreen(id, next)} onDelete={(book) => void removeBook(book)} onBatchExport={(ids, format) => runBookBatchExport(books, ids, format)} />
+              : selectedBook && screen === "manuscript" ? <ManuscriptScreen book={selectedBook} chapters={orderedChapters} activeChapter={activeChapter} focusMode={editorFocusMode} onFocusModeChange={setEditorFocusMode} onOpenOutline={() => switchScreen("outline")} onOpenSettings={() => switchScreen("settings")} onOpenScreen={switchScreen} onOpenBook={(id) => void openBook(id)} onNotesAction={onNotesAction} onNewChapter={() => void newChapter()} onNavigateSection={navigateSection} onOpenChapter={openChapter} location={manuscriptLocation} onLocationHandled={() => setManuscriptLocation(undefined)} onOpenPlan={() => switchScreen("plan")} onOpenExport={() => switchScreen("export")} onOpenContents={openContents} />
+              : selectedBook && screen === "cover" ? <CoverScreen book={selectedBook} chapters={orderedChapters} onOpenChapter={openChapter} onNavigate={switchScreen} />
+              : selectedBook && screen === "outline" ? <OutlineScreen book={selectedBook} chapters={chapters} onNewChapter={(kind) => void newChapter(kind)} onOpenMatter={openMatter} onOpenChapter={openChapter} onOpenContents={openContents} />
+              : selectedBook && screen === "plan" ? <PlanScreen book={selectedBook} chapters={chapters} activeChapterId={activeChapterId} onNewChapter={() => void newChapter()} onOpenChapter={openChapter} />
+              : selectedBook && screen === "settings" ? <SettingsScreen book={selectedBook} chapters={chapters} focus={settingsFocus} />
+              : selectedBook ? <ExportScreen key={selectedBook.id} book={selectedBook} chapters={chapters} onNavigate={switchScreen} onOpenChapter={openChapter} />
+              : null}
           </main>
           {selectedBook && screen !== "export" && <PrintBook book={selectedBook} chapters={chapters} toc={selectedToc} />}
-           <BooksCommandPalette open={commandOpen} bookTitle={selectedBook ? (selectedBook.title || "Untitled manuscript") : undefined} chapters={orderedChapters} onClose={() => setCommandOpen(false)} onNavigate={requestScreen} onNewChapter={(kind) => void newChapter(kind)} onOpenChapter={requestChapter} />
+           <BooksCommandPalette open={commandOpen} bookTitle={selectedBook ? (selectedBook.title || "Untitled manuscript") : undefined} chapters={orderedChapters} onClose={() => setCommandOpen(false)} onNavigate={requestScreen} onNewChapter={(kind) => void newChapter(kind)} onOpenChapter={requestChapter} onOpenContents={openContents} />
            <NewManuscriptDialog open={newBookOpen} creating={creatingBook} onClose={() => setNewBookOpen(false)} onCreate={(template, title, selectedSectionIds) => void createBook(template, title, selectedSectionIds)} />
+           {selectedBook && <BooksContentsModal book={selectedBook} chapters={chapters} open={contentsOpen} onClose={() => setContentsOpen(false)} onOpenOutline={() => { setContentsOpen(false); switchScreen("outline"); }} onOpenChapter={(id) => { setContentsOpen(false); openChapter(id); }} />}
            {confirmation.dialog}
      </div>
   );

@@ -47,7 +47,7 @@ import { inspectPdfFontEmbedding, inspectPdfPageContent, inspectPdfPageSizes, in
 import { buildBookFlatPlan, inspectOpeningSpreadParity, type BookFlatPlanPage } from "../lib/bookPagination";
 import { readBookPaginationProof, saveBookPaginationProof, type BookPaginationProof } from "../lib/bookPaginationProof";
 import { measurePaginationContent, readBookPaginationMeasurement, saveBookPaginationMeasurement, type BookPaginationMeasurement, type BookPaginationMeasurementInput } from "../lib/bookPaginationMeasure";
-import { backMatterSections, buildBookToc, frontMatterSections, matterAnchorId, orderBookChapters, sectionAnchorId, type TocEntry } from "../lib/bookToc";
+import { backMatterSections, buildBookToc, frontMatterSections, isContentsChapter, matterAnchorId, orderBookChapters, sectionAnchorId, type TocEntry } from "../lib/bookToc";
 import { chapterBandOrdinal, chapterDisplayLabel, chapterHasDistinctTitle, chapterIsOpeningPage, chapterPageBand, chapterTitleHeading, bookMarkdown, bookText, freeLayoutCss, isDocxImageSource, markdownToHtml, manuscriptTitleHtml, openingSpreadPaginationCss, paginationBoundaryCss, paginationBreakRule, parseImageLine, paragraphStylesCss, tocTitle, trimCssSize, TRIM_SIZES, wrapFreeLayoutHtml } from "../lib/bookPublishing";
 import { notify } from "../store/toast";
 import {
@@ -815,7 +815,7 @@ export const PrintBook = memo(function PrintBook({ book, chapters, toc, coverIma
   const titlePage = orderedChapters.find((chapter) => chapterIsOpeningPage(chapter.chapter_kind));
   const titleLayout = titlePage ? chapterLayouts.get(titlePage.id) ?? layout : layout;
   const front = frontMatterSections(book, chapters);
-  const contentChapters = orderedChapters.filter((chapter) => chapter.id !== titlePage?.id);
+  const contentChapters = orderedChapters.filter((chapter) => chapter.id !== titlePage?.id && !isContentsChapter(chapter));
   const back = backMatterSections(book, chapters);
   const flatPlan = useMemo(() => buildBookFlatPlan(book, chapters), [book, chapters]);
   const alignmentBlankBefore = useMemo(() => new Set(flatPlan.sections.filter((section) => section.alignmentBlankBefore && section.chapterId !== undefined).map((section) => section.chapterId)), [flatPlan]);

@@ -83,6 +83,8 @@ import {
   canvasBlockInsertion,
   canvasBlocks,
   chartBlockText,
+  bookTrimAspectRatio,
+  bookTrimDimensions,
   chapterBandOrdinal,
   chapterDisplayLabel,
   chapterKindLabel,
@@ -289,8 +291,10 @@ function canvasBlockStyle(width: number, left?: number, freeY?: number, moving =
 function inlineEditorHtml(source: string, typography: BookTypography) {
   const template = document.createElement("template");
   template.innerHTML = markdownToHtml(source, undefined, typography);
-  const root = template.content.firstElementChild;
-  return root?.innerHTML ?? source;
+  // Keep the semantic block wrapper in the editable surface. Preview mode
+  // relies on these classes for drop caps, nested openings, paragraph rules,
+  // and other typography; stripping the wrapper made typing look unstyled.
+  return template.innerHTML || source;
 }
 
 function caretOffsetWithin(element: HTMLElement) {
@@ -957,7 +961,7 @@ function ScrollableBar({ className, ariaLabel, children }: { className: string; 
   </div>;
 }
 
-export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onFocusModeChange, onOpenOutline, onOpenSettings, onOpenScreen, onOpenBook, onNotesAction, onNewChapter, onNavigateSection, onOpenChapter, onOpenPlan, onOpenExport, location, onLocationHandled }: { book: Book; chapters: Chapter[]; activeChapter: Chapter | null; focusMode: boolean; onFocusModeChange: (focused: boolean) => void; onOpenOutline: () => void; onOpenSettings: () => void; onOpenScreen: (screen: BookTabScreen) => void; onOpenBook: (bookId: number) => void; onNotesAction: (action: BooksNotesAction) => void; onNewChapter: () => void; onNavigateSection: (direction: -1 | 1) => void; onOpenChapter: (id: number, destination?: ManuscriptDestination) => void; onOpenPlan: () => void; onOpenExport: () => void; location?: ManuscriptLocation; onLocationHandled?: () => void }) {
+export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onFocusModeChange, onOpenOutline, onOpenSettings, onOpenScreen, onOpenBook, onNotesAction, onNewChapter, onNavigateSection, onOpenChapter, onOpenPlan, onOpenExport, onOpenContents, location, onLocationHandled }: { book: Book; chapters: Chapter[]; activeChapter: Chapter | null; focusMode: boolean; onFocusModeChange: (focused: boolean) => void; onOpenOutline: () => void; onOpenSettings: () => void; onOpenScreen: (screen: BookTabScreen) => void; onOpenBook: (bookId: number) => void; onNotesAction: (action: BooksNotesAction) => void; onNewChapter: () => void; onNavigateSection: (direction: -1 | 1) => void; onOpenChapter: (id: number, destination?: ManuscriptDestination) => void; onOpenPlan: () => void; onOpenExport: () => void; onOpenContents?: () => void; location?: ManuscriptLocation; onLocationHandled?: () => void }) {
   const updateChapter = useBooks((state) => state.updateChapter);
   const restoreChapterSnapshot = useBooks((state) => state.restoreChapterSnapshot);
   const updateChapterLayout = useBooks((state) => state.updateChapterLayout);
@@ -981,7 +985,11 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   const [canvasZoom, setCanvasZoom] = useState(canvasPrefs.zoom);
   const canvasZoomRef = useRef(canvasZoom);
   canvasZoomRef.current = canvasZoom;
-  const [frameSize, setFrameSize] = useState({ width: 780, height: 660 });
+  const [frameSize, setFrameSize] = useState(() => {
+    const { width, height } = bookTrimDimensions(book.trim_size || "6x9");
+    const rulerGutter = canvasPrefs.rulers ? 20 : 0;
+    return { width: CANVAS_PAGE_WIDTH + rulerGutter, height: CANVAS_PAGE_WIDTH * height / width + rulerGutter };
+  });
   const [pagePadding, setPagePadding] = useState({ left: 0, right: 0 });
   const [canvasMenu, setCanvasMenu] = useState<CanvasMenuState | null>(null);
   const [showRulers, setShowRulers] = useState(canvasPrefs.rulers);
@@ -1071,7 +1079,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     () => chapters.reduce((total, chapter) => total + (chapter.id === activeChapter?.id ? wordCount(content) : wordCount(chapter.content)), 0),
     [chapters, activeChapter?.id, content]
   );
-  const [trimWidth = 6, trimHeight = 9] = (book.trim_size || "6x9").split("x").map((value) => Number(value) || 0);
+  const { width: trimWidth, height: trimHeight } = bookTrimDimensions(book.trim_size || "6x9");
   const contentWidthInches = Math.max(0.2, trimWidth - inspectorLayout.pageMargins.left - inspectorLayout.pageMargins.right);
   const bleedLeftPercent = -(inspectorLayout.pageMargins.left / contentWidthInches) * 100;
   const bleedWidthPercent = 100 + ((inspectorLayout.pageMargins.left + inspectorLayout.pageMargins.right) / contentWidthInches) * 100;
@@ -1231,7 +1239,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     const observer = new ResizeObserver(update);
     observer.observe(frame);
     return () => observer.disconnect();
-  }, [activeChapter?.id]);
+  }, [activeChapter?.id, book.trim_size]);
 
   useEffect(() => {
     const sheet = pageSheetRef.current;
@@ -2516,6 +2524,20 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
       return;
     }
     if (editingSelectedBlock && editor) {
+      if (prefix === "`" && suffix === "`") {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0 && !selection.isCollapsed && editor.contains(selection.anchorNode) && editor.contains(selection.focusNode)) {
+          const range = selection.getRangeAt(0);
+          const code = document.createElement("code");
+          code.appendChild(range.extractContents());
+          range.insertNode(code);
+          range.selectNodeContents(code);
+          selection.removeAllRanges();
+          selection.addRange(range);
+          editor.dispatchEvent(new Event("input", { bubbles: true }));
+          return;
+        }
+      }
       const command = prefix === "**" ? "bold" : prefix === "*" ? "italic" : prefix === "++" ? "underline" : prefix === "~~" ? "strikeThrough" : null;
       if (command) {
         document.execCommand("styleWithCSS", false, "false");
@@ -2865,9 +2887,13 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   const activeChrome = bookChromeValues(book, inspectorLayout, activeSectionKey, chapterTitleHeading({ ...activeChapter, title }, activeChapterIndex, chapters), activeBand, chapterBandOrdinal(chapters, activeChapterIndex));
   const showCanvasChrome = activeChrome.header.some(Boolean) || activeChrome.footer.some(Boolean);
   const canvasBook = { ...book, layout_json: serializeBookLayout(inspectorLayout) };
-  const spreadHeight = freeLayout ? Math.max(340, trimHeight / Math.max(0.2, trimWidth) * CANVAS_PAGE_WIDTH) : 660;
+  const spreadHeight = Math.max(340, trimHeight / Math.max(0.2, trimWidth) * CANVAS_PAGE_WIDTH);
+  const pageFrameWidth = CANVAS_PAGE_WIDTH * (openingSpread ? 2 : 1) + (showRulers ? 20 : 0);
   const pageSurfaceStyle = {
-    ...(freeLayout ? { minHeight: openingSpread ? `${spreadHeight}px` : `calc(${Math.max(0.2, trimHeight / Math.max(0.2, trimWidth))} * 100cqw)` } : {}),
+    aspectRatio: bookTrimAspectRatio(book.trim_size || "6x9"),
+    minHeight: `${spreadHeight}px`,
+    "--book-trim-width": `${trimWidth}`,
+    "--book-trim-aspect": bookTrimAspectRatio(book.trim_size || "6x9"),
     "--page-inch": `${CANVAS_PAGE_WIDTH / Math.max(0.2, trimWidth)}px`,
     "--page-pattern-color": inspectorLayout.pagePatternColor,
     "--page-pattern-step": `calc(var(--page-inch) * ${inspectorLayout.pagePatternSpacing})`,
@@ -2928,6 +2954,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
           <button className="books-outline-button" onClick={() => void saveNow()} disabled={saveState !== "dirty"} title="Save chapter and keep a checkpoint (⌘S)"><Save size={13} /> Save</button>
           <button className={`books-outline-button ${historyOpen ? "active" : ""}`} onClick={() => void openHistory()} title="Version history" aria-haspopup="dialog"><History size={14} /> History</button>
            <button className="books-outline-button" onClick={() => navigateFromToolbar(onOpenOutline)} disabled={navigating}><LayoutList size={14} /> Outline</button>
+           {onOpenContents && <button className="books-outline-button" onClick={onOpenContents} title="Customize generated contents"><ListTree size={14} /> Contents</button>}
            <span className={`book-status-pill ${book.status}`}>{book.status.replace("revising", "in revision")}</span>
            <button className="books-quiet-button" onClick={() => navigateFromToolbar(onOpenSettings)} disabled={navigating} title="Book settings" aria-label="Book settings"><Settings2 size={15} /></button>
          </div>
@@ -3049,10 +3076,10 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
             {assetOpen && <BooksAssetDrawer onClose={() => { setAssetOpen(false); setArtworkReplaceTarget(null); }} onInsert={insertAsset} replacing={Boolean(artworkReplaceTarget)} />}
              <div className="books-page-editor" ref={pageEditorRef}>
                 <div className="books-page-zoom-shell" style={{ width: frameSize.width * (canvasZoom / 100), height: frameSize.height * (canvasZoom / 100) }}>
-                <div ref={pageFrameRef} className={`books-page-frame ${showRulers ? "with-rulers" : ""} ${openingSpread ? "opening-spread-frame" : ""}`} style={{ width: openingSpread ? CANVAS_PAGE_WIDTH * 2 : CANVAS_PAGE_WIDTH, transform: `scale(${canvasZoom / 100})`, transformOrigin: "top left" }}>
+                <div ref={pageFrameRef} className={`books-page-frame ${showRulers ? "with-rulers" : ""} ${openingSpread ? "opening-spread-frame" : ""}`} style={{ width: pageFrameWidth, transform: `scale(${canvasZoom / 100})`, transformOrigin: "top left" }}>
                   {showRulers && <CanvasRulers trimWidth={openingSpread ? trimWidth * 2 : trimWidth} trimHeight={trimHeight} />}
                   {openingSpread ? (
-                    <div className="books-page-spread" role="group" aria-label="Opening spread editing canvas" onPointerDown={handlePagePointerDown} onContextMenu={handlePageContextMenu} onDoubleClick={handlePageDoubleClick}>
+                    <div className="books-page-spread" style={{ minHeight: `${spreadHeight}px` }} role="group" aria-label="Opening spread editing canvas" onPointerDown={handlePagePointerDown} onContextMenu={handlePageContextMenu} onDoubleClick={handlePageDoubleClick}>
                       <div className="books-page-spread-pages" aria-hidden="true">
                         {(["left", "right"] as const).map((side) => <div key={side} ref={side === "left" ? pageSheetRef : undefined} className={`books-page-sheet books-page-spread-page ${side} paper-${inspectorLayout.pagePattern} ${showGuides ? "show-guides" : ""} ${inspectorLayout.baselineGrid.enabled ? "show-baseline-grid" : ""} ${inspectorLayout.freeMargins ? "free-margins" : ""} opening-spread`} style={pageSurfaceStyle}>
                           {showGuides && <div className="books-page-margin-lines" aria-hidden="true"><span className="top" /><span className="right" /><span className="bottom" /><span className="left" /></div>}
@@ -3121,6 +3148,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
         </> : <>
           <button role="menuitem" onClick={() => { close(); addTextBlock(); }}><Type size={13} /> Add text box</button>
           <button role="menuitem" onClick={() => { close(); setSelectedStarts([]); setEditorSelection({ start: -1, end: -1, titleFocused: false }); setInspectorOpen(true); }}><PaintBucket size={13} /> Page settings</button>
+          {onOpenContents && <button role="menuitem" onClick={() => { close(); onOpenContents(); }}><ListTree size={13} /> Customize contents</button>}
           <div className="books-canvas-context-divider" />
           <button role="menuitem" onClick={() => { close(); setShowRulers((value) => !value); }}><Ruler size={13} /> {showRulers ? "Hide rulers" : "Show rulers"}</button>
           <button role="menuitem" onClick={() => { close(); setShowGuides((value) => !value); }}><Grid3X3 size={13} /> {showGuides ? "Hide guides" : "Show guides"}</button>

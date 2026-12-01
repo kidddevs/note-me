@@ -1,5 +1,5 @@
 import { layoutForBook, layoutForChapter, type BookLayout, type BookTextStyle } from "./bookLayout";
-import { backMatterSections, buildBookToc, frontMatterSections, orderBookChapters } from "./bookToc";
+import { backMatterSections, buildBookToc, frontMatterSections, isContentsChapter, orderBookChapters } from "./bookToc";
 import { canvasBlocks, chapterPageBand, imageFrameAspectRatio, plainTextContent, wordCount, type PageBand } from "./bookPublishing";
 import { chapterIsOpeningPage } from "./chapterKinds";
 import { parseChapterWorkflow } from "./bookWorkflow";
@@ -304,7 +304,7 @@ export function estimateBookPagination(book: Book, chapters: Chapter[]): BookPag
   }
 
   for (const chapter of orderedChapters) {
-    if (chapter.id === titlePageChapter?.id) continue;
+    if (chapter.id === titlePageChapter?.id || isContentsChapter(chapter)) continue;
     sections.push(chapterSection(book, chapter, capacity));
   }
 
