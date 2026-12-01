@@ -161,17 +161,22 @@ files, and `99-back-matter.md`; it does not recurse into adjacent documentation
 or notes. If `etuge/EAE.png` is present in the selected parent directory, the
 portrait is embedded in each imported About the Author section.
 
-The importer maps front matter, story sections and back matter to Books Studio
-chapter kinds, keeps the source prose and inline Markdown, removes the arithmetic,
-year and POV suffix from chapter headings, and drops redundant terminal “End of
-Chapter” labels. Chapter titles display separately from their generated chapter
-number. Existing opening block quotes are preserved; chapters without one receive
-a new short epigraph. Chapter openers
-use a centered small uppercase number, centered small-caps title, a centered
-flourish, an epigraph and a three-line drop cap on the first prose paragraph.
-Imported books use 6 × 9 trim, a white page, black text, and publication year
-2026. A matching title already in the library is updated section by section;
-additional existing sections are retained.
+The importer maps the six front-matter blocks to the title page, series preface,
+copyright, dedication and epigraph; it keeps the series table without its hidden
+number column and removes its arithmetic disclosure. Preface and Dedication are
+included in generated contents. It keeps source prose and inline Markdown, removes
+arithmetic-reference sections from back matter, removes the remaining explicit Book
+One value, removes year and POV suffixes from chapter headings, and drops redundant
+terminal “End of Chapter” labels.
+Chapter titles display separately from their generated chapter number. Existing
+opening block quotes are preserved; chapters without one receive a new short
+epigraph. Chapter openers use a centered small uppercase number, centered small-caps
+title, a centered flourish, an epigraph and a three-line drop cap on the first prose
+paragraph. Body paragraphs use a first-line indent and compact spacing between blocks.
+Imported books use 6 × 9 trim, 0.7-inch top and bottom margins, 0.75-inch side
+margins, a white page, black text, and publication year 2026. A matching title
+already in the library is updated section by section; duplicate trailing sections
+with a title and kind present in the source are removed.
 
 Titles remain plain text in `chapters.title`, separate from body Markdown. Their
 textarea wraps and grows with the title and page width. Paragraph controls cover

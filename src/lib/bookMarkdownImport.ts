@@ -159,6 +159,27 @@ function splitBackMatter(markdown: string) {
   return parts;
 }
 
+function removeSeriesNumberColumn(markdown: string) {
+  let removingNumberColumn = false;
+  return linesOf(markdown).map((line) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) {
+      removingNumberColumn = false;
+      return line;
+    }
+    const cells = trimmed.slice(1, -1).split("|").map((cell) => cell.trim());
+    if (/^(?:the\s+)?number$/i.test(cells[cells.length - 1] ?? "")) removingNumberColumn = true;
+    return removingNumberColumn && cells.length > 2 ? `| ${cells.slice(0, -1).join(" | ")} |` : line;
+  }).join("\n").trim();
+}
+
+function removeBookOneNumerologyReveal(title: string, content: string) {
+  if (title === "The Houses and the Orders") {
+    return content.replace(/;\s*the number\s+\d+\s+at its most dangerous\./i, ".");
+  }
+  return content;
+}
+
 function wordCount(value: string) {
   return value.trim() ? value.trim().split(/\s+/).length : 0;
 }
@@ -302,7 +323,17 @@ export function formattedManuscriptLayout(): BookLayout {
   layout.pageColor = "#ffffff";
   layout.accentColor = color;
   layout.pagePattern = "blank";
+  layout.pageMargins = { top: 0.7, right: 0.75, bottom: 0.7, left: 0.75 };
   layout.publication.year = "2026";
+  layout.typography.paragraph = {
+    ...layout.typography.paragraph,
+    fontSize: 11.5,
+    lineHeight: 1.38,
+    textAlign: "justify",
+    firstLineIndent: 0.22,
+    spaceAfter: 0,
+    color,
+  };
   layout.typography = Object.fromEntries(Object.entries(layout.typography).map(([role, style]) => [role, {
     ...style,
     color,
@@ -432,21 +463,26 @@ export function formattedManuscriptLayout(): BookLayout {
 }
 
 function frontMatterSections(frontmatter: string[], bookNumber: number, title: string): ImportedBookSection[] {
-  const [, seriesBlock = "", copyrightBlock = "", dedicationBlock = "", epigraphBlock = ""] = frontmatter;
+  const [, , seriesBlock = "", copyrightBlock = "", dedicationBlock = "", epigraphBlock = ""] = frontmatter;
   const bookWord = ["One", "Two", "Three", "Four", "Five"][bookNumber - 1] ?? String(bookNumber);
   const seriesLine = `THE VEIL ${styleMarker("title-page-kicker")}`;
   const seriesNumber = `Book ${bookWord} of Five ${styleMarker("title-page-kicker")}`;
   const authorLine = `by Etuge Anselm E. ${styleMarker("title-page-author")}`;
   const titleContent = [seriesLine, "", seriesNumber, "", authorLine].join("\n");
-  const seriesLines = linesOf(seriesBlock).filter((line) => !/^###\s+The Veil\s*$/i.test(line));
+  const seriesLines = removeSeriesNumberColumn(linesOf(seriesBlock)
+    .filter((line) => !/^###\s+The Veil\s*$/i.test(line))
+    .join("\n"));
   const copyright = copyrightBlock
-    .replace(/©\s*\d{4}\s+Etuge Anselm(?:\s+E\.)?/i, "© 2026 Etuge Anselm E.")
-    .replace(/First edition:\s*\d{4}/i, "First edition: 2026");
+    .replace(/©\s*\d{4}\s+Etuge Anselm(?:\s+E\.)?\.?/i, "© 2026 Etuge Anselm E.")
+    .replace(/The arithmetic in this book is intentional\.\s*Every name and title was calculated before it\s+was written\./i, "")
+    .replace(/First edition:\s*\d{4}/i, "First edition: 2026")
+    .replace(/(First edition:\s*2026)\s+(Author page:)/i, "$1\n\n$2")
+    .replace(/\n{3,}/g, "\n\n");
   const sections: ImportedBookSection[] = [
     { title, content: titleContent, chapterKind: "title_page", tocInclude: false },
-    { title: "The Veil", content: seriesLines.join("\n").trim(), chapterKind: "preface", tocInclude: false },
+    { title: "The Veil", content: seriesLines, chapterKind: "preface", tocInclude: true },
     { title: "Copyright", content: copyright.trim(), chapterKind: "copyright", tocInclude: false },
-    { title: "Dedication", content: dedicationBlock.trim(), chapterKind: "dedication", tocInclude: false },
+    { title: "Dedication", content: dedicationBlock.trim(), chapterKind: "dedication", tocInclude: true },
     { title: "Epigraph", content: epigraphBlock.trim(), chapterKind: "epigraph", tocInclude: false },
   ];
   return sections;
@@ -478,9 +514,11 @@ export function parseMarkdownBookFolder(folderName: string, files: MarkdownSourc
       sections.push(chapterSection(bookNumber, parsed, chapterOrder));
     }
   }
-  const backMatter = splitBackMatter(backFile.content);
+  const backMatter = splitBackMatter(backFile.content)
+    .filter((section) => !/arithmetic/i.test(section.title));
   for (const section of backMatter) {
     let content = section.content;
+    if (bookNumber === 1) content = removeBookOneNumerologyReveal(section.title, content);
     if (section.title.toLocaleLowerCase() === "about the author" && authorImageDataUri) {
       content = `![Etuge Anselm E.](${authorImageDataUri}){width=36 align=center}\n\n${content}`;
     }
@@ -509,7 +547,7 @@ export function parseMarkdownBookFolder(folderName: string, files: MarkdownSourc
     fontSize: 11.5,
     lineHeight: 1.44,
     paragraphSpacing: 0,
-    margin: 0.82,
+    margin: 0.75,
     wordGoal: allWordCount,
     coverColor: "#000000",
     dedication: "",

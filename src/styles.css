@@ -4769,7 +4769,7 @@ textarea:focus-visible,
 .books-manuscript-pages > .books-page-sheet { flex: 0 0 auto; }
 .books-flow-page-body { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .books-flow-page-body > .books-manuscript-canvas { min-height: 0; flex: 1; }
-.books-manuscript-canvas { display: flex; min-height: 340px; flex-direction: column; gap: 1.15em; padding-top: 12px; color: var(--book-ink); container-type: inline-size; font-family: var(--book-paragraph-font, var(--book-font)); font-size: var(--book-paragraph-size, var(--book-font-size)); line-height: var(--book-paragraph-line-height, var(--book-line-height)); }
+.books-manuscript-canvas { display: flex; min-height: 340px; flex-direction: column; gap: .25em; padding-top: 12px; color: var(--book-ink); container-type: inline-size; font-family: var(--book-paragraph-font, var(--book-font)); font-size: var(--book-paragraph-size, var(--book-font-size)); line-height: var(--book-paragraph-line-height, var(--book-line-height)); }
 .books-canvas-page-break { display: flex; align-items: center; gap: 9px; min-height: 22px; margin: 4px 0 2px; color: var(--book-accent); font-family: var(--font); font-size: 8px; font-weight: 700; letter-spacing: .12em; line-height: 1; text-transform: uppercase; }
 .books-canvas-page-break::before,
 .books-canvas-page-break::after { flex: 1; height: 1px; background: color-mix(in srgb, var(--book-accent) 42%, transparent); content: ""; }
@@ -6092,7 +6092,7 @@ kbd {
 .books-manuscript-canvas.free-layout .books-canvas-visual { margin-left: 0; margin-right: 0; }
 .books-manuscript-canvas.free-layout .books-canvas-text-block { min-height: 1.5em; }
 .books-manuscript-canvas.flow-wrap { display: block; }
-.books-manuscript-canvas.flow-wrap > [data-canvas-block] { margin-bottom: 1.15em; }
+.books-manuscript-canvas.flow-wrap > [data-canvas-block] { margin-bottom: .25em; }
 .books-manuscript-canvas.flow-wrap .books-canvas-text-block.align-center { margin-right: auto; margin-left: auto; }
 .books-manuscript-canvas.flow-wrap .books-canvas-text-block.align-right { margin-left: auto; }
 .books-manuscript-canvas.flow-wrap .books-canvas-visual { clear: both; }

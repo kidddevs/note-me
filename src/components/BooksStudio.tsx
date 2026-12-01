@@ -989,6 +989,11 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
             });
           }
         }
+        const importedSectionKeys = new Set(importedBook.sections.map((section) => `${section.title.trim().toLocaleLowerCase()}::${section.chapterKind}`));
+        for (const extra of existingSections.slice(importedBook.sections.length)) {
+          const key = `${extra.title.trim().toLocaleLowerCase()}::${extra.chapter_kind}`;
+          if (importedSectionKeys.has(key)) await api.deleteChapter(extra.id);
+        }
       }
       if (firstBookId !== null) {
         await useBooks.getState().refresh();
