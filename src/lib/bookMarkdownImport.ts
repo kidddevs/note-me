@@ -20,11 +20,16 @@ export interface ImportedBookSection {
   tocInclude: boolean;
 }
 
+export type MarkdownImportSourceKind = "file" | "series-folder" | "multiple-folder";
+
 export interface ImportedMarkdownBook {
   sourceFolder: string;
+  sourceKind: MarkdownImportSourceKind;
+  sourcePath?: string;
   input: BookInput;
   sections: ImportedBookSection[];
   wordCount: number;
+  transformations: string[];
 }
 
 const CHAPTER_METADATA_SUFFIX = /\s+\([^)]*\)\s*·\s*(?:year|years)\s+[^·]*\s*·\s*POV:\s*.+$/i;
@@ -125,6 +130,96 @@ function splitFrontMatter(markdown: string) {
 function headingText(line: string, level: number) {
   const match = new RegExp(`^#{${level}}\\s+(.+?)\\s*#*\\s*$`).exec(line.trim());
   return match?.[1]?.trim() ?? "";
+}
+
+function scalarMetadataValue(value: string) {
+  const trimmed = value.trim();
+  if ((trimmed.startsWith("\"") && trimmed.endsWith("\"")) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+    return trimmed.slice(1, -1).replace(/\\n/g, "\n");
+  }
+  return trimmed;
+}
+
+function markdownMetadata(markdown: string) {
+  const normalized = markdown.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  if (!/^\s*---\s*(?:\n|$)/.test(normalized)) return { metadata: {}, body: normalized, hadFrontMatter: false };
+  const lines = normalized.split("\n");
+  const closing = lines.findIndex((line, index) => index > 0 && /^(?:---|\.\.\.)\s*$/.test(line.trim()));
+  if (closing < 0) return { metadata: {}, body: normalized, hadFrontMatter: false };
+  const metadata: Record<string, string> = {};
+  for (const line of lines.slice(1, closing)) {
+    const match = /^([A-Za-z][\w-]*)\s*:\s*(.*)$/.exec(line);
+    if (match) metadata[match[1].toLocaleLowerCase()] = scalarMetadataValue(match[2]);
+  }
+  return { metadata, body: lines.slice(closing + 1).join("\n").replace(/^\n+/, ""), hadFrontMatter: true };
+}
+
+function readableFileTitle(fileName: string) {
+  const stem = fileName.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+  return stem.replace(/\b\w/g, (value) => value.toLocaleUpperCase()) || "Untitled manuscript";
+}
+
+function normalizedTrimSize(value: string | undefined) {
+  const normalized = (value ?? "").toLocaleLowerCase().replace(/[×\s]+/g, "x").replace(/in(?:ches?)?$/, "");
+  const allowed = new Set(["5x8", "5.25x8", "5.5x8.5", "6x9", "5.83x8.27", "7.5x9.75", "8x10", "8.27x11.69", "8.5x11", "9x12"]);
+  return allowed.has(normalized) ? normalized : "6x9";
+}
+
+function genericSectionKind(title: string): ChapterKind {
+  const normalized = title.toLocaleLowerCase();
+  if (/half[- ]title/.test(normalized)) return "half_title";
+  if (/title page|cover/.test(normalized)) return "title_page";
+  if (/copyright|rights/.test(normalized)) return "copyright";
+  if (/dedication/.test(normalized)) return "dedication";
+  if (/epigraph|quote/.test(normalized)) return "epigraph";
+  if (/foreword/.test(normalized)) return "foreword";
+  if (/preface/.test(normalized)) return "preface";
+  if (/prologue/.test(normalized)) return "prologue";
+  if (/introduction|intro/.test(normalized)) return "introduction";
+  if (/^part\b/.test(normalized)) return "part";
+  if (/^chapter\b/.test(normalized)) return "chapter";
+  if (/interlude/.test(normalized)) return "interlude";
+  if (/epilogue/.test(normalized)) return "epilogue";
+  if (/acknowledg/.test(normalized)) return "acknowledgements";
+  if (/about the author|author bio/.test(normalized)) return "about_author";
+  if (/bibliograph/.test(normalized)) return "bibliography";
+  if (/glossary/.test(normalized)) return "glossary";
+  if (/index/.test(normalized)) return "index";
+  if (/appendix/.test(normalized)) return "appendix";
+  if (/recipe/.test(normalized)) return "recipe";
+  return "chapter";
+}
+
+function genericTocInclude(kind: ChapterKind) {
+  return !["half_title", "title_page", "cover", "copyright", "epigraph"].includes(kind);
+}
+
+function genericMarkdownSections(body: string, title: string) {
+  const lines = linesOf(body);
+  const firstHeading = lines.findIndex((line) => /^#{1}\s+/.test(line.trim()));
+  const bodyWithoutTitle = firstHeading >= 0 && firstHeading < 4
+    ? lines.slice(0, firstHeading).concat(lines.slice(firstHeading + 1)).join("\n")
+    : body;
+  const headings = lines
+    .map((line, index) => ({ line, index, match: /^(#{2,3})\s+(.+?)\s*#*\s*$/.exec(line.trim()) }))
+    .filter((item): item is { line: string; index: number; match: RegExpExecArray } => Boolean(item.match));
+  const sections: ImportedBookSection[] = [];
+  if (headings.length === 0) {
+    const content = bodyWithoutTitle.trim();
+    if (content) sections.push({ title: "Manuscript", content, chapterKind: "chapter", tocInclude: true });
+    return { sections, removedDocumentTitle: firstHeading >= 0 && firstHeading < 4, splitByHeadings: false };
+  }
+  const prefix = lines.slice(0, headings[0].index).filter((line) => !/^#{1}\s+/.test(line.trim())).join("\n").trim();
+  if (prefix) sections.push({ title: "Introduction", content: prefix, chapterKind: "introduction", tocInclude: true });
+  headings.forEach((heading, index) => {
+    const next = headings[index + 1]?.index ?? lines.length;
+    const sectionTitle = heading.match[2].trim();
+    const content = lines.slice(heading.index + 1, next).join("\n").trim();
+    if (!sectionTitle && !content) return;
+    const kind = genericSectionKind(sectionTitle);
+    sections.push({ title: sectionTitle || title, content, chapterKind: kind, tocInclude: genericTocInclude(kind) });
+  });
+  return { sections, removedDocumentTitle: firstHeading >= 0 && firstHeading < 4, splitByHeadings: true };
 }
 
 function sectionKindForBackMatter(title: string): ChapterKind {
@@ -561,7 +656,120 @@ export function parseMarkdownBookFolder(folderName: string, files: MarkdownSourc
     tocIncludeBackMatter: true,
     layoutJson: serializeBookLayout(layout),
   };
-  return { sourceFolder: folderName, input, sections, wordCount: allWordCount };
+  return {
+    sourceFolder: folderName,
+    sourceKind: "series-folder",
+    sourcePath: folderName,
+    input,
+    sections,
+    wordCount: allWordCount,
+    transformations: [
+      "Mapped the five-book folder structure into editable Books Studio sections.",
+      "Removed chapter metadata suffixes and redundant terminal labels while preserving chapter prose.",
+      "Preserved existing opening quotes and added a short quote only where the source had none.",
+      "Applied the series 6 × 9 page system and chapter-opening styles to the imported edition.",
+    ],
+  };
+}
+
+export function parseMarkdownBookFile(fileName: string, markdown: string): ImportedMarkdownBook {
+  const { metadata, body, hadFrontMatter } = markdownMetadata(markdown);
+  const lines = linesOf(body);
+  const firstHeadingIndex = lines.findIndex((line) => /^#\s+/.test(line.trim()));
+  const headingTitle = firstHeadingIndex >= 0 ? headingText(lines[firstHeadingIndex], 1) : "";
+  const title = metadata.title || headingTitle || readableFileTitle(fileName);
+  const parsed = genericMarkdownSections(body, title);
+  if (parsed.sections.length === 0) throw new Error(`${fileName} does not contain any manuscript prose or sections.`);
+  const allWordCount = parsed.sections.reduce((sum, section) => sum + sectionWordCount(section), 0);
+  const transformations = [
+    ...(hadFrontMatter ? ["Read YAML front matter as book metadata; it will not be inserted into section prose."] : []),
+    ...(parsed.removedDocumentTitle ? ["Removed the document-level H1 title from section prose; the same title remains as book metadata."] : []),
+    ...(parsed.splitByHeadings
+      ? ["Split H2/H3 headings into editable sections; each heading remains the section title."]
+      : ["Kept the document body as one editable manuscript section because no H2/H3 headings were found."]),
+    "Preserved authored prose, Markdown emphasis, links, images, and layout comments without rewriting them.",
+  ];
+  const input: BookInput = {
+    title,
+    subtitle: metadata.subtitle || "",
+    author: metadata.author || "",
+    description: metadata.description || "",
+    genre: metadata.genre || "Manuscript",
+    status: "draft",
+    trimSize: normalizedTrimSize(metadata.trimsize || metadata["trim-size"] || metadata.size),
+    fontFamily: metadata.font || "serif",
+    fontSize: Number(metadata["font-size"]) > 0 ? Number(metadata["font-size"]) : 12,
+    lineHeight: Number(metadata["line-height"]) > 0 ? Number(metadata["line-height"]) : 1.5,
+    paragraphSpacing: Number(metadata["paragraph-spacing"]) >= 0 ? Number(metadata["paragraph-spacing"]) : 0,
+    margin: Number(metadata.margin) > 0 ? Number(metadata.margin) : 1,
+    wordGoal: allWordCount,
+    coverColor: "#a56b3e",
+    dedication: "",
+    epigraph: "",
+    copyrightText: "",
+    acknowledgements: "",
+    tocEnabled: true,
+    tocTitle: "Contents",
+    tocDepth: 3,
+    tocIncludeFrontMatter: false,
+    tocIncludeBackMatter: false,
+    layoutJson: serializeBookLayout(DEFAULT_BOOK_LAYOUT),
+  };
+  return {
+    sourceFolder: fileName,
+    sourceKind: "file",
+    sourcePath: fileName,
+    input,
+    sections: parsed.sections,
+    wordCount: allWordCount,
+    transformations,
+  };
+}
+
+/**
+ * Parse a generic book directory containing one or more Markdown documents.
+ *
+ * The original series importer is intentionally kept as a specialized path
+ * for the five-book source tree. This companion parser handles ordinary
+ * `book-*` folders without imposing the series' front/back-matter contract.
+ */
+export function parseMarkdownBookCollectionFolder(folderName: string, files: MarkdownSourceFile[], authorImageDataUri: string | null = null): ImportedMarkdownBook {
+  const orderedFiles = [...files].sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true }));
+  if (orderedFiles.length === 0) throw new Error(`${folderName} does not contain a supported Markdown document.`);
+  const parsedFiles = orderedFiles.map((file) => parseMarkdownBookFile(file.name, file.content));
+  const first = parsedFiles[0];
+  const folderStem = folderName.replace(/^book-\d+[-_ ]*/i, "");
+  const folderTitle = folderStem
+    ? readableFileTitle(folderStem)
+    : (/^book-(\d+)$/i.exec(folderName)?.[1] ? `Book ${/^book-(\d+)$/i.exec(folderName)?.[1]}` : "Untitled manuscript");
+  const firstFileTitle = readableFileTitle(orderedFiles[0].name);
+  const title = first.input.title && first.input.title !== firstFileTitle
+    ? first.input.title
+    : folderTitle !== "Untitled manuscript"
+      ? folderTitle
+      : first.input.title || folderTitle;
+  const sections = parsedFiles.flatMap((parsed, fileIndex) => parsed.sections.map((section) => ({
+    ...section,
+    title: section.title === "Manuscript" && parsed.sections.length === 1
+      ? readableFileTitle(orderedFiles[fileIndex].name)
+      : section.title,
+  })));
+  if (sections.length === 0) throw new Error(`${folderName} does not contain any manuscript prose or sections.`);
+  const allWordCount = sections.reduce((sum, section) => sum + sectionWordCount(section), 0);
+  const transformations = [
+    `Combined ${orderedFiles.length} Markdown ${orderedFiles.length === 1 ? "document" : "documents"} from the book folder into one editable manuscript.`,
+    ...Array.from(new Set(parsedFiles.flatMap((parsed) => parsed.transformations))),
+    ...(authorImageDataUri ? ["An available author image was detected; image placement remains an explicit editorial choice for this generic folder."] : []),
+  ];
+  return {
+    sourceFolder: folderName,
+    sourceKind: "multiple-folder",
+    sourcePath: folderName,
+    input: { ...first.input, title, wordGoal: allWordCount },
+    sections,
+    wordCount: allWordCount,
+    transformations,
+  };
 }
 
 export function hasStyledChapterOpening(content: string) {

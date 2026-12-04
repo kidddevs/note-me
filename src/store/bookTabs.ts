@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { uid } from "../lib/format";
 
-export type BookTabScreen = "library" | "manuscript" | "cover" | "outline" | "plan" | "settings" | "export";
+export type BookTabScreen = "library" | "manuscript" | "cover" | "outline" | "plan" | "settings" | "export" | "import";
 
 export interface BookTab {
   id: string;
@@ -120,7 +120,7 @@ export const useBookTabs = create<BookTabsState>((set, get) => ({
   setScreen: (id, screen) => {
     set((state) => ({
       tabs: state.tabs.map((tab) =>
-        tab.id === id && tab.kind === "book" ? { ...tab, screen } : tab
+        tab.id === id ? { ...tab, screen } : tab
       ),
     }));
   },

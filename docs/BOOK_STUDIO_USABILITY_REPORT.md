@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This report records friction observed while preparing and reviewing a five-book
+This report records friction observed while preparing and reviewing a multi-book
 fiction series in NoteMe Books Studio. It is a product handoff for future work:
 make common manuscript tasks easier to discover, safer to perform, and clearer
 to verify for both authors and assisted editing workflows.
@@ -10,16 +10,16 @@ to verify for both authors and assisted editing workflows.
 The observations came from using the installed desktop app, not from reading the
 manuscript source files. Some issues were corrected during the work. Treat those
 as regression risks and verify the current native build before implementing a
-duplicate feature. In particular, the current `STUDIO_MANUSCRIPT.md` describes
-a specialized five-book Markdown folder importer and trim-aware page canvas,
-although the import path was not apparent in the app session and had initially
-required manual copy/paste.
+duplicate feature. Import is now a review-first Import Studio after Export Studio,
+with single-file Markdown, plain text, HTML, and DOCX intake plus a folder flow
+that accepts any number of `book-*` folders. The established five-book Markdown
+series shape remains a compatibility path inside that broader importer.
 
 ## Highest-value improvements
 
 | Priority | Friction observed | Recommended improvement | Done when |
 | --- | --- | --- | --- |
-| P0 | Importing the manuscript by Markdown was not discoverable in the installed app, so manual copy/paste seemed necessary. | Put a clear **Import manuscript** action in the Books Studio library. Support a single `.md` file as well as the existing folder workflow. Before writing, show the detected sections, title, and author; identify a matching book; explain whether the action creates, updates, or replaces it; and provide a preview/diff plus a recoverable checkpoint. Keep transformations explicit and never silently rewrite prose. | An author can import one book from a Markdown file without copying sections by hand, understand every proposed change, and undo or restore the prior manuscript after import. The native installed build and source docs agree about the available import paths. |
+| P0 | Importing manuscripts was not discoverable in the installed app, and the folder flow assumed exactly five books. | Keep **Import Studio** visible after Export Studio and in the macOS View menu. Support single-file Markdown, plain text, HTML, and DOCX plus a parent folder containing any number of `book-*` folders. Before writing, show detected sections, title, author, create/update matching, explicit conversions, and a recoverable checkpoint. | An author can prepare one or many books without copy/paste, understand every proposed change, and restore the prior manuscript after import. The native installed build and source docs agree about the available paths. **Implemented in the current slice; retain as a regression surface.** |
 | P0 | Large blank areas were hard to diagnose. The paragraph inspector exposed spacing and break controls, but locating the cause took manual inspection; at least one apparent gap was normal pagination. | Add a **Diagnose page gap** action for the selected blank area. Report the specific cause: paragraph spacing, empty paragraph, forced page/column break, keep-with-next/together, frame size, or ordinary page-end flow. Link directly to the responsible paragraph and control. Keep the diagnostic explanatory; do not auto-compress spacing. | A writer can distinguish a true defect from expected page-bottom whitespace and reach the responsible setting without guessing. |
 | P0 | Deleting empty “Begin writing here…” objects produced a warning that deletion could not be restored after saving. Several empty objects had to be reviewed and approved individually. | Make content deletion recoverable after save. Offer a review list of empty objects with section names and previews, allow selecting multiple items, and support undo or a small recovery bin. Keep non-empty content out of the cleanup list. | A user can inspect and remove confirmed empty placeholders in one deliberate operation and restore them after saving. |
 | P1 | The title on the half-title page did not move vertically like the other text objects, so its layout model was unclear. | Make the distinction between **Flow** text and **Free layout** visible at the selected title. Provide a direct repositioning path: either drag/nudge a title frame in Free layout, or show clear vertical alignment/offset controls for a Flow title. Include keyboard nudging, snap guides, and undo. Avoid implying that a flow title can be dragged if it cannot. | A writer can place a title at the desired height and tell whether it will reflow with text or stay at a fixed page position. |
@@ -49,8 +49,8 @@ required manual copy/paste.
 
 ## Suggested implementation order
 
-1. Verify Markdown import availability in the installed build; expose the current
-   folder importer clearly and add a safe single-file path if absent.
+1. Keep Import Studio regression-covered across supported formats, mixed folders,
+   exact `book-1` names, and the specialized five-book compatibility shape.
 2. Add recoverable empty-object cleanup and the page-gap diagnosis action.
 3. Clarify title placement, trim/margin controls, and Blank paper behavior; retain
    regression checks for the square-canvas and ruled-blank defects.

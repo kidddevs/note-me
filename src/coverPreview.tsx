@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from "react";
-import { BookOpen, ClipboardList, Download, FlaskConical, LayoutList, Library as LibraryIcon, Paintbrush } from "lucide-react";
+import { BookOpen, ClipboardList, Download, FlaskConical, LayoutList, Library as LibraryIcon, Paintbrush, Upload } from "lucide-react";
 import ReactDOM from "react-dom/client";
 import "./styles.css";
 import { Toasts } from "./components/Toasts";
 import { ManuscriptScreen } from "./components/BooksStudioEditor";
 import { CoverScreen } from "./components/BooksCoverStudio";
 import { ExportScreen } from "./components/BooksStudioExport";
+import { ImportScreen } from "./components/BooksStudioImport";
 import { PlanScreen } from "./components/BooksStudioPlan";
 import { OutlineScreen } from "./components/BooksStudioOutline";
 import { SettingsScreen } from "./components/BooksStudioSettings";
@@ -15,6 +16,7 @@ import { api } from "./lib/api";
 import { orderBookChapters } from "./lib/bookToc";
 import { serializeChapterWorkflow } from "./lib/bookWorkflow";
 import { layoutForBook, serializeBookLayout } from "./lib/bookLayout";
+import { parseMarkdownBookFile } from "./lib/bookMarkdownImport";
 import { createCoverDocument } from "./lib/bookCoverDoc";
 import { createPreviewSnapshot, deletePreviewSnapshot, listPreviewSnapshots, restorePreviewSnapshot } from "./lib/bookSnapshotPreview";
 import { loadCoverPreviewBook, saveCoverPreviewBook, loadCoverPreviewChapters, saveCoverPreviewChapter, patchCoverPreviewChapter, createCoverPreviewChapter, deleteCoverPreviewChapter, reorderCoverPreviewChapters } from "./lib/bookCoverPreview";
@@ -27,7 +29,7 @@ import type { BooksNotesAction } from "./lib/workspaceActions";
 // Development fixture only. It never opens a native database or uses real book ids.
 if (!import.meta.env.DEV) throw new Error("The cover preview is available only in development.");
 const PREVIEW_BOOK_ID = -701;
-const PREVIEW_SCREENS: readonly string[] = ["library", "manuscript", "cover", "plan", "outline", "export", "settings"];
+const PREVIEW_SCREENS: readonly string[] = ["library", "manuscript", "cover", "plan", "outline", "export", "import", "settings"];
 document.documentElement.dataset.theme = new URLSearchParams(window.location.search).get("theme") === "light" ? "light" : "dark";
 const baseBook: Book = {
   id: PREVIEW_BOOK_ID, title: "The Salt Archive", subtitle: "A novel", author: "Amelia Hart",
@@ -48,6 +50,7 @@ initialChapters.push(
   { ...initialChapters[0], id: -703, position: 1, chapter_kind: "photo_essay", title: "Shoreline photographs", content: "A visual record of places, light and the people who keep their stories. Collect the photographs and prepare their captions.", workflow_json: serializeChapterWorkflow({ status: "revising", wordGoal: 900, dueDate: "" }) },
   { ...initialChapters[0], id: -704, position: 2, chapter_kind: "colophon", title: "Closing notes", content: "Designed and written beside the coast. Photography and source credits are kept with each image.", toc_include: false, workflow_json: serializeChapterWorkflow({ status: "ready", wordGoal: 0, dueDate: "" }) },
 );
+const initialImportPreview = parseMarkdownBookFile("salt-archive.md", "---\ntitle: The Salt Archive\nauthor: Amelia Hart\ngenre: Literary fiction\ntrim-size: 6x9\n---\n\n# The Salt Archive\n\n## North light\n\nAn archive of places and photographs.\n\n## Chapter 1\n\nThe coast remembers.");
 function Preview() {
   const currentBook = useBooks((state) => state.books[0]);
   const storedChapters = useBooks((state) => state.chapters);
@@ -67,7 +70,7 @@ function Preview() {
   return (
     <div className="app" style={{ height: "100%" }}>
       <nav className="studio-preview-nav" aria-label="Studio development preview"><span><FlaskConical size={14} /> Development preview</span>{([
-        ["library", "Library", LibraryIcon], ["manuscript", "Manuscript", BookOpen], ["cover", "Cover designer", Paintbrush], ["plan", "Section plan", ClipboardList], ["outline", "Outline", LayoutList], ["export", "Export studio", Download],
+        ["library", "Library", LibraryIcon], ["manuscript", "Manuscript", BookOpen], ["cover", "Cover designer", Paintbrush], ["plan", "Section plan", ClipboardList], ["outline", "Outline", LayoutList], ["export", "Export studio", Download], ["import", "Import studio", Upload],
       ] as const).map(([value, label, Icon]) => <button key={value} type="button" aria-pressed={screen === value} onClick={() => setScreen(value)}><Icon size={14} />{label}</button>)}</nav>
       <div className="app-body books-studio">
         {screen === "library" ? <LibraryScreen books={[currentBook]} selectedBookId={PREVIEW_BOOK_ID} creating={false} deletingBookId={null} onNew={() => setNewBookOpen(true)} onOpen={() => { const id = activeChapterId ?? chapters[0]?.id; if (id !== undefined) openChapter(id); }} onOpenScreen={(_id, next) => setScreen(next)} onDelete={() => undefined} onBatchExport={(ids, format) => runBookBatchExport([currentBook], ids, format)} />
@@ -76,6 +79,7 @@ function Preview() {
           : screen === "outline" ? <OutlineScreen book={currentBook} chapters={chapters} onNewChapter={newChapter} onOpenChapter={openChapter} onOpenMatter={() => setScreen("settings")} onOpenContents={() => setContentsOpen(true)} />
           : screen === "settings" ? <SettingsScreen book={currentBook} chapters={chapters} />
           : screen === "export" ? <main className="books-main"><ExportScreen book={currentBook} chapters={chapters} onNavigate={setScreen} onOpenChapter={openChapter} /></main>
+          : screen === "import" ? <main className="books-main"><ImportScreen books={[currentBook]} preview={[initialImportPreview]} hasAuthorPhoto={false} busy={false} onChooseFile={() => notify("info", "Development preview", "Native file selection is disabled in the isolated fixture.")} onChooseFolder={() => notify("info", "Development preview", "Native folder selection is disabled in the isolated fixture.")} onClear={() => undefined} onImport={() => notify("info", "Development preview", "The isolated fixture never writes imported manuscripts.")} /></main>
           : <CoverScreen book={currentBook} chapters={chapters} onOpenChapter={openChapter} onNavigate={setScreen} />}
         <NewManuscriptDialog open={newBookOpen} creating={false} onClose={() => setNewBookOpen(false)} onCreate={() => setNewBookOpen(false)} />
         <BooksContentsModal book={currentBook} chapters={chapters} open={contentsOpen} onClose={() => setContentsOpen(false)} onOpenOutline={() => { setContentsOpen(false); setScreen("outline"); }} onOpenChapter={(id) => { setContentsOpen(false); openChapter(id); }} />

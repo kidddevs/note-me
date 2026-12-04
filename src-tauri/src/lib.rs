@@ -262,6 +262,8 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         MenuItem::with_id(handle, "open-cover", "Cover Designer", true, Some("Cmd+6"))?;
     let export_studio =
         MenuItem::with_id(handle, "open-export", "Export Studio", true, Some("Cmd+5"))?;
+    let import_studio =
+        MenuItem::with_id(handle, "open-import", "Import Studio", true, Some("Cmd+8"))?;
     let section_plan = MenuItem::with_id(handle, "open-plan", "Section Plan", true, Some("Cmd+7"))?;
     let enter_fullscreen = PredefinedMenuItem::fullscreen(handle, None)?;
     let view_menu = Submenu::with_items(
@@ -284,6 +286,7 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
             &book_settings,
             &cover_designer,
             &export_studio,
+            &import_studio,
             &section_plan,
             &sep()?,
             &enter_fullscreen,
@@ -377,6 +380,7 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         book_settings.clone(),
         cover_designer.clone(),
         export_studio.clone(),
+        import_studio.clone(),
         section_plan.clone(),
         next_tab.clone(),
         prev_tab.clone(),
@@ -439,10 +443,13 @@ fn setup_macos_menu(app: &tauri::App) -> tauri::Result<()> {
         let _ = menu_state_items.16.set_enabled(book_surface_ready);
         let _ = menu_state_items.17.set_enabled(book_surface_ready);
         let _ = menu_state_items.18.set_enabled(book_surface_ready);
-        let _ = menu_state_items.19.set_enabled(book_surface_ready);
-        let _ = menu_state_items.20.set_enabled(tab_count > 1);
+        let _ = menu_state_items
+            .19
+            .set_enabled(state.books_ready && in_books);
+        let _ = menu_state_items.20.set_enabled(book_surface_ready);
         let _ = menu_state_items.21.set_enabled(tab_count > 1);
-        let _ = menu_state_items.22.set_enabled(state.can_find);
+        let _ = menu_state_items.22.set_enabled(tab_count > 1);
+        let _ = menu_state_items.23.set_enabled(state.can_find);
     });
     Ok(())
 }

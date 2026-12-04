@@ -129,7 +129,7 @@ macOS release artifacts are published for both architectures: `NoteMe_<version>_
 
 To check for updates inside the app, use **NoteMe → Check for Updates…**. NoteMe only offers a download action when a GitHub release is newer than the installed version.
 
-On macOS, the native menu also exposes **Release Notes**, **Preferences**, **New Manuscript**, template notes, contextual **Find**, keyboard shortcuts, documentation, issue reporting, and direct Books Studio commands for **Outline** (`⌘3`), **Update Contents** (`⌘⇧U`), **Book Settings** (`⌘4`), **Export Studio** (`⌘5`), **Cover Designer** (`⌘6`), and **Section Plan** (`⌘7`). These commands are wired to the same local workspace, modal surfaces, and Books Studio actions as the in-app controls. Menu items follow the active Notes / Books Studio workspace: tab navigation, command palette, `⌘N`, printing, Find, cover design, export, planning, outline, contents, and settings no longer fall through to the wrong surface, and unavailable actions are visibly disabled.
+On macOS, the native menu also exposes **Release Notes**, **Preferences**, **New Manuscript**, template notes, contextual **Find**, keyboard shortcuts, documentation, issue reporting, and direct Books Studio commands for **Outline** (`⌘3`), **Update Contents** (`⌘⇧U`), **Book Settings** (`⌘4`), **Export Studio** (`⌘5`), **Cover Designer** (`⌘6`), **Section Plan** (`⌘7`), and **Import Studio** (`⌘8`). These commands are wired to the same local workspace, modal surfaces, and Books Studio actions as the in-app controls. Menu items follow the active Notes / Books Studio workspace: tab navigation, command palette, `⌘N`, printing, Find, cover design, import, export, planning, outline, contents, and settings no longer fall through to the wrong surface, and unavailable actions are visibly disabled.
 
 ### Build from source
 
@@ -172,6 +172,7 @@ Installers are written to `src-tauri/target/<target>/release/bundle/`.
 | `Cmd+Shift+]` / `Cmd+Shift+[` | Next / previous tab |
 | `Cmd+F` | Find in the current Books Studio section |
 | `Cmd+7` | Open the Books Studio section plan |
+| `Cmd+8` | Open Books Studio Import Studio |
 | `Cmd+Alt+F` | Find and replace in a Books Studio section |
 | `Cmd++` / `Cmd+-` | Zoom the Books Studio canvas in / out |
 | `Cmd+0` | Reset canvas zoom to 100% |

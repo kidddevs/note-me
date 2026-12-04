@@ -15,6 +15,9 @@ const { CHAPTER_KIND_OPTIONS, chapterIsOpeningPage, chapterIsHalfTitlePage, chap
 const { parseBookLayout } = require("./.compiled/src/lib/bookLayout.js");
 const { orderBookChapters } = require("./.compiled/src/lib/bookToc.js");
 const { bookHtml } = require("./.compiled/src/lib/bookPublishing.js");
+const { parseMarkdownBookFile } = require("./.compiled/src/lib/bookMarkdownImport.js");
+const { parseImportBookFolder, parseImportDocument } = require("./.compiled/src/lib/bookImport.js");
+const { strToU8, zipSync } = require("fflate");
 
 function bookFromInput(input) {
   return {
@@ -193,4 +196,69 @@ test("a magazine template exports a cover-led issue with editorial CSS", () => {
   assert.match(html, /book-style-editorial-kicker/);
   assert.match(html, /--document-accent: #b04a31/);
   assert.match(html, /class="title-page book-page-1"/);
+});
+
+test("single Markdown imports expose safe metadata, sections, and explicit transformations", () => {
+  const imported = parseMarkdownBookFile("north-light.md", `---
+title: North light
+author: Etuge Anselm E.
+genre: Literary fiction
+trim-size: 5x8
+---
+
+# North light
+
+## Prologue
+
+The seam remembers.
+
+## Chapter 1
+
+The coast remembers.`);
+  assert.equal(imported.sourceKind, "file");
+  assert.equal(imported.input.title, "North light");
+  assert.equal(imported.input.author, "Etuge Anselm E.");
+  assert.equal(imported.input.trimSize, "5x8");
+  assert.deepEqual(imported.sections.map((section) => [section.title, section.chapterKind]), [["Prologue", "prologue"], ["Chapter 1", "chapter"]]);
+  assert.match(imported.sections[0].content, /The seam remembers/);
+  assert.ok(imported.transformations.some((item) => /YAML front matter/i.test(item)));
+  assert.ok(imported.transformations.some((item) => /H2\/H3/i.test(item)));
+  assert.ok(imported.transformations.some((item) => /authored prose/i.test(item)));
+});
+
+test("multiple-book folders accept more than five generic book directories", () => {
+  const imported = parseImportBookFolder({
+    folderName: "book-6-afterlight",
+    files: [
+      { name: "01-opening.md", content: "# Afterlight\n\n## Opening\n\nThe first page." },
+      { name: "02-chapter.md", content: "## Chapter 1\n\nThe next page." },
+    ],
+  });
+  assert.equal(imported.sourceKind, "multiple-folder");
+  assert.equal(imported.input.title, "Afterlight");
+  assert.deepEqual(imported.sections.map((section) => section.title), ["Opening", "Chapter 1"]);
+  assert.ok(imported.transformations.some((item) => /Combined 2 Markdown documents/i.test(item)));
+});
+
+test("multiple-book folders keep a usable title when the folder is named only book-1", () => {
+  const imported = parseImportBookFolder({
+    folderName: "book-1",
+    files: [
+      { name: "00-front-matter.md", content: "Introductory material." },
+      { name: "01-chapter.md", content: "## Chapter 1\n\nThe first scene." },
+    ],
+  });
+  assert.equal(imported.input.title, "Book 1");
+  assert.deepEqual(imported.sections.map((section) => section.title), ["00 Front Matter", "Chapter 1"]);
+});
+
+test("Import Studio extracts headings from Word documents without writing a file", () => {
+  const docx = zipSync({
+    "word/document.xml": strToU8("<w:document xmlns:w='x'><w:body><w:p><w:pPr><w:pStyle w:val='Heading1'/></w:pPr><w:r><w:t>Portable draft</w:t></w:r></w:p><w:p><w:r><w:t>The first paragraph.</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val='Heading2'/></w:pPr><w:r><w:t>Chapter 1</w:t></w:r></w:p><w:p><w:r><w:t>The second paragraph.</w:t></w:r></w:p></w:body></w:document>"),
+  });
+  const imported = parseImportDocument({ name: "portable.docx", content: docx });
+  assert.equal(imported.input.title, "Portable draft");
+  assert.deepEqual(imported.sections.map((section) => section.title), ["Introduction", "Chapter 1"]);
+  assert.match(imported.sections[1].content, /The second paragraph/);
+  assert.ok(imported.transformations.some((item) => /Word document/i.test(item)));
 });

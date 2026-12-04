@@ -154,12 +154,27 @@ in one layout update.
 
 ## Markdown manuscript import
 
-**Import Markdown** in the Books Studio library accepts the parent directory
-containing five `book-1-` through `book-5-` folders. It reads only Markdown files
-directly inside those five folders, using `00-front-matter.md`, ordered chapter
-files, and `99-back-matter.md`; it does not recurse into adjacent documentation
-or notes. If `etuge/EAE.png` is present in the selected parent directory, the
-portrait is embedded in each imported About the Author section.
+**Import Studio** is available in the Books Studio rail immediately after
+Export Studio, from the library's **Import manuscript** action, and at Cmd/Ctrl+8.
+It is a review-first local workspace rather than a one-off dialog. Single-file
+intake supports `.md`/`.markdown`, `.txt`, `.html`/`.htm`, and `.docx`; Markdown
+reads optional YAML front matter (`title`, `author`, `subtitle`, `genre`,
+`trim-size`, and the basic typography fields), keeps portable Markdown, and
+turns H2/H3 headings into editable sections. HTML and Word headings are
+converted into editable Markdown blocks, while plain text stays as one
+manuscript section. The review surface shows detected metadata, section kinds,
+contents inclusion, create/update matching, and every structural transformation
+before anything is written.
+
+The multiple-book folder workflow accepts a parent directory containing one or
+more `book-*` folders; it no longer requires exactly five books. Supported
+Markdown, text, HTML, and DOCX files directly inside each child folder are
+combined into that book's editable section plan. A child with the established
+`book-1` through `book-5` `00-front-matter.md` / `99-back-matter.md` shape still
+uses the specialized series importer, while other folder names and book numbers
+use the generic safe parser. It does not recurse into adjacent documentation or
+notes. If `etuge/EAE.png` is present in the selected parent directory, the
+portrait is reported during review and the specialized series path can embed it.
 
 The importer maps the six front-matter blocks to the title page, series preface,
 copyright, dedication and epigraph; it keeps the series table without its hidden
@@ -175,8 +190,12 @@ title, a centered flourish, an epigraph and a three-line drop cap on the first p
 paragraph. Body paragraphs use a first-line indent and compact spacing between blocks.
 Imported books use 6 × 9 trim, 0.7-inch top and bottom margins, 0.75-inch side
 margins, a white page, black text, and publication year 2026. A matching title
-already in the library is updated section by section; duplicate trailing sections
-with a title and kind present in the source are removed.
+already in the library is identified as an update in the review screen. Existing
+sections are matched by title and kind where possible, then updated or appended
+in the imported order. Before a changed existing section is written, the current
+title and Markdown are saved as a `safety` checkpoint in manuscript history.
+Existing sections that are not present in the source remain intact; the importer
+does not silently delete authored material.
 
 Titles remain plain text in `chapters.title`, separate from body Markdown. Their
 textarea wraps and grows with the title and page width. Paragraph controls cover

@@ -226,6 +226,11 @@ export default function App() {
             window.dispatchEvent(new CustomEvent("open-books-screen", { detail: "export" }));
           }
           break;
+        case "open-import":
+          if (useWorkspace.getState().mode === "books") {
+            window.dispatchEvent(new CustomEvent("open-books-screen", { detail: "import" }));
+          }
+          break;
         case "open-outline":
           if (useWorkspace.getState().mode === "books") {
             window.dispatchEvent(new CustomEvent("open-books-screen", { detail: "outline" }));

@@ -55,6 +55,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ["⌘", "3"], description: "Open outline" },
       { keys: ["⌘", "4"], description: "Open book settings" },
       { keys: ["⌘", "5"], description: "Open export studio" },
+      { keys: ["⌘", "8"], description: "Open import studio" },
       { keys: ["⌘", "K"], description: "Books command palette" },
       { keys: ["⌘", "F"], description: "Find in current section" },
       { keys: ["⌘", "⌥", "↑/↓"], description: "Previous / next section" },
