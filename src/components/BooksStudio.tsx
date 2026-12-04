@@ -27,10 +27,10 @@ import {
   X,
 } from "lucide-react";
 import type { ManuscriptDestination, ManuscriptLocation } from "../lib/bookManuscriptNavigation";
-import type { Book, Chapter, ChapterKind } from "../lib/types";
+import type { Book, Chapter, ChapterKind, Note } from "../lib/types";
 import { layoutForBook, sectionLayoutOverrideJson, sectionPageMasterLayout, titleStyleForLayout, type BookLayout } from "../lib/bookLayout";
-import { parseImportBookFolders, parseImportDocument, IMPORT_FILE_EXTENSIONS, type ImportDocumentFormat } from "../lib/bookImport";
-import { isNumberedBookFolderName } from "../lib/bookMarkdownImport";
+import { parseImportBookFolders, parseImportDocument, parseNotesWorkspaceDocuments, IMPORT_FILE_EXTENSIONS, type ImportDocumentFormat } from "../lib/bookImport";
+import { compareImportedSections, defaultImportDestination, type ImportDestination, type ImportSectionComparison } from "../lib/bookImportPlan";
 import type { ImportedMarkdownBook } from "../lib/bookMarkdownImport";
 import {
   buildBookToc,
@@ -57,6 +57,7 @@ import type { BookExportFormat, PageBand } from "../lib/bookPublishing";
 import { isBooksNotesAction, type BooksNotesAction } from "../lib/workspaceActions";
 import { useBooks } from "../store/books";
 import { useBookTabs } from "../store/bookTabs";
+import { useNotes } from "../store/notes";
 import { useWorkspace } from "../store/workspace";
 import { notify } from "../store/toast";
 import { createNewBook } from "../lib/actions";
@@ -792,6 +793,8 @@ export function LibraryScreen({ books, selectedBookId, creating, deletingBookId,
 
 export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, onNotesAction }: { openNewBookRequest?: number; onNewBookRequestHandled?: () => void; onNotesAction: (action: BooksNotesAction) => void }) {
   const books = useBooks((state) => state.books);
+  const notes = useNotes((state) => state.notes);
+  const archivedNotes = useNotes((state) => state.archived);
   const chapters = useBooks((state) => state.chapters);
   const selectedBookId = useBooks((state) => state.selectedBookId);
   const activeChapterId = useBooks((state) => state.activeChapterId);
@@ -817,7 +820,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
   const [contentsOpen, setContentsOpen] = useState(false);
   const [creatingBook, setCreatingBook] = useState(false);
   const [markdownImportPreview, setMarkdownImportPreview] = useState<ImportedMarkdownBook[]>([]);
-  const [markdownImportHasPhoto, setMarkdownImportHasPhoto] = useState(false);
+  const [markdownImportDestinations, setMarkdownImportDestinations] = useState<ImportDestination[]>([]);
   const [markdownImportBusy, setMarkdownImportBusy] = useState(false);
   const [deletingBookId, setDeletingBookId] = useState<number | null>(null);
   const [shelfOpen, setShelfOpen] = useState(true);
@@ -831,6 +834,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
     () => bookTabs.find((tab) => tab.id === activeBookTabId) ?? null,
     [bookTabs, activeBookTabId]
   );
+  const notesForImport = useMemo(() => [...notes, ...archivedNotes].filter((note) => !note.trashed), [archivedNotes, notes]);
 
   useEffect(() => { void init(); }, [init]);
 
@@ -887,6 +891,10 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
     if (creatingBook) return;
     setNewBookOpen(true);
   };
+  const setImportPreview = (next: ImportedMarkdownBook[]) => {
+    setMarkdownImportPreview(next);
+    setMarkdownImportDestinations(next.map((book) => defaultImportDestination(book, books)));
+  };
   const openMarkdownImport = () => setScreen("import");
   const chooseMarkdownFile = async (format?: ImportDocumentFormat) => {
     try {
@@ -907,16 +915,22 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
       const detectedFormat = fileName.toLocaleLowerCase().endsWith(".docx") ? "docx" : format;
       const content = detectedFormat === "docx" ? await readFile(selected) : await readTextFile(selected);
       const imported = parseImportDocument({ name: fileName, content });
-      setMarkdownImportHasPhoto(false);
-      setMarkdownImportPreview([{ ...imported, sourcePath: selected }]);
+      setImportPreview([{ ...imported, sourcePath: selected }]);
     } catch (error) {
       notify("error", "Import could not be prepared", error instanceof Error ? error.message : String(error));
+    }
+  };
+  const chooseNotes = (sources: Note[]) => {
+    try {
+      setImportPreview(parseNotesWorkspaceDocuments(sources));
+    } catch (error) {
+      notify("error", "Notes could not be prepared", error instanceof Error ? error.message : String(error));
     }
   };
   const chooseMultipleBookFolder = async () => {
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
-      const selected = await open({ directory: true, multiple: false, title: "Choose a folder containing multiple books", defaultPath: "/Users/dakid/booksdraft/the veil" });
+      const selected = await open({ directory: true, multiple: false, title: "Choose a folder containing multiple books" });
       if (!selected || Array.isArray(selected)) return;
       const [{ readDir, readFile, readTextFile }, { join }] = await Promise.all([
         import("@tauri-apps/plugin-fs"),
@@ -924,23 +938,11 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
       ]);
       const entries = await readDir(selected);
       const folders = entries
-        .filter((entry) => entry.isDirectory && isNumberedBookFolderName(entry.name ?? ""))
+        .filter((entry) => entry.isDirectory && Boolean(entry.name?.trim()))
         .sort((left, right) => (left.name ?? "").localeCompare(right.name ?? "", undefined, { numeric: true }));
-      if (folders.length === 0) throw new Error("Choose a parent folder containing one or more book-* folders.");
+      if (folders.length === 0) throw new Error("Choose a parent folder containing one or more book folders.");
 
-      let authorPhoto: string | null = null;
-      try {
-        const photoBytes = await readFile(await join(selected, "etuge", "EAE.png"));
-        let binary = "";
-        for (let offset = 0; offset < photoBytes.length; offset += 0x8000) {
-          binary += String.fromCharCode(...photoBytes.subarray(offset, offset + 0x8000));
-        }
-        authorPhoto = `data:image/png;base64,${btoa(binary)}`;
-      } catch {
-        authorPhoto = null;
-      }
-
-      const sources = await Promise.all(folders.map(async (folder) => {
+      const scannedSources = await Promise.all(folders.map(async (folder) => {
         const folderName = folder.name ?? "";
         const folderPath = await join(selected, folderName);
         const sourceEntries = (await readDir(folderPath))
@@ -952,14 +954,24 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
           const isDocx = name.toLocaleLowerCase().endsWith(".docx");
           return { name, content: isDocx ? await readFile(await join(folderPath, name)) : await readTextFile(await join(folderPath, name)) };
         }));
-        return { folderName, folderPath, files, authorImageDataUri: authorPhoto };
+        return files.length > 0 ? { folderName, folderPath, files } : null;
       }));
-      const imported = parseImportBookFolders(sources).map((parsed, index) => ({ ...parsed, sourcePath: sources[index].folderPath }));
-      setMarkdownImportHasPhoto(Boolean(authorPhoto));
-      setMarkdownImportPreview(imported);
+      const sources = scannedSources.filter((source): source is { folderName: string; folderPath: string; files: Array<{ name: string; content: string | Uint8Array }> } => source !== null);
+      if (sources.length === 0) throw new Error("No child book folder contains a supported Markdown, text, HTML, or Word manuscript.");
+      if (sources.length < folders.length) {
+        const skipped = folders.length - sources.length;
+        notify("info", "Some folders were skipped", `${skipped} child ${skipped === 1 ? "folder has" : "folders have"} no supported manuscript files.`);
+      }
+      const imported = parseImportBookFolders(sources);
+      setImportPreview(imported);
     } catch (error) {
       notify("error", "Folder import could not be prepared", error instanceof Error ? error.message : String(error));
     }
+  };
+  const loadImportComparison = async (index: number, targetBookId: number): Promise<ImportSectionComparison> => {
+    const imported = markdownImportPreview[index];
+    if (!imported) throw new Error("The selected import is no longer available.");
+    return compareImportedSections(imported, await api.listChapters(targetBookId));
   };
   const importMarkdownBooks = async () => {
     if (markdownImportBusy || markdownImportPreview.length === 0) return;
@@ -967,16 +979,20 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
     let firstBookId: number | null = null;
     let safetyCheckpointCount = 0;
     try {
-      for (const importedBook of markdownImportPreview) {
+      for (let importedIndex = 0; importedIndex < markdownImportPreview.length; importedIndex += 1) {
+        const importedBook = markdownImportPreview[importedIndex];
         const currentBooks = useBooks.getState().books;
-        const existing = currentBooks.find((book) => book.title.trim().toLocaleLowerCase() === importedBook.input.title.trim().toLocaleLowerCase());
+        const destination = markdownImportDestinations[importedIndex] ?? defaultImportDestination(importedBook, currentBooks);
+        const destinationBook = destination.bookId == null ? null : currentBooks.find((book) => book.id === destination.bookId) ?? null;
         let bookId: number;
-        if (existing) {
-          await updateBookAction(existing.id, { ...bookInputFromBook(existing), ...importedBook.input });
-          bookId = existing.id;
-        } else {
+        if (destination.kind === "create") {
           const created = await createBookAction(importedBook.input);
           bookId = created.id;
+        } else if (destinationBook) {
+          if (destination.kind === "update") await updateBookAction(destinationBook.id, { ...bookInputFromBook(destinationBook), ...importedBook.input });
+          bookId = destinationBook.id;
+        } else {
+          throw new Error(`The selected destination for “${importedBook.input.title || "Untitled manuscript"}” is no longer available.`);
         }
         if (firstBookId === null) firstBookId = bookId;
         const existingSections = await api.listChapters(bookId);
@@ -1022,10 +1038,15 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
           setScreen("manuscript");
         }
       }
-      setMarkdownImportPreview([]);
-      notify("success", `${markdownImportPreview.length === 1 ? "Manuscript" : `${markdownImportPreview.length} manuscripts`} imported`, safetyCheckpointCount > 0
+      const destinationSummary = [
+        markdownImportDestinations.filter((destination) => destination.kind === "create").length ? `${markdownImportDestinations.filter((destination) => destination.kind === "create").length} created` : "",
+        markdownImportDestinations.filter((destination) => destination.kind === "update").length ? `${markdownImportDestinations.filter((destination) => destination.kind === "update").length} updated` : "",
+        markdownImportDestinations.filter((destination) => destination.kind === "insert").length ? `${markdownImportDestinations.filter((destination) => destination.kind === "insert").length} merged` : "",
+      ].filter(Boolean).join(" · ");
+      setImportPreview([]);
+      notify("success", `${markdownImportPreview.length === 1 ? "Manuscript" : `${markdownImportPreview.length} manuscripts`} imported`, `${destinationSummary}. ${safetyCheckpointCount > 0
         ? `${safetyCheckpointCount} safety ${safetyCheckpointCount === 1 ? "checkpoint" : "checkpoints"} preserved previous sections. Unmatched existing sections were kept.`
-        : "The detected sections are now in Books Studio. No existing section needed a checkpoint.");
+        : "The detected sections are now in Books Studio. No existing section needed a checkpoint."}`);
     } catch (error) {
       notify("error", "Markdown import stopped", error instanceof Error ? error.message : String(error));
     } finally {
@@ -1244,7 +1265,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
          {screen !== "manuscript" && screen !== "cover" && <div className="books-main-header"><div className="books-breadcrumb"><button onClick={() => switchScreen("library")}>Books Studio</button>{selectedBook && <><ChevronRight size={13} /><strong>{selectedBook.title || "Untitled manuscript"}</strong></>}</div>{selectedBook && <div className="books-header-actions"><span className={`book-status-pill ${selectedBook.status}`}>{selectedBook.status.replace("revising", "in revision")}</span><button className="books-header-icon" onClick={() => switchScreen("settings")} title="Book settings" aria-label="Book settings"><Settings2 size={15} /></button></div>}</div>}
             {!selectedBook && screen !== "library" && screen !== "import" ? <div className="books-no-selection"><ArrowLeft size={20} /><h2>Choose a manuscript first.</h2><button className="books-primary-action" onClick={() => switchScreen("library")}>Back to library</button></div>
               : screen === "library" ? <LibraryScreen books={books} selectedBookId={selectedBookId} creating={creatingBook} deletingBookId={deletingBookId} onNew={() => void newBook()} onOpenMarkdownImport={() => openMarkdownImport()} onOpen={(id) => void openBook(id)} onOpenScreen={(id, next) => void openBookScreen(id, next)} onDelete={(book) => void removeBook(book)} onBatchExport={(ids, format) => runBookBatchExport(books, ids, format)} />
-              : screen === "import" ? <ImportScreen books={books} preview={markdownImportPreview} hasAuthorPhoto={markdownImportHasPhoto} busy={markdownImportBusy} onChooseFile={(format) => void chooseMarkdownFile(format)} onChooseFolder={() => void chooseMultipleBookFolder()} onClear={() => setMarkdownImportPreview([])} onImport={() => void importMarkdownBooks()} />
+              : screen === "import" ? <ImportScreen books={books} notes={notesForImport} preview={markdownImportPreview} destinations={markdownImportDestinations} busy={markdownImportBusy} onChooseFile={(format) => void chooseMarkdownFile(format)} onChooseFolder={() => void chooseMultipleBookFolder()} onChooseNotes={chooseNotes} onDestinationChange={(index, destination) => setMarkdownImportDestinations((current) => current.map((item, itemIndex) => itemIndex === index ? destination : item))} onLoadComparison={loadImportComparison} onClear={() => setImportPreview([])} onImport={() => void importMarkdownBooks()} />
               : selectedBook && screen === "manuscript" ? <ManuscriptScreen book={selectedBook} chapters={orderedChapters} activeChapter={activeChapter} focusMode={editorFocusMode} onFocusModeChange={setEditorFocusMode} onOpenOutline={() => switchScreen("outline")} onOpenSettings={() => switchScreen("settings")} onOpenScreen={switchScreen} onOpenBook={(id) => void openBook(id)} onNotesAction={onNotesAction} onNewChapter={() => void newChapter()} onNavigateSection={navigateSection} onOpenChapter={openChapter} location={manuscriptLocation} onLocationHandled={() => setManuscriptLocation(undefined)} onOpenPlan={() => switchScreen("plan")} onOpenExport={() => switchScreen("export")} onOpenContents={openContents} />
               : selectedBook && screen === "cover" ? <CoverScreen book={selectedBook} chapters={orderedChapters} onOpenChapter={openChapter} onNavigate={switchScreen} />
               : selectedBook && screen === "outline" ? <OutlineScreen book={selectedBook} chapters={chapters} onNewChapter={(kind) => void newChapter(kind)} onOpenMatter={openMatter} onOpenChapter={openChapter} onOpenContents={openContents} />

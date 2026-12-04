@@ -4,7 +4,7 @@ import type { ChapterSnapshot, ChapterSnapshotReason } from "../lib/types";
 import { canvasBlocks, markdownToHtml, wordCount } from "../lib/bookPublishing";
 
 const SNAPSHOT_LABELS: Record<ChapterSnapshotReason, string> = {
-  auto: "Auto checkpoint", manual: "Saved checkpoint", safety: "Before restore", restore: "Restored copy",
+  auto: "Auto checkpoint", manual: "Saved checkpoint", safety: "Safety checkpoint", restore: "Restored copy",
 };
 
 export function snapshotTime(value: string) {

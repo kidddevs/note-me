@@ -167,38 +167,45 @@ contents inclusion, create/update matching, and every structural transformation
 before anything is written.
 
 The multiple-book folder workflow accepts a parent directory containing one or
-more numbered `book-*` folders; it no longer requires exactly five books. The
-folders are sorted numerically, so `book-10-*` follows `book-2-*` as expected.
-Supported
-Markdown, text, HTML, and DOCX files directly inside each child folder are
-combined into that book's editable section plan. A child with the established
-numbered `00-front-matter.md` / `99-back-matter.md` shape still uses the
-specialized series importer; its book label and subtitle follow the detected
-folder count. Other folder names and file shapes use the generic safe parser.
-It does not recurse into adjacent documentation or notes. If `etuge/EAE.png` is
-present in the selected parent directory, the portrait is reported during review
-and the specialized series path can embed it.
+more child book folders; it does not require numbered names, a fixed count, or
+the demo series folders. Children are sorted naturally (so numbered folders
+still appear in numeric order), and supported Markdown, text, HTML, and DOCX
+files directly inside each child folder are combined into that book's editable
+section plan. A front-matter or title-page file supplies section content while
+the child folder remains the default book title, preventing filenames such as
+`00-front-matter.md` from becoming the manuscript title. The chooser ignores
+child directories with no supported manuscript files and does not recurse into
+adjacent documentation or notes. Every detected child is reviewed and matched
+or created independently before any write begins.
 
-The importer maps the six front-matter blocks to the title page, series preface,
-copyright, dedication and epigraph; it keeps the series table without its hidden
-number column and removes its arithmetic disclosure. Preface and Dedication are
-included in generated contents. It keeps source prose and inline Markdown, removes
-arithmetic-reference sections from back matter, removes the remaining explicit Book
-One value, removes year and POV suffixes from chapter headings, and drops redundant
-terminal “End of Chapter” labels.
-Chapter titles display separately from their generated chapter number. Existing
-opening block quotes are preserved; chapters without one receive a new short
-epigraph. Chapter openers use a centered small uppercase number, centered small-caps
-title, a centered flourish, an epigraph and a three-line drop cap on the first prose
-paragraph. Body paragraphs use a first-line indent and compact spacing between blocks.
-Imported books use 6 × 9 trim, 0.7-inch top and bottom margins, 0.75-inch side
-margins, a white page, black text, and publication year 2026. A matching title
-already in the library is identified as an update in the review screen. Existing
-sections are matched by title and kind where possible, then updated or appended
-in the imported order. Before a changed existing section is written, the current
-title and Markdown are saved as a `safety` checkpoint in manuscript history.
-Existing sections that are not present in the source remain intact; the importer
-does not silently delete authored material.
+Import Studio also reads non-empty Notes workspace entries without modifying
+the originals. The Notes source picker supports search, archived Notes, and
+multi-select; each selected Note becomes a separate reviewable manuscript, with
+its title retained and H2/H3 headings detected as editable sections. Empty and
+trashed Notes stay out of the picker. The imported copy follows the same
+create/update matching, transformation review, and safety-checkpoint contract
+as file and folder imports.
+
+Import review does not require a blank manuscript to exist first. Every detected
+source starts with an explicit destination: create a new manuscript, update a
+title-matched manuscript, or insert/merge into another existing manuscript.
+When a target exists, **Advanced review** loads a section-level comparison that
+separates added, changed, unchanged, and preserved sections before the writer
+commits. The default match is only a suggestion; choosing Create keeps the
+existing manuscript untouched, while Update and Insert/Merge retain the same
+safety-checkpoint and non-destructive unmatched-section behavior.
+
+Each source file keeps its authored prose and inline Markdown. H2/H3 headings
+become editable sections, while a document without those headings remains one
+section; front/back-matter filenames are not treated as hidden series metadata.
+Format conversions are listed explicitly in the review instead of silently
+rewriting the source. A matching title already in the library is identified as
+an update in the review screen. Existing sections are matched by title and kind
+where possible, then updated or appended in the imported order. Before a changed
+existing section is written, the current title and Markdown are saved as a
+`safety` checkpoint in manuscript history. Existing sections that are not present
+in the source remain intact; the importer does not silently delete authored
+material.
 
 Titles remain plain text in `chapters.title`, separate from body Markdown. Their
 textarea wraps and grows with the title and page width. Paragraph controls cover
@@ -238,6 +245,28 @@ Pressing Enter inside a heading inserts a soft line break in that same heading
 block, so a title such as `The Veil Speaks` followed by `(before Chapter 1)`
 stays together. Enter in ordinary prose still creates a new canvas paragraph;
 Shift+Enter remains the soft-break shortcut for prose.
+
+## Page gaps and recoverable empty objects
+
+The manuscript canvas toolbar and page context menu expose **Diagnose page gap**.
+It is a read-only report for the current trim and measured Flow pages. It checks
+the selected block and nearby page boundaries for empty text frames, paragraph
+spacing, forced breaks, keep-with-next/keep-lines rules, fixed frame height, and
+ordinary page-end flow. Each finding names the responsible control and can focus
+the block in the inspector; ordinary page-end whitespace is described as normal
+when no correction is indicated. The action never compresses spacing or rewrites
+the manuscript automatically.
+
+The canvas toolbar also exposes **Review empty objects** whenever the manuscript
+contains empty text frames. The review is manuscript-wide and lists the section,
+object number, and a short preview. It only includes zero-width empty text
+frames; non-empty prose and structured objects such as artwork, tables, charts,
+and callouts are excluded. Multiple confirmed objects can be removed in one
+operation. Before each affected section is written, NoteMe stores a durable
+`safety` checkpoint; the editor undo stack remains available for the active
+section and the checkpoint can be restored from that section's History. Individual
+canvas deletion uses the same checkpoint contract, so the confirmation copy no
+longer claims that a saved deletion is permanently unrecoverable.
 
 `estimateBookPagination(book, chapters)` turns the selected trim, page margins,
 body leading, columns, generated contents, and section-level overrides into an

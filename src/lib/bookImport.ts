@@ -3,8 +3,6 @@ import { htmlToMarkdown } from "./richtext";
 import {
   parseMarkdownBookCollectionFolder,
   parseMarkdownBookFile,
-  parseMarkdownBookFolder,
-  isNumberedBookFolderName,
   type ImportedMarkdownBook,
   type MarkdownSourceFile,
 } from "./bookMarkdownImport";
@@ -16,6 +14,12 @@ export interface ImportDocumentSource {
   content: string | Uint8Array;
 }
 
+export interface NotesWorkspaceImportSource {
+  id: number;
+  title: string;
+  content: string;
+}
+
 export interface MarkdownBookFolderSource {
   folderName: string;
   files: MarkdownSourceFile[];
@@ -24,9 +28,9 @@ export interface MarkdownBookFolderSource {
 
 export interface ImportBookFolderSource {
   folderName: string;
+  folderPath?: string;
   files: ImportDocumentSource[];
   authorImageDataUri?: string | null;
-  seriesBookCount?: number;
 }
 
 const EXTENSION_FORMATS: Record<string, ImportDocumentFormat> = {
@@ -122,29 +126,60 @@ export function parseImportDocument(source: ImportDocumentSource): ImportedMarkd
   };
 }
 
+export function parseNotesWorkspaceDocument(source: NotesWorkspaceImportSource): ImportedMarkdownBook {
+  const title = source.title.trim() || "Untitled note";
+  const parsed = parseImportDocument({ name: `${title}.md`, content: source.content });
+  const sections = parsed.sections.map((section) => ({
+    ...section,
+    title: section.title === "Manuscript" && parsed.sections.length === 1 ? title : section.title,
+  }));
+  return {
+    ...parsed,
+    sourceFolder: title,
+    sourceKind: "notes",
+    sourcePath: `note:${source.id}`,
+    input: { ...parsed.input, title, wordGoal: parsed.wordCount },
+    sections,
+    transformations: [
+      "Imported from the Notes workspace; the original Note remains unchanged.",
+      ...parsed.transformations,
+    ],
+  };
+}
+
+export function parseNotesWorkspaceDocuments(sources: NotesWorkspaceImportSource[]): ImportedMarkdownBook[] {
+  if (sources.length === 0) throw new Error("Choose one or more non-empty Notes from the Notes workspace.");
+  return sources.map(parseNotesWorkspaceDocument);
+}
+
 export function parseMarkdownBookFolderSource(source: MarkdownBookFolderSource): ImportedMarkdownBook {
-  const hasSeriesShape = source.files.some((file) => /^00-front-matter\.md$/i.test(file.name))
-    && source.files.some((file) => /^99-back-matter\.md$/i.test(file.name))
-    && isNumberedBookFolderName(source.folderName);
-  return hasSeriesShape
-    ? parseMarkdownBookFolder(source.folderName, source.files, source.authorImageDataUri ?? null)
-    : parseMarkdownBookCollectionFolder(source.folderName, source.files, source.authorImageDataUri ?? null);
+  return parseMarkdownBookCollectionFolder(source.folderName, source.files, source.authorImageDataUri ?? null);
 }
 
 function readableFolderTitle(folderName: string) {
   const bookNumber = /^book-(\d+)$/i.exec(folderName)?.[1];
   const stem = folderName.replace(/^book-\d+[-_ ]*/i, "").replace(/[-_]+/g, " ").trim();
-  return stem.replace(/\b\w/g, (value) => value.toLocaleUpperCase()) || (bookNumber ? `Book ${bookNumber}` : "Untitled manuscript");
+  return stem || (bookNumber ? `Book ${bookNumber}` : "Untitled manuscript");
+}
+
+function readableSourceTitle(fileName: string) {
+  const stem = fileName.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
+  return stem.replace(/\b\w/g, (value) => value.toLocaleUpperCase()) || "Untitled manuscript";
+}
+
+function isFolderMetadataFile(fileName: string) {
+  const stem = fileName.replace(/\.[^.]+$/, "").replace(/^\d+[-_ ]*/i, "").trim();
+  return /^(?:front(?:[-_ ]?matter)?|title(?:[-_ ]?page)?|metadata|info)$/i.test(stem);
 }
 
 function mergeImportedDocuments(folderName: string, parsedFiles: ImportedMarkdownBook[], sourceCount: number, sourceLabel: string, authorImageDataUri?: string | null): ImportedMarkdownBook {
   const first = parsedFiles[0];
   const folderTitle = readableFolderTitle(folderName);
   const firstFileTitle = first.input.title || "";
-  const firstSourceTitle = readableFolderTitle(first.sourceFolder.replace(/\.[^.]+$/, ""));
-  const hasExplicitTitle = firstFileTitle && firstFileTitle !== firstSourceTitle && firstFileTitle !== "Manuscript";
+  const firstSourceTitle = readableSourceTitle(first.sourceFolder);
+  const hasExplicitTitle = !isFolderMetadataFile(first.sourceFolder) && firstFileTitle && firstFileTitle !== firstSourceTitle && firstFileTitle !== "Manuscript";
   const sections = parsedFiles.flatMap((parsed) => {
-    const sourceTitle = readableFolderTitle(parsed.sourceFolder.replace(/\.[^.]+$/, ""));
+    const sourceTitle = readableSourceTitle(parsed.sourceFolder);
     return parsed.sections.map((section) => ({
       ...section,
       title: section.title === "Manuscript" && parsed.sections.length === 1 ? sourceTitle : section.title,
@@ -167,22 +202,16 @@ function mergeImportedDocuments(folderName: string, parsedFiles: ImportedMarkdow
 }
 
 export function parseImportBookFolder(source: ImportBookFolderSource): ImportedMarkdownBook {
-  const markdownFiles = source.files.filter((file): file is { name: string; content: string } => importDocumentFormat(file.name) === "markdown" && typeof file.content === "string");
-  const hasSeriesShape = markdownFiles.some((file) => /^00-front-matter\.md$/i.test(file.name))
-    && markdownFiles.some((file) => /^99-back-matter\.md$/i.test(file.name))
-    && isNumberedBookFolderName(source.folderName);
-  if (hasSeriesShape && markdownFiles.length === source.files.length) {
-    return parseMarkdownBookFolder(source.folderName, markdownFiles, source.authorImageDataUri ?? null, source.seriesBookCount);
-  }
-  const parsed = source.files.map(parseImportDocument);
-  const formats = new Set(source.files.map((file) => importDocumentFormat(file.name)).filter(Boolean));
+  const orderedFiles = [...source.files].sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true }));
+  const parsed = orderedFiles.map(parseImportDocument);
+  const formats = new Set(orderedFiles.map((file) => importDocumentFormat(file.name)).filter(Boolean));
   const sourceLabel = formats.size === 1 ? `${importDocumentFormatLabel(Array.from(formats)[0] as ImportDocumentFormat)}` : "supported";
-  return mergeImportedDocuments(source.folderName, parsed, source.files.length, sourceLabel, source.authorImageDataUri);
+  const imported = mergeImportedDocuments(source.folderName, parsed, orderedFiles.length, sourceLabel, source.authorImageDataUri);
+  return source.folderPath ? { ...imported, sourcePath: source.folderPath } : imported;
 }
 
 export function parseImportBookFolders(sources: ImportBookFolderSource[]): ImportedMarkdownBook[] {
-  if (sources.length === 0) throw new Error("Choose a parent folder containing one or more book-* folders.");
+  if (sources.length === 0) throw new Error("Choose a parent folder containing one or more book folders with supported manuscript files.");
   const ordered = [...sources].sort((left, right) => left.folderName.localeCompare(right.folderName, undefined, { numeric: true }));
-  const seriesBookCount = ordered.length;
-  return ordered.map((source) => parseImportBookFolder({ ...source, seriesBookCount }));
+  return ordered.map((source) => parseImportBookFolder(source));
 }

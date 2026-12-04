@@ -20,7 +20,7 @@ export interface ImportedBookSection {
   tocInclude: boolean;
 }
 
-export type MarkdownImportSourceKind = "file" | "series-folder" | "multiple-folder";
+export type MarkdownImportSourceKind = "file" | "notes" | "series-folder" | "multiple-folder";
 
 export interface ImportedMarkdownBook {
   sourceFolder: string;
@@ -157,6 +157,11 @@ function markdownMetadata(markdown: string) {
 function readableFileTitle(fileName: string) {
   const stem = fileName.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
   return stem.replace(/\b\w/g, (value) => value.toLocaleUpperCase()) || "Untitled manuscript";
+}
+
+function isFolderMetadataFile(fileName: string) {
+  const stem = fileName.replace(/\.[^.]+$/, "").replace(/^\d+[-_ ]*/i, "").trim();
+  return /^(?:front(?:[-_ ]?matter)?|title(?:[-_ ]?page)?|metadata|info)$/i.test(stem);
 }
 
 const SERIES_NUMBER_WORDS = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
@@ -748,9 +753,9 @@ export function parseMarkdownBookFile(fileName: string, markdown: string): Impor
 /**
  * Parse a generic book directory containing one or more Markdown documents.
  *
- * The original series importer is intentionally kept as a specialized path
- * for the five-book source tree. This companion parser handles ordinary
- * `book-*` folders without imposing the series' front/back-matter contract.
+ * This is the public folder-import path: it accepts ordinary child folders,
+ * preserves their authored structure, and does not impose a series-specific
+ * front/back-matter contract.
  */
 export function parseMarkdownBookCollectionFolder(folderName: string, files: MarkdownSourceFile[], authorImageDataUri: string | null = null): ImportedMarkdownBook {
   const orderedFiles = [...files].sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true }));
@@ -759,10 +764,10 @@ export function parseMarkdownBookCollectionFolder(folderName: string, files: Mar
   const first = parsedFiles[0];
   const folderStem = folderName.replace(/^book-\d+[-_ ]*/i, "");
   const folderTitle = folderStem
-    ? readableFileTitle(folderStem)
+    ? folderStem.replace(/[-_]+/g, " ").trim()
     : (numberedBookFolderNumber(folderName) ? `Book ${numberedBookFolderNumber(folderName)}` : "Untitled manuscript");
   const firstFileTitle = readableFileTitle(orderedFiles[0].name);
-  const title = first.input.title && first.input.title !== firstFileTitle
+  const title = !isFolderMetadataFile(orderedFiles[0].name) && first.input.title && first.input.title !== firstFileTitle
     ? first.input.title
     : folderTitle !== "Untitled manuscript"
       ? folderTitle

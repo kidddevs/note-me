@@ -23,6 +23,7 @@ import { loadCoverPreviewBook, saveCoverPreviewBook, loadCoverPreviewChapters, s
 import { useBooks } from "./store/books";
 import { notify } from "./store/toast";
 import type { ManuscriptDestination, ManuscriptLocation } from "./lib/bookManuscriptNavigation";
+import type { ImportDestination } from "./lib/bookImportPlan";
 import type { Book, Chapter } from "./lib/types";
 import type { BooksNotesAction } from "./lib/workspaceActions";
 
@@ -61,6 +62,7 @@ function Preview() {
   const [screen, setScreen] = useState<StudioScreen>(requested && PREVIEW_SCREENS.includes(requested) ? requested as StudioScreen : "cover");
   const [newBookOpen, setNewBookOpen] = useState(false);
   const [contentsOpen, setContentsOpen] = useState(false);
+  const [importDestinations, setImportDestinations] = useState<ImportDestination[]>([{ kind: "update", bookId: PREVIEW_BOOK_ID }]);
   const [manuscriptLocation, setManuscriptLocation] = useState<ManuscriptLocation>();
   const openChapter = (id: number, destination?: ManuscriptDestination) => { setManuscriptLocation(destination ? { bookId: PREVIEW_BOOK_ID, chapterId: id, destination } : undefined); useBooks.setState({ activeChapterId: id }); setScreen("manuscript"); };
   const newChapter = () => void useBooks.getState().createChapter(PREVIEW_BOOK_ID, "New section")
@@ -79,7 +81,7 @@ function Preview() {
           : screen === "outline" ? <OutlineScreen book={currentBook} chapters={chapters} onNewChapter={newChapter} onOpenChapter={openChapter} onOpenMatter={() => setScreen("settings")} onOpenContents={() => setContentsOpen(true)} />
           : screen === "settings" ? <SettingsScreen book={currentBook} chapters={chapters} />
           : screen === "export" ? <main className="books-main"><ExportScreen book={currentBook} chapters={chapters} onNavigate={setScreen} onOpenChapter={openChapter} /></main>
-          : screen === "import" ? <main className="books-main"><ImportScreen books={[currentBook]} preview={[initialImportPreview]} hasAuthorPhoto={false} busy={false} onChooseFile={() => notify("info", "Development preview", "Native file selection is disabled in the isolated fixture.")} onChooseFolder={() => notify("info", "Development preview", "Native folder selection is disabled in the isolated fixture.")} onClear={() => undefined} onImport={() => notify("info", "Development preview", "The isolated fixture never writes imported manuscripts.")} /></main>
+          : screen === "import" ? <main className="books-main"><ImportScreen books={[currentBook]} notes={[]} preview={[initialImportPreview]} destinations={importDestinations} busy={false} onChooseFile={() => notify("info", "Development preview", "Native file selection is disabled in the isolated fixture.")} onChooseFolder={() => notify("info", "Development preview", "Native folder selection is disabled in the isolated fixture.")} onChooseNotes={() => notify("info", "Development preview", "Notes workspace selection is disabled in the isolated fixture.")} onDestinationChange={(index, destination) => setImportDestinations((current) => current.map((item, itemIndex) => itemIndex === index ? destination : item))} onLoadComparison={async () => ({ added: [], changed: [], unchanged: [], preserved: [] })} onClear={() => undefined} onImport={() => notify("info", "Development preview", "The isolated fixture never writes imported manuscripts.")} /></main>
           : <CoverScreen book={currentBook} chapters={chapters} onOpenChapter={openChapter} onNavigate={setScreen} />}
         <NewManuscriptDialog open={newBookOpen} creating={false} onClose={() => setNewBookOpen(false)} onCreate={() => setNewBookOpen(false)} />
         <BooksContentsModal book={currentBook} chapters={chapters} open={contentsOpen} onClose={() => setContentsOpen(false)} onOpenOutline={() => { setContentsOpen(false); setScreen("outline"); }} onOpenChapter={(id) => { setContentsOpen(false); openChapter(id); }} />

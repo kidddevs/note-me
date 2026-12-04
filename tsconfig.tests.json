@@ -41,6 +41,8 @@
     "src/lib/bookPagination.ts",
     "src/lib/bookManuscriptSearch.ts",
     "src/lib/bookManuscriptNavigation.ts",
+    "src/lib/bookGapDiagnostics.ts",
+    "src/lib/bookImportPlan.ts",
     "src/lib/noteRichtext.tsx",
     "src/lib/noteSaves.ts",
     "src/store/notes.ts",

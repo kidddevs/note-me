@@ -78,6 +78,8 @@ import { useTheme } from "../store/theme";
 import { measurementUnitShort, rulerLabel, rulerMajorInches } from "../lib/measurements";
 import { notify } from "../store/toast";
 import { BooksInspector, type LayerEntry } from "./BooksStudioInspector";
+import { BooksPageGapDiagnostics } from "./BooksPageGapDiagnostics";
+import { BooksEmptyObjectsDialog, type EmptyObjectCandidate } from "./BooksEmptyObjectsDialog";
 import {
   calloutBlockText,
   canvasTextSource,
@@ -125,6 +127,7 @@ import {
 import { handleTabListKeyDown, manuscriptStyle, useConfirmationDialog } from "./BooksStudio";
 import { alignStudioRects, distributeStudioRects, type StudioAlign, type StudioArrangeReference, type StudioAxis, type StudioSpacing } from "../lib/studioGeometry";
 import { buildBookFlatPlan } from "../lib/bookPagination";
+import { diagnosePageGaps, emptyCanvasTextBlocks, removeCanvasBlocks, type PageGapDiagnostic } from "../lib/bookGapDiagnostics";
 
 const SPRINT_PRESETS = [15, 25, 45] as const;
 
@@ -541,7 +544,7 @@ function CanvasPageBreakMarker() {
   return <div className="books-canvas-page-break" role="separator" aria-label="Explicit page break"><span>Page break</span></div>;
 }
 
-function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, paginationSectionId, searchMatches = [], activeFindStart, typography, paragraphStyles, freeLayout, hideEmptyFallback = false, spread = false, freeMargins, bleedLeft, bleedWidth, flowPageHeight, flowPageStyle, flowPageClassName, flowPagePrelude, flowPageDecor, flowPageRef, flowPagePointerDown, flowPageContextMenu, onSelectVisual, onTextChange, onTextSelection, onEditorKeyDown, onEditorDragOver, onEditorDrop, onEditorPaste, onResizeStart, onDeleteBlock, onInsertArtwork, onChangePresentation, onMoveRange, onMoveBlocks, onPlaceBlock, onParagraphBreak, onContextMenu, focusRequest, onFocusHandled, resizing }: {
+function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, paginationSectionId, searchMatches = [], activeFindStart, typography, paragraphStyles, freeLayout, hideEmptyFallback = false, spread = false, freeMargins, bleedLeft, bleedWidth, flowPageHeight, flowPageStyle, flowPageClassName, flowPagePrelude, flowPageDecor, flowPageRef, flowPagePointerDown, flowPageContextMenu, onSelectVisual, onTextChange, onTextSelection, onEditorKeyDown, onEditorDragOver, onEditorDrop, onEditorPaste, onResizeStart, onDeleteBlock, onInsertArtwork, onChangePresentation, onMoveRange, onMoveBlocks, onPlaceBlock, onParagraphBreak, onContextMenu, onFlowPageBreaksChange, focusRequest, onFocusHandled, resizing }: {
   searchMatches?: ManuscriptMatch[];
   activeFindStart?: number;
   content: string;
@@ -581,6 +584,7 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
   onPlaceBlock: (block: CanvasBlock, patch: Partial<RichPresentation>, dropIndex: number | null) => void;
   onParagraphBreak: (block: CanvasBlock, before: string, after: string) => void;
   onContextMenu: (event: React.MouseEvent, block: CanvasBlock) => void;
+  onFlowPageBreaksChange?: (breaks: number[]) => void;
   focusRequest: { start: number; cursor: number } | null;
   onFocusHandled: () => void;
   resizing: { start: number; width: number; x?: number; height?: number; y?: number } | null;
@@ -669,6 +673,7 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
         flowPageBreaksRef.current = [];
         setFlowPageBreaks([]);
       }
+      onFlowPageBreaksChange?.([]);
       return;
     }
     const previousInput = flowPageInputRef.current;
@@ -704,6 +709,7 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
       if (current.length === normalized.length && current.every((value, index) => value === normalized[index])) return;
       flowPageBreaksRef.current = normalized;
       setFlowPageBreaks(normalized);
+      onFlowPageBreaksChange?.(normalized);
     };
     measure();
     const onResize = () => setFlowPageMeasureVersion((value) => value + 1);
@@ -711,7 +717,7 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
     return () => {
       window.removeEventListener("resize", onResize);
     };
-  }, [blockDrag, content, flowPageBreaks, flowPageHeight, flowPageMeasureVersion, flowPageMode, paginationSectionId, paragraphStyles, resizing, typography]);
+  }, [blockDrag, content, flowPageBreaks, flowPageHeight, flowPageMeasureVersion, flowPageMode, onFlowPageBreaksChange, paginationSectionId, paragraphStyles, resizing, typography]);
 
   const renderVisual = (block: CanvasBlock, liveImageHeight?: number) => {
     if (block.kind === "image" && block.image) {
@@ -1246,6 +1252,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     return { width: CANVAS_PAGE_WIDTH + rulerGutter, height: CANVAS_PAGE_WIDTH * height / width + rulerGutter };
   });
   const [pagePadding, setPagePadding] = useState({ left: 0, right: 0 });
+  const [flowPageBreaks, setFlowPageBreaks] = useState<number[]>([]);
   const [canvasMenu, setCanvasMenu] = useState<CanvasMenuState | null>(null);
   const [showRulers, setShowRulers] = useState(canvasPrefs.rulers);
   const [showGuides, setShowGuides] = useState(canvasPrefs.guides);
@@ -1257,6 +1264,17 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   const [content, setContent] = useState(activeChapter?.content ?? "");
   const hideSectionTitleInCanvas = hasStyledChapterOpening(content);
   const navigationChapters = useMemo(() => chapters.map((chapter) => chapter.id === activeChapter?.id ? { ...chapter, title, content } : chapter), [chapters, activeChapter?.id, title, content]);
+  const emptyObjectCandidates = useMemo<EmptyObjectCandidate[]>(() => navigationChapters.flatMap((chapter) => {
+    const blocks = canvasBlocks(chapter.content);
+    const emptyBlocks = emptyCanvasTextBlocks(chapter.content);
+    return emptyBlocks.map((block) => ({
+      key: `${chapter.id}:${block.start}:${block.end}`,
+      chapterId: chapter.id,
+      chapterTitle: chapter.title,
+      objectNumber: blocks.findIndex((candidate) => candidate.start === block.start) + 1,
+      preview: block.source.replace(/\u200B/g, "").replace(/\s+/g, " ").trim() || "Empty text frame",
+    }));
+  }), [navigationChapters]);
   const activePageSection = useMemo(() => buildBookFlatPlan(book, navigationChapters).sections.find((section) => section.chapterId === activeChapter?.id) ?? null, [book, navigationChapters, activeChapter?.id]);
   const freeLayout = chapterUsesFreeLayout(content);
   const sectionTitleY = titlePositionOverride ?? sectionTitlePositionY(activeChapter?.layout_json) ?? (activeChapter?.chapter_kind === "half_title" ? DEFAULT_HALF_TITLE_POSITION_Y : 0);
@@ -1284,6 +1302,11 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   const [sprintRemaining, setSprintRemaining] = useState<number | null>(null);
   const [sprintStartWords, setSprintStartWords] = useState(0);
   const [sprintFinished, setSprintFinished] = useState(false);
+  const [pageGapDiagnostics, setPageGapDiagnostics] = useState<PageGapDiagnostic[]>([]);
+  const [pageGapOpen, setPageGapOpen] = useState(false);
+  const [emptyObjectsOpen, setEmptyObjectsOpen] = useState(false);
+  const [selectedEmptyObjectKeys, setSelectedEmptyObjectKeys] = useState<string[]>([]);
+  const [emptyObjectsBusy, setEmptyObjectsBusy] = useState(false);
   const [editorSelection, setEditorSelection] = useState({ start: 0, end: 0, titleFocused: false });
   const [selectedStarts, setSelectedStarts] = useState<number[]>([]);
   const [bookLayout, setBookLayout] = useState(() => layoutForBook(book));
@@ -1372,6 +1395,12 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     setCanvasResize(null);
     setPendingCanvasFocus(null);
     setLocationFocus(null);
+    setFlowPageBreaks([]);
+    setPageGapDiagnostics([]);
+    setPageGapOpen(false);
+    setEmptyObjectsOpen(false);
+    setSelectedEmptyObjectKeys([]);
+    setEmptyObjectsBusy(false);
     editorRef.current = null;
     activeEditorMapRef.current = { sourceStart: 0, prefixLength: 0 };
     setEditorSelection({ start: 0, end: 0, titleFocused: false });
@@ -2169,6 +2198,96 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     setCanvasZoom(clampCanvasZoom(Math.min(100, (available / 780) * 100)));
   };
 
+  const openPageGapDiagnosis = () => {
+    const diagnostics = diagnosePageGaps({
+      content,
+      typography: inspectorLayout.typography,
+      paragraphStyles: inspectorLayout.paragraphStyles,
+      flowPageBreaks,
+      selectedStart: !editorSelection.titleFocused && editorSelection.start >= 0 ? editorSelection.start : undefined,
+    });
+    setPageGapDiagnostics(diagnostics);
+    setPageGapOpen(true);
+  };
+
+  const inspectPageGap = (diagnostic: PageGapDiagnostic) => {
+    setPageGapOpen(false);
+    if (diagnostic.blockStart === undefined) return;
+    const block = canvasBlocks(content).find((candidate) => candidate.start === diagnostic.blockStart);
+    if (!block) return;
+    setSelectedStarts([]);
+    setEditorSelection({ start: block.start, end: block.end, titleFocused: false });
+    setInspectorOpen(true);
+    requestAnimationFrame(() => canvasRef.current?.querySelector<HTMLElement>(`[data-block-start="${block.start}"]`)?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" }));
+  };
+
+  const openEmptyObjectReview = () => {
+    setSelectedEmptyObjectKeys([]);
+    setEmptyObjectsOpen(true);
+  };
+
+  const toggleEmptyObject = (key: string) => {
+    setSelectedEmptyObjectKeys((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key]);
+  };
+
+  const removeSelectedEmptyObjects = async () => {
+    const active = activeChapter;
+    if (!active || emptyObjectsBusy || selectedEmptyObjectKeys.length === 0) return;
+    const selected = new Set(selectedEmptyObjectKeys);
+    const selectedCandidates = emptyObjectCandidates.filter((candidate) => selected.has(candidate.key));
+    if (selectedCandidates.length === 0) return;
+    setEmptyObjectsBusy(true);
+    try {
+      const draft = draftRef.current;
+      if (draft.id === active.id && (draft.dirty || saveState !== "saved")) {
+        if (saveTimerRef.current !== null) {
+          window.clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = null;
+        }
+        await updateChapter(active.id, title.trim() || "Untitled chapter", content, active.chapter_kind, active.toc_include, active.toc_heading_exclusions);
+        draftRef.current.dirty = false;
+        setSaveState("saved");
+      }
+      flushHistory();
+      const grouped = new Map<number, EmptyObjectCandidate[]>();
+      selectedCandidates.forEach((candidate) => grouped.set(candidate.chapterId, [...(grouped.get(candidate.chapterId) ?? []), candidate]));
+      let removed = 0;
+      for (const [chapterId, candidates] of grouped) {
+        const chapter = useBooks.getState().chapters.find((item) => item.id === chapterId);
+        if (!chapter) continue;
+        const wanted = new Set(candidates.map((candidate) => candidate.key));
+        const targets = canvasBlocks(chapter.content).filter((block) => block.kind === "text" && wanted.has(`${chapter.id}:${block.start}:${block.end}`) && emptyCanvasTextBlocks(chapter.content).some((empty) => empty.start === block.start && empty.end === block.end));
+        const nextContent = removeCanvasBlocks(chapter.content, targets);
+        if (nextContent === chapter.content) continue;
+        await api.createChapterSnapshot(chapter.id, {
+          title: chapter.title.trim() || "Untitled chapter",
+          content: chapter.content,
+          reason: "safety",
+          wordCount: wordCount(chapter.content),
+        });
+        await updateChapter(chapter.id, chapter.title.trim() || "Untitled chapter", nextContent, chapter.chapter_kind, chapter.toc_include, chapter.toc_heading_exclusions);
+        removed += targets.length;
+        if (chapter.id === active.id) {
+          contentRef.current = nextContent;
+          setContent(nextContent);
+          draftRef.current = { ...draftRef.current, content: nextContent, dirty: false };
+          setSaveState("saved");
+          setEditorSelection({ start: 0, end: 0, titleFocused: false });
+          setSelectedStarts([]);
+        }
+      }
+      await useBooks.getState().refresh();
+      setEmptyObjectsOpen(false);
+      setSelectedEmptyObjectKeys([]);
+      if (removed > 0) notify("success", `${removed} empty ${removed === 1 ? "object" : "objects"} removed`, "Safety checkpoints are available in each affected section’s History.");
+      else notify("info", "No empty objects removed", "The selected frames changed before cleanup, so the manuscript was left untouched.");
+    } catch (error) {
+      notify("error", "Empty object cleanup failed", String(error));
+    } finally {
+      setEmptyObjectsBusy(false);
+    }
+  };
+
 
 
   const replaceContentRange = (start: number, end: number, replacement: string, focusEditor = false) => {
@@ -2563,9 +2682,14 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     const selected = editorContextFor(content, start, end).label.toLocaleLowerCase();
     confirmation.ask({
       title: `Delete this ${selected}?`,
-      description: "The selected manuscript element will be removed from this section. This cannot be undone after the section is saved.",
+      description: "A safety checkpoint will be created before removal. You can still undo in the editor or restore the saved checkpoint from History.",
       confirmLabel: `Delete ${selected}`,
-      onConfirm: () => deleteCanvasRange(start, end),
+      onConfirm: async () => {
+        const checkpoint = await createChapterSnapshot("safety");
+        if (!checkpoint) throw new Error("A safety checkpoint could not be created, so nothing was deleted.");
+        deleteCanvasRange(start, end);
+        notify("success", `${selected[0]?.toUpperCase() ?? "E"}${selected.slice(1)} removed`, "A safety checkpoint is available in History.");
+      },
     }, restoreFocus);
   };
 
@@ -3271,6 +3395,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
         onPlaceBlock={placeCanvasBlock}
         onParagraphBreak={breakCanvasParagraph}
         onContextMenu={openCanvasMenu}
+        onFlowPageBreaksChange={setFlowPageBreaks}
         focusRequest={pendingCanvasFocus}
         onFocusHandled={() => setPendingCanvasFocus(null)}
         resizing={canvasResize}
@@ -3408,6 +3533,10 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
                   <button className={inspectorLayout.baselineGrid.enabled ? "active" : ""} onClick={() => changeEffectivePageLayout((current) => ({ ...current, baselineGrid: { ...current.baselineGrid, enabled: !current.baselineGrid.enabled } }))} title={inspectorLayout.baselineGrid.enabled ? "Hide the baseline grid" : "Show the baseline grid"} aria-pressed={inspectorLayout.baselineGrid.enabled}><Baseline size={13} /> Baseline</button>
                   <button className={inspectorLayout.freeMargins ? "active" : ""} onClick={() => changeEffectivePageLayout((current) => ({ ...current, freeMargins: !current.freeMargins }))} title={inspectorLayout.freeMargins ? "Lock elements back inside the margins" : "Free margins: allow full-bleed text and artwork"} aria-pressed={inspectorLayout.freeMargins}>{inspectorLayout.freeMargins ? <Unlock size={13} /> : <Lock size={13} />} Margins</button>
                 </div>
+                <div className="design-tool-group books-canvas-diagnostics" aria-label="Manuscript diagnostics">
+                  <button onClick={openPageGapDiagnosis} title="Diagnose page gap" aria-label="Diagnose page gap"><Search size={13} /> Gap</button>
+                  {emptyObjectCandidates.length > 0 && <button onClick={openEmptyObjectReview} title={`Review ${emptyObjectCandidates.length} empty ${emptyObjectCandidates.length === 1 ? "object" : "objects"}`} aria-label="Review empty objects"><Trash2 size={13} /> Empty {emptyObjectCandidates.length}</button>}
+                </div>
                 <div className="design-toolbar-end">
                   <div className="books-layout-switch" role="group" aria-label="Canvas layout mode">
                     <button className={!freeLayout ? "active" : ""} onClick={() => setFreeLayout(false)} aria-pressed={!freeLayout} title="Flow text blocks in document order"><Rows3 size={12} /> Flow</button>
@@ -3475,6 +3604,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
           {block.kind === "image" && <button role="menuitem" onClick={() => { close(); openArtworkReplacement(block); }}><ImagePlus size={13} /> Replace artwork…</button>}
           {block.kind === "image" && <button role="menuitem" onClick={() => { close(); void replaceCanvasArtwork(block); }}><Upload size={13} /> Replace file…</button>}
           <button role="menuitem" onClick={() => { close(); selectCanvasBlock(block); }}><SlidersHorizontal size={13} /> {block.kind === "text" ? "Text settings" : block.kind === "image" ? "Artwork settings" : "Edit data"}</button>
+          <button role="menuitem" onClick={() => { close(); openPageGapDiagnosis(); }}><Search size={13} /> Diagnose page gap</button>
           {inspectorLayout.freeMargins && <button role="menuitem" onClick={() => { close(); changeCanvasPresentation(block, { bleed: !blockBleed }); }}><Unlock size={13} /> {blockBleed ? "Remove full bleed" : "Full bleed"}</button>}
           <div className="books-canvas-context-divider" />
           <button role="menuitem" onClick={() => { close(); duplicateCanvasRange(block.start, block.end); }}><Copy size={13} /> Duplicate</button>
@@ -3492,6 +3622,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
           <button role="menuitem" onClick={() => { close(); addTextBlock(); }}><Type size={13} /> Add text box</button>
           <button role="menuitem" onClick={() => { close(); setSelectedStarts([]); setEditorSelection({ start: -1, end: -1, titleFocused: false }); setInspectorOpen(true); }}><PaintBucket size={13} /> Page settings</button>
           {onOpenContents && <button role="menuitem" onClick={() => { close(); onOpenContents(); }}><ListTree size={13} /> Customize contents</button>}
+          <button role="menuitem" onClick={() => { close(); openPageGapDiagnosis(); }}><Search size={13} /> Diagnose page gap</button>
           <div className="books-canvas-context-divider" />
           <button role="menuitem" onClick={() => { close(); setShowRulers((value) => !value); }}><Ruler size={13} /> {showRulers ? "Hide rulers" : "Show rulers"}</button>
           <button role="menuitem" onClick={() => { close(); setShowGuides((value) => !value); }}><Grid3X3 size={13} /> {showGuides ? "Hide guides" : "Show guides"}</button>
@@ -3500,6 +3631,8 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
         </>}
       </div>;
     })()}
+    {pageGapOpen && <BooksPageGapDiagnostics diagnostics={pageGapDiagnostics} trimLabel={`${trimWidth} × ${trimHeight} in`} onInspect={inspectPageGap} onClose={() => setPageGapOpen(false)} />}
+    {emptyObjectsOpen && <BooksEmptyObjectsDialog candidates={emptyObjectCandidates} selectedKeys={selectedEmptyObjectKeys} activeChapterId={activeChapter.id} busy={emptyObjectsBusy} onToggle={toggleEmptyObject} onSelectAll={() => setSelectedEmptyObjectKeys(emptyObjectCandidates.map((candidate) => candidate.key))} onClear={() => setSelectedEmptyObjectKeys([])} onRemove={() => void removeSelectedEmptyObjects()} onOpenHistory={() => { setEmptyObjectsOpen(false); openHistory(); }} onClose={() => setEmptyObjectsOpen(false)} />}
     {historyOpen && <ManuscriptHistory key={activeChapter.id} title={title} content={content} saveState={saveState}
       snapshots={snapshots} loading={snapshotLoading} saving={snapshotSaving || restoringSnapshot} error={snapshotError}
       onRetry={() => void loadSnapshots()} onSave={() => void createChapterSnapshot("manual")}

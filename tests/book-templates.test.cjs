@@ -16,7 +16,8 @@ const { parseBookLayout } = require("./.compiled/src/lib/bookLayout.js");
 const { orderBookChapters } = require("./.compiled/src/lib/bookToc.js");
 const { bookHtml } = require("./.compiled/src/lib/bookPublishing.js");
 const { parseMarkdownBookFile } = require("./.compiled/src/lib/bookMarkdownImport.js");
-const { parseImportBookFolder, parseImportBookFolders, parseImportDocument } = require("./.compiled/src/lib/bookImport.js");
+const { parseImportBookFolder, parseImportBookFolders, parseImportDocument, parseNotesWorkspaceDocuments } = require("./.compiled/src/lib/bookImport.js");
+const { compareImportedSections, defaultImportDestination } = require("./.compiled/src/lib/bookImportPlan.js");
 const { strToU8, zipSync } = require("fflate");
 
 function bookFromInput(input) {
@@ -240,21 +241,30 @@ test("multiple-book folders accept more than five generic book directories", () 
   assert.ok(imported.transformations.some((item) => /Combined 2 Markdown documents/i.test(item)));
 });
 
-test("multiple-book folders preserve numbered series metadata beyond the original five-book limit", () => {
+test("multiple-book folders treat series-shaped demo files as ordinary manuscripts", () => {
   const front = "# Front Matter\n\n---\n\n## Afterlight\n\n---\n\nCopyright 2026.\n\n---\n\nFor the people who keep the light.\n\n---\n\nA line to carry forward.";
   const back = "# Back Matter — Afterlight\n\n## About the author\n\nA short biography.";
   const imported = parseImportBookFolder({
-    folderName: "book-6-afterlight",
+    folderName: "Afterlight manuscript",
     files: [
       { name: "00-front-matter.md", content: front },
       { name: "01-chapter.md", content: "## Chapter 1\n\nThe first scene." },
       { name: "99-back-matter.md", content: back },
     ],
-    seriesBookCount: 6,
   });
-  assert.equal(imported.sourceKind, "series-folder");
-  assert.equal(imported.input.subtitle, "The Veil — Book Six of Six");
-  assert.match(imported.sections[0].content, /Book Six of Six/);
+  assert.equal(imported.sourceKind, "multiple-folder");
+  assert.equal(imported.input.title, "Afterlight manuscript");
+  assert.equal(imported.input.subtitle, "");
+  assert.ok(imported.transformations.some((item) => /Combined 3 Markdown documents/i.test(item)));
+});
+
+test("multiple-book folders accept real-world child names without a demo prefix", () => {
+  const imported = parseImportBookFolders([
+    { folderName: "The river atlas", files: [{ name: "draft.md", content: "# The river atlas\n\n## Chapter 1\n\nA map begins." }] },
+    { folderName: "Notes to self", files: [{ name: "manuscript.txt", content: "An unheaded draft." }] },
+  ]);
+  assert.deepEqual(imported.map((book) => book.input.title), ["Notes to self", "The river atlas"]);
+  assert.deepEqual(imported.map((book) => book.sourceKind), ["multiple-folder", "multiple-folder"]);
 });
 
 test("multiple-book folder parsing returns every numbered child in natural order", () => {
@@ -277,6 +287,35 @@ test("multiple-book folders keep a usable title when the folder is named only bo
   });
   assert.equal(imported.input.title, "Book 1");
   assert.deepEqual(imported.sections.map((section) => section.title), ["00 Front Matter", "Chapter 1"]);
+});
+
+test("Notes workspace imports keep each selected Note as a separate manuscript", () => {
+  const imported = parseNotesWorkspaceDocuments([
+    { id: 41, title: "Field notes", content: "# Field notes\n\n## Opening\n\nA seam remembers.\n\n## Chapter 1\n\nThe first page." },
+    { id: 42, title: "Loose draft", content: "A standalone draft from the Notes workspace." },
+  ]);
+  assert.deepEqual(imported.map((book) => book.input.title), ["Field notes", "Loose draft"]);
+  assert.deepEqual(imported.map((book) => book.sourceKind), ["notes", "notes"]);
+  assert.deepEqual(imported.map((book) => book.sourcePath), ["note:41", "note:42"]);
+  assert.deepEqual(imported[0].sections.map((section) => section.title), ["Opening", "Chapter 1"]);
+  assert.equal(imported[1].sections[0].title, "Loose draft");
+  assert.ok(imported[0].transformations.some((item) => /Notes workspace/i.test(item)));
+});
+
+test("import planning defaults to create or detected update and exposes section diffs", () => {
+  const imported = parseNotesWorkspaceDocuments([{ id: 51, title: "River atlas", content: "## Opening\n\nNew opening.\n\n## Chapter 1\n\nChanged scene.\n\n## Chapter 2\n\nNew scene." }])[0];
+  const existingBook = { id: 7, title: "River atlas" };
+  assert.deepEqual(defaultImportDestination(imported, [existingBook]), { kind: "update", bookId: 7 });
+  assert.deepEqual(defaultImportDestination(imported, []), { kind: "create" });
+  const comparison = compareImportedSections(imported, [
+    { id: 1, title: "Opening", chapter_kind: "chapter", content: "Old opening.", toc_include: true },
+    { id: 2, title: "Chapter 1", chapter_kind: "chapter", content: "Changed scene.", toc_include: true },
+    { id: 3, title: "Author note", chapter_kind: "extras", content: "Keep me.", toc_include: false },
+  ]);
+  assert.deepEqual(comparison.added, ["Chapter 2"]);
+  assert.deepEqual(comparison.changed, ["Opening"]);
+  assert.deepEqual(comparison.unchanged, ["Chapter 1"]);
+  assert.deepEqual(comparison.preserved, ["Author note"]);
 });
 
 test("Import Studio extracts headings from Word documents without writing a file", () => {
