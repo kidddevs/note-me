@@ -7,6 +7,9 @@ struct ChapterWorkflow {
     status: String,
     word_goal: i64,
     due_date: String,
+    review_status: String,
+    review_note: String,
+    next_checkpoint: String,
 }
 
 impl Default for ChapterWorkflow {
@@ -15,6 +18,9 @@ impl Default for ChapterWorkflow {
             status: "draft".into(),
             word_goal: 0,
             due_date: String::new(),
+            review_status: "unreviewed".into(),
+            review_note: String::new(),
+            next_checkpoint: String::new(),
         }
     }
 }
@@ -77,6 +83,15 @@ pub fn validated_workflow_json(value: &str) -> Result<String, String> {
     }
     if !valid_due_date(&workflow.due_date) {
         return Err("section due date must be a valid YYYY-MM-DD calendar date".into());
+    }
+    if !["unreviewed", "reviewed", "needs_attention"].contains(&workflow.review_status.as_str()) {
+        return Err("invalid section review status".into());
+    }
+    if workflow.review_note.chars().count() > 240 {
+        return Err("section review note must be 240 characters or fewer".into());
+    }
+    if workflow.next_checkpoint.chars().count() > 160 {
+        return Err("section checkpoint must be 160 characters or fewer".into());
     }
     serde_json::to_string(&workflow).map_err(|e| e.to_string())
 }

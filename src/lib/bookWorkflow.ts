@@ -1,12 +1,19 @@
-import type { Book, Chapter, ChapterWorkflow, ChapterWorkflowStatus } from "./types";
+import type { Book, Chapter, ChapterReviewStatus, ChapterWorkflow, ChapterWorkflowStatus } from "./types";
 import { chapterGroup, chapterKindLabel, plainTextContent, wordCount } from "./bookPublishing";
 import { orderBookChapters } from "./bookToc";
 
 export const CHAPTER_WORKFLOW_STATUSES: Array<{ value: ChapterWorkflowStatus; label: string }> = [
   { value: "draft", label: "Draft" }, { value: "revising", label: "Revising" }, { value: "ready", label: "Ready" },
 ];
+export const CHAPTER_REVIEW_STATUSES: Array<{ value: ChapterReviewStatus; label: string }> = [
+  { value: "unreviewed", label: "Not reviewed" },
+  { value: "reviewed", label: "Reviewed" },
+  { value: "needs_attention", label: "Needs attention" },
+];
 export const MAX_SECTION_WORD_GOAL = 1_000_000;
-export const DEFAULT_CHAPTER_WORKFLOW: ChapterWorkflow = { status: "draft", wordGoal: 0, dueDate: "" };
+export const MAX_REVIEW_NOTE_LENGTH = 240;
+export const MAX_CHECKPOINT_LENGTH = 160;
+export const DEFAULT_CHAPTER_WORKFLOW: ChapterWorkflow = { status: "draft", wordGoal: 0, dueDate: "", reviewStatus: "unreviewed", reviewNote: "", nextCheckpoint: "" };
 
 /** A local calendar day, never a UTC conversion that can move a deadline. */
 export function localDateKey(date = new Date()) {
@@ -29,6 +36,9 @@ export function parseChapterWorkflow(value: string | undefined): ChapterWorkflow
       status: CHAPTER_WORKFLOW_STATUSES.some((item) => item.value === raw.status) ? raw.status : "draft",
       wordGoal: typeof raw.wordGoal === "number" && Number.isFinite(raw.wordGoal) ? Math.max(0, Math.min(MAX_SECTION_WORD_GOAL, Math.round(raw.wordGoal))) : 0,
       dueDate: typeof raw.dueDate === "string" && validWorkflowDate(raw.dueDate) ? raw.dueDate : "",
+      reviewStatus: CHAPTER_REVIEW_STATUSES.some((item) => item.value === raw.reviewStatus) ? raw.reviewStatus : "unreviewed",
+      reviewNote: typeof raw.reviewNote === "string" ? raw.reviewNote.trim().slice(0, MAX_REVIEW_NOTE_LENGTH) : "",
+      nextCheckpoint: typeof raw.nextCheckpoint === "string" ? raw.nextCheckpoint.trim().slice(0, MAX_CHECKPOINT_LENGTH) : "",
     };
   } catch { return { ...DEFAULT_CHAPTER_WORKFLOW }; }
 }
@@ -38,13 +48,16 @@ export function chapterWorkflowError(value: ChapterWorkflow): string | null {
   if (!CHAPTER_WORKFLOW_STATUSES.some((item) => item.value === value.status)) return "Choose Draft, Revising or Ready.";
   if (!Number.isInteger(value.wordGoal) || value.wordGoal < 0 || value.wordGoal > MAX_SECTION_WORD_GOAL) return "Use a whole word budget between 0 and 1,000,000.";
   if (typeof value.dueDate !== "string" || (value.dueDate && !validWorkflowDate(value.dueDate))) return "Choose a valid due date between years 1000 and 9999.";
+  if (value.reviewStatus !== undefined && !CHAPTER_REVIEW_STATUSES.some((item) => item.value === value.reviewStatus)) return "Choose a valid review status.";
+  if (value.reviewNote !== undefined && (typeof value.reviewNote !== "string" || value.reviewNote.length > MAX_REVIEW_NOTE_LENGTH)) return `Keep the review note under ${MAX_REVIEW_NOTE_LENGTH} characters.`;
+  if (value.nextCheckpoint !== undefined && (typeof value.nextCheckpoint !== "string" || value.nextCheckpoint.length > MAX_CHECKPOINT_LENGTH)) return `Keep the next checkpoint under ${MAX_CHECKPOINT_LENGTH} characters.`;
   return null;
 }
 
 export function serializeChapterWorkflow(value: ChapterWorkflow) {
   const error = chapterWorkflowError(value);
   if (error) throw new Error(error);
-  return JSON.stringify({ status: value.status, wordGoal: value.wordGoal, dueDate: value.dueDate });
+  return JSON.stringify({ status: value.status, wordGoal: value.wordGoal, dueDate: value.dueDate, reviewStatus: value.reviewStatus ?? "unreviewed", reviewNote: (value.reviewNote ?? "").trim().slice(0, MAX_REVIEW_NOTE_LENGTH), nextCheckpoint: (value.nextCheckpoint ?? "").trim().slice(0, MAX_CHECKPOINT_LENGTH) });
 }
 
 export interface ChapterPlanEntry {
@@ -78,9 +91,10 @@ export function chapterPlanEntries(chapters: Chapter[], today = localDateKey()):
 }
 
 export type ChapterPlanSort = "document" | "due" | "title" | "words";
-export function filterChapterPlan(entries: ChapterPlanEntry[], options: { query?: string; status?: ChapterWorkflowStatus | "all"; group?: "front" | "story" | "back" | "all"; overdue?: boolean; sort?: ChapterPlanSort } = {}) {
+export function filterChapterPlan(entries: ChapterPlanEntry[], options: { query?: string; status?: ChapterWorkflowStatus | "all"; reviewStatus?: ChapterReviewStatus | "all"; group?: "front" | "story" | "back" | "all"; overdue?: boolean; sort?: ChapterPlanSort } = {}) {
   const terms = (options.query ?? "").toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
   const filtered = entries.filter((entry) => (!options.status || options.status === "all" || entry.workflow.status === options.status)
+    && (!options.reviewStatus || options.reviewStatus === "all" || entry.workflow.reviewStatus === options.reviewStatus)
     && (!options.group || options.group === "all" || entry.group === options.group) && (!options.overdue || entry.overdue)
     && terms.every((term) => entry.searchText.includes(term)));
   return filtered.sort((a, b) => {
@@ -94,6 +108,9 @@ export function filterChapterPlan(entries: ChapterPlanEntry[], options: { query?
 export function chapterPlanSummary(entries: ChapterPlanEntry[], book: Pick<Book, "word_goal">) {
   return { sections: entries.length, words: entries.reduce((sum, entry) => sum + entry.words, 0),
     ready: entries.filter((entry) => entry.workflow.status === "ready").length,
+    reviewed: entries.filter((entry) => entry.workflow.reviewStatus === "reviewed").length,
+    needsAttention: entries.filter((entry) => entry.workflow.reviewStatus === "needs_attention").length,
+    unreviewed: entries.filter((entry) => entry.workflow.reviewStatus === "unreviewed").length,
     overdue: entries.filter((entry) => entry.overdue).length,
     plannedWords: entries.reduce((sum, entry) => sum + entry.workflow.wordGoal, 0),
     budgetedSections: entries.filter((entry) => entry.workflow.wordGoal > 0).length,

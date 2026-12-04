@@ -55,6 +55,14 @@ chapter API; they are not local-only dialog state. The six starter systems
 carry their own supported optional sections, so removing a section during
 creation never prevents restoring it later from the rail.
 
+The shelf is collapsed on first entry so the section rail keeps the author's
+structure visible. Its heading uses the same compact uppercase treatment as
+**Your shelf** and shows only the section count. Add and section-action menus
+dismiss when focus moves to the menu trigger, the menu itself, or any other
+space in the sidebar; Escape remains a keyboard dismissal path. The rail does
+not spend space on repeated interaction hints because the same shortcuts remain
+available in the global shortcut sheet.
+
 ## Generated contents
 
 Generated contents is a first-class placement and editing surface. The **Contents**

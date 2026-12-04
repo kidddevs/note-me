@@ -1703,13 +1703,14 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
     const band = chapterPageBand(chapter);
     const libraryLabel = chapterTitleHeading(chapter, orderedIndex, orderedChapters);
     const customOpening = hasStyledChapterOpening(chapter.content);
-    const showKicker = !customOpening && band === "story" && chapterHasDistinctTitle(chapter, orderedIndex, orderedChapters);
+    const opener = chapterOpenerForPublishing(chapter.layout_json);
+    const showKicker = !customOpening && !opener?.enabled && band === "story" && chapterHasDistinctTitle(chapter, orderedIndex, orderedChapters);
     const chapterLayout = chapterLayouts.get(chapter.id) ?? layout;
     return `
      <section id="${sectionAnchorId(chapter.id)}" data-pagination-section="chapter:${chapter.id}" data-pagination-role="chapter" data-page-composition="${chapterLayout.pageComposition}" class="${band === "story" ? "chapter" : "book-matter"}${chapterLayout.pageComposition === "opening-spread" ? " opening-spread" : ""} book-page-${chapter.id} ${index ? "page-break" : ""}" style="${sectionPageStyle(chapterLayout)}">
         ${bookChromeHtml(book, chapterLayout, layoutSectionKey(band, chapter.id), libraryLabel, band, chapterBandOrdinal(orderedChapters, orderedIndex))}
         ${showKicker ? `<p class="chapter-kicker">${chapterDisplayLabel(chapter, orderedIndex, orderedChapters)}</p>` : ""}
-        ${customOpening ? "" : manuscriptTitleHtml(libraryLabel, chapterLayout)}
+        ${customOpening ? "" : opener?.enabled ? chapterOpenerHtml(chapter, orderedIndex, orderedChapters, chapterLayout, opener) : manuscriptTitleHtml(libraryLabel, chapterLayout)}
          ${renderMarkdown(chapter.content, sectionAnchorId(chapter.id), chapterLayout)}
       </section>`;
   }).join("\n");
@@ -1734,7 +1735,7 @@ ${embeddedFontsCss}
  .title-page { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; text-align: center; }
 .half-title-page { container-type: inline-size; min-height: 100vh; margin: 0; justify-content: flex-start; break-after: page; page-break-after: always; }
 h1 { margin: 0; font-size: 2.6em; line-height: 1.05; } .subtitle { margin: 1.3em 0 0; font-size: 1.15em; } .author { margin-top: 5em; font-size: .9em; text-transform: uppercase; letter-spacing: .16em; }
- .chapter, .book-matter { max-width: 100%; } .chapter-kicker { color: ${explicitBlackInk ? "#000000" : "#8b6a43"}; font-size: .7em; letter-spacing: .18em; text-align: center; text-transform: uppercase; } h2 { margin: .45em 0 1.6em; font-size: 1.8em; } p { margin: 0 0 ${book.paragraph_spacing}em; text-align: justify; } img { display: block; max-width: 100%; height: auto; margin: 1.4em auto; } blockquote { margin: 1.4em 2em; font-style: italic; color: ${bodyInk}; } .scene-break { margin: 1.8em 0; text-align: center; letter-spacing: .08em; color: ${bodyInk}; } .book-toc li { margin: .35em 0; margin-left: calc(var(--toc-indent) * 1.2em); list-style: none; } .book-chrome { margin: 0 0 2em; font-size: .68em; letter-spacing: .08em; text-transform: uppercase; color: ${bodyInk}; } .book-chrome-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1em; min-height: 1.4em; } .book-chrome-row span:nth-child(2) { text-align: center; } .book-chrome-row span:last-child { text-align: right; } .book-chrome-row.footer { margin-top: .7em; color: ${footerInk}; }
+ .chapter, .book-matter { max-width: 100%; } .chapter-kicker { color: ${explicitBlackInk ? "#000000" : "#8b6a43"}; font-size: .7em; letter-spacing: .18em; text-align: center; text-transform: uppercase; } .chapter-opener { margin-bottom: 2.3em; } .chapter-opener-center { text-align: center; } .chapter-opener-label { margin: 0 0 .7em; color: ${explicitBlackInk ? "#000000" : "#8b6a43"}; font-size: .7em; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; } .chapter-opener-ornament { margin-top: .7em; color: ${explicitBlackInk ? "#000000" : "#8b6a43"}; font-size: 1.25em; text-align: center; } h2 { margin: .45em 0 1.6em; font-size: 1.8em; } p { margin: 0 0 ${book.paragraph_spacing}em; text-align: justify; } img { display: block; max-width: 100%; height: auto; margin: 1.4em auto; } blockquote { margin: 1.4em 2em; font-style: italic; color: ${bodyInk}; } .scene-break { margin: 1.8em 0; text-align: center; letter-spacing: .08em; color: ${bodyInk}; } .book-toc li { margin: .35em 0; margin-left: calc(var(--toc-indent) * 1.2em); list-style: none; } .book-chrome { margin: 0 0 2em; font-size: .68em; letter-spacing: .08em; text-transform: uppercase; color: ${bodyInk}; } .book-chrome-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1em; min-height: 1.4em; } .book-chrome-row span:nth-child(2) { text-align: center; } .book-chrome-row span:last-child { text-align: right; } .book-chrome-row.footer { margin-top: .7em; color: ${footerInk}; }
 </style></head><body>
 ${coverPage}
 ${halfTitleHtml}
@@ -2160,7 +2161,7 @@ export async function bookEpub(book: Book, chapters: Chapter[], options: BookPub
   const explicitBlackInk = layout.typography.paragraph.color.toLocaleLowerCase() === "#000000";
   const bodyInk = explicitBlackInk ? "#000000" : "#24211e";
   const footerInk = explicitBlackInk ? "#000000" : "#6f6259";
-  const epubCss = `${epubFontCss}body{${pageMarginVariables(layout)}--document-accent:${layout.accentColor};color:${bodyInk};font-family:${fontCss(book.font_family)};font-size:${book.font_size}pt;line-height:${book.line_height};margin:${layout.pageMargins.top}in ${layout.pageMargins.right}in ${layout.pageMargins.bottom}in ${layout.pageMargins.left}in;background-color:${layout.pageColor};${pagePatternBackgroundCss(layout)}}${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${richBlockCss(layout)}${freeLayoutCss(book.trim_size)}h1{font-size:1.8em}h2{font-size:1.4em}p{margin-bottom:${book.paragraph_spacing}em}img{display:block;max-width:100%;height:auto;margin:1.4em auto}.title-page{text-align:center;margin-top:30vh}.half-title-page{container-type:inline-size;margin-top:0;min-height:90vh}.matter{text-align:left}.book-toc li{margin:.35em 0;margin-left:calc(var(--toc-indent) * 1.2em);list-style:none}.book-chrome{margin:0 0 2em;font-size:.68em;letter-spacing:.08em;text-transform:uppercase;color:${bodyInk}}.book-chrome-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1em;min-height:1.4em}.book-chrome-row span:nth-child(2){text-align:center}.book-chrome-row span:last-child{text-align:right}.book-chrome-row.footer{margin-top:.7em;color:${footerInk}}${coverCss()}`;
+  const epubCss = `${epubFontCss}body{${pageMarginVariables(layout)}--document-accent:${layout.accentColor};color:${bodyInk};font-family:${fontCss(book.font_family)};font-size:${book.font_size}pt;line-height:${book.line_height};margin:${layout.pageMargins.top}in ${layout.pageMargins.right}in ${layout.pageMargins.bottom}in ${layout.pageMargins.left}in;background-color:${layout.pageColor};${pagePatternBackgroundCss(layout)}}${typographyCss(layout)}${paragraphStylesCss(layout)}${imagePresentationCss()}${richBlockCss(layout)}${freeLayoutCss(book.trim_size)}h1{font-size:1.8em}h2{font-size:1.4em}p{margin-bottom:${book.paragraph_spacing}em}img{display:block;max-width:100%;height:auto;margin:1.4em auto}.title-page{text-align:center;margin-top:30vh}.half-title-page{container-type:inline-size;margin-top:0;min-height:90vh}.matter{text-align:left}.chapter-opener{margin-bottom:2.3em}.chapter-opener-center{text-align:center}.chapter-opener-label{margin:0 0 .7em;color:${bodyInk};font-size:.7em;font-weight:700;letter-spacing:.2em;text-transform:uppercase}.chapter-opener-ornament{margin-top:.7em;color:${bodyInk};font-size:1.25em;text-align:center}.book-toc li{margin:.35em 0;margin-left:calc(var(--toc-indent) * 1.2em);list-style:none}.book-chrome{margin:0 0 2em;font-size:.68em;letter-spacing:.08em;text-transform:uppercase;color:${bodyInk}}.book-chrome-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1em;min-height:1.4em}.book-chrome-row span:nth-child(2){text-align:center}.book-chrome-row span:last-child{text-align:right}.book-chrome-row.footer{margin-top:.7em;color:${footerInk}}${coverCss()}`;
   const embedImages = (body: string) => body.replace(/(src="|url\(')(data:(image\/(?:png|jpeg|jpg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/=]+))(?="|'\))/gi, (_match, prefix: string, dataUri: string, mime: string, encoded: string) => {
     const existingPath = epubImages.get(dataUri);
     if (existingPath) return `${prefix}${existingPath}`;
@@ -2203,9 +2204,10 @@ export async function bookEpub(book: Book, chapters: Chapter[], options: BookPub
     const band = chapterPageBand(chapter);
     const label = chapterTitleHeading(chapter, index, orderedChapters);
     const customOpening = hasStyledChapterOpening(chapter.content);
-    const showKicker = !customOpening && band === "story" && chapterHasDistinctTitle(chapter, index, orderedChapters);
+    const opener = chapterOpenerForPublishing(chapter.layout_json);
+    const showKicker = !customOpening && !opener?.enabled && band === "story" && chapterHasDistinctTitle(chapter, index, orderedChapters);
     const chapterLayout = chapterLayouts.get(chapter.id) ?? layout;
-     addSection(id, label, `<section id="${sectionAnchorId(chapter.id)}" data-page-composition="${chapterLayout.pageComposition}" class="${chapterLayout.pageComposition === "opening-spread" ? "opening-spread" : ""}">${bookChromeHtml(book, chapterLayout, layoutSectionKey(band, chapter.id), label, band, chapterBandOrdinal(orderedChapters, index))}${showKicker ? `<p>${escapeHtml(chapterDisplayLabel(chapter, index, orderedChapters))}</p>` : ""}${customOpening ? "" : manuscriptTitleHtml(label, chapterLayout, 1)}${renderMarkdown(chapter.content, sectionAnchorId(chapter.id), chapterLayout)}</section>`, chapterLayout);
+     addSection(id, label, `<section id="${sectionAnchorId(chapter.id)}" data-page-composition="${chapterLayout.pageComposition}" class="${chapterLayout.pageComposition === "opening-spread" ? "opening-spread" : ""}">${bookChromeHtml(book, chapterLayout, layoutSectionKey(band, chapter.id), label, band, chapterBandOrdinal(orderedChapters, index))}${showKicker ? `<p>${escapeHtml(chapterDisplayLabel(chapter, index, orderedChapters))}</p>` : ""}${customOpening ? "" : opener?.enabled ? chapterOpenerHtml(chapter, index, orderedChapters, chapterLayout, opener) : manuscriptTitleHtml(label, chapterLayout, 1)}${renderMarkdown(chapter.content, sectionAnchorId(chapter.id), chapterLayout)}</section>`, chapterLayout);
   });
   const back = backMatterSections(book, chapters);
    if (back.length) addSection("back-matter", "Back matter", `<section class="matter">${back.map((section, index) => `<section id="${matterAnchorId(section.key)}">${bookChromeHtml(book, layout, "closing", section.title, "closing", index)}<h1 class="book-heading-1">${escapeHtml(section.title)}</h1>${renderMarkdown(section.content, matterAnchorId(section.key))}</section>`).join("")}</section>`);
@@ -2394,6 +2396,26 @@ export function paragraphStylesCss(layout: BookLayout, scope = "") {
 export function manuscriptTitleHtml(title: string, layout: BookLayout, level: 1 | 2 = 2) {
   const style = titleStyleForLayout(layout);
   return `<h${level} class="book-title manuscript-title" style="${escapeHtml(paragraphStyleDeclarations(style))};white-space:pre-wrap">${escapeHtml(title)}</h${level}>`;
+}
+
+type PublishingChapterOpener = { enabled: boolean; titleAlign: "left" | "center"; showLabel: boolean; showOrnament: boolean };
+
+function chapterOpenerForPublishing(layoutJson?: string): PublishingChapterOpener | null {
+  try {
+    const value = layoutJson ? JSON.parse(layoutJson) : null;
+    const raw = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>).chapterOpener : null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const config = raw as Record<string, unknown>;
+    return { enabled: config.enabled !== false, titleAlign: config.titleAlign === "left" ? "left" : "center", showLabel: config.showLabel !== false, showOrnament: config.showOrnament !== false };
+  } catch { return null; }
+}
+
+function chapterOpenerHtml(chapter: Chapter, index: number, chapters: Chapter[], layout: BookLayout, config: PublishingChapterOpener) {
+  const titleStyle = { ...titleStyleForLayout(layout), textAlign: config.titleAlign, firstLineIndent: 0 };
+  const label = config.showLabel ? `<p class="chapter-opener-label">${escapeHtml(chapterDisplayLabel(chapter, index, chapters))}</p>` : "";
+  const ornament = config.showOrnament ? `<div class="chapter-opener-ornament" aria-hidden="true">❧</div>` : "";
+  const title = chapterTitleHeading(chapter, index, chapters);
+  return `<div class="chapter-opener chapter-opener-${config.titleAlign}">${label}<h1 class="book-title manuscript-title" style="${escapeHtml(paragraphStyleDeclarations(titleStyle))};white-space:pre-wrap">${escapeHtml(title)}</h1>${ornament}</div>`;
 }
 
 export function imagePresentationCss() {

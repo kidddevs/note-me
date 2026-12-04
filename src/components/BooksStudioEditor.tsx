@@ -57,7 +57,7 @@ import {
 import type * as React from "react";
 import type { Book, Chapter, ChapterKind, ChapterSnapshot, ChapterSnapshotReason } from "../lib/types";
 import { BOOK_GRAPHICS, BOOK_GRAPHIC_CATEGORIES, graphicDataUri, type BookGraphic, type BookGraphicVariant } from "../lib/bookAssets";
-import { DEFAULT_HALF_TITLE_POSITION_Y, hasSectionLayoutOverride, layoutForBook, layoutForChapter, layoutSectionKey, mergeEditorialStyles, parseBookLayout, sectionLayoutOverrideJson, sectionPageMasterLayout, serializeBookLayout, sectionTitlePositionY, setSectionTitlePositionY, titleStyleForLayout, patchTitleStyle, type BookLayout, type BookParagraphStyle, type BookTextRole, type BookTextStyle, type BookTypography } from "../lib/bookLayout";
+import { DEFAULT_HALF_TITLE_POSITION_Y, hasSectionPageLayoutOverride, layoutForBook, layoutForChapter, layoutSectionKey, mergeEditorialStyles, parseBookLayout, sectionLayoutOverrideJson, sectionPageMasterLayout, serializeBookLayout, sectionTitlePositionY, setSectionTitlePositionY, titleStyleForLayout, patchTitleStyle, type BookLayout, type BookParagraphStyle, type BookTextRole, type BookTextStyle, type BookTypography } from "../lib/bookLayout";
 import { applyGrepStyle, resolvedBlockTypography, textStyleClasses, textStyleVars } from "../lib/bookStyles";
 import { api } from "../lib/api";
 import { readBookImageFile, readBookImageSource, saveCoverImageAsset } from "../lib/bookImageLibrary";
@@ -75,7 +75,8 @@ import type { BookTabScreen } from "../store/bookTabs";
 import { isBooksNotesAction, type BooksNotesAction } from "../lib/workspaceActions";
 import { useWorkspace } from "../store/workspace";
 import { useTheme } from "../store/theme";
-import { measurementUnitShort, rulerLabel, rulerMajorInches } from "../lib/measurements";
+import { measurementText, measurementUnitShort, rulerLabel, rulerMajorInches, trimSizeLabel } from "../lib/measurements";
+import { chapterOpenerFromLayout } from "../lib/bookChapterOpener";
 import { notify } from "../store/toast";
 import { BooksInspector, type LayerEntry } from "./BooksStudioInspector";
 import { BooksPageGapDiagnostics } from "./BooksPageGapDiagnostics";
@@ -176,6 +177,7 @@ type EditorHistoryEntry = {
   selection: { start: number; end: number; titleFocused: boolean };
   selectedIndices?: number[];
   layoutJson: string;
+  sectionLayoutJson: string;
 };
 
 function BooksAssetDrawer({ onClose, onInsert, replacing = false }: { onClose: () => void; onInsert: (markdown: string) => void; replacing?: boolean }) {
@@ -1227,6 +1229,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   const restoreChapterSnapshot = useBooks((state) => state.restoreChapterSnapshot);
   const updateChapterLayout = useBooks((state) => state.updateChapterLayout);
   const updateBook = useBooks((state) => state.updateBook);
+  const measurementUnit = useTheme((state) => state.measurementUnit);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const [navigatorMode, setNavigatorMode] = useState<"sections" | "search">("sections");
@@ -1337,6 +1340,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   const draftVersionRef = useRef(0);
   const bookLayoutRef = useRef(bookLayout);
   const inspectorLayoutRef = useRef(inspectorLayout);
+  const sectionLayoutRef = useRef(activeChapter?.layout_json ?? "{}");
   const sprintStartWordsRef = useRef(0);
   const liveWordsRef = useRef(0);
   const draftRef = useRef<{
@@ -1414,7 +1418,8 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     historyTimerRef.current = null;
     if (layoutHistoryTimerRef.current !== null) window.clearTimeout(layoutHistoryTimerRef.current);
     layoutHistoryTimerRef.current = null;
-    historyRef.current = [{ title: initialTitle, content: initialContent, selection: { start: 0, end: 0, titleFocused: false }, layoutJson: serializeBookLayout(inspectorLayoutRef.current) }];
+    sectionLayoutRef.current = activeChapter?.layout_json ?? "{}";
+    historyRef.current = [{ title: initialTitle, content: initialContent, selection: { start: 0, end: 0, titleFocused: false }, layoutJson: serializeBookLayout(inspectorLayoutRef.current), sectionLayoutJson: sectionLayoutRef.current }];
     historyIndexRef.current = 0;
     contentRef.current = initialContent;
     titleRef.current = initialTitle;
@@ -1475,6 +1480,8 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   }, [locationFocus, navigatorOpen, findOpen, content, book.id, activeChapter?.id]);
 
   const titleStyle = useMemo(() => titleStyleForLayout(inspectorLayout), [inspectorLayout]);
+  const chapterOpener = useMemo(() => chapterOpenerFromLayout(activeChapter?.layout_json), [activeChapter?.layout_json]);
+  const openerTitleStyle = chapterOpener?.enabled && chapterOpener.titleAlign === "center" ? { ...titleStyle, textAlign: "center" as const, firstLineIndent: 0 } : titleStyle;
   useLayoutEffect(() => {
     const input = titleInputRef.current;
     if (!input) return;
@@ -1499,6 +1506,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     bookLayoutRef.current = nextBookLayout;
     setBookLayout(nextBookLayout);
     const nextLayout = layoutForChapter(book, activeChapter);
+    sectionLayoutRef.current = activeChapter?.layout_json ?? "{}";
     inspectorLayoutRef.current = nextLayout;
     setInspectorLayout(nextLayout);
   }, [book.id, book.layout_json, activeChapter?.id, activeChapter?.layout_json]);
@@ -1791,14 +1799,15 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
 
   const commitHistory = () => {
     const layoutJson = serializeBookLayout(bookLayoutRef.current);
+    const sectionLayoutJson = sectionLayoutRef.current;
     const last = historyRef.current[historyIndexRef.current];
     const selectedIndices = canvasBlocks(contentRef.current).flatMap((block, index) => selectedStartsRef.current.includes(block.start) ? [index] : []);
-    if (last && last.content === contentRef.current && last.title === titleRef.current && last.layoutJson === layoutJson) {
+    if (last && last.content === contentRef.current && last.title === titleRef.current && last.layoutJson === layoutJson && last.sectionLayoutJson === sectionLayoutJson) {
       historyRef.current[historyIndexRef.current] = { ...last, selection: { ...selectionRef.current }, selectedIndices };
       return;
     }
     const next = historyRef.current.slice(0, historyIndexRef.current + 1);
-    next.push({ title: titleRef.current, content: contentRef.current, selection: { ...selectionRef.current }, selectedIndices, layoutJson });
+    next.push({ title: titleRef.current, content: contentRef.current, selection: { ...selectionRef.current }, selectedIndices, layoutJson, sectionLayoutJson });
     const capped = next.slice(-120);
     historyRef.current = capped;
     historyIndexRef.current = capped.length - 1;
@@ -1836,6 +1845,11 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     const nextLayout = layoutForChapter(nextBook, activeChapter);
     inspectorLayoutRef.current = nextLayout;
     setInspectorLayout(nextLayout);
+    if (entry.sectionLayoutJson !== sectionLayoutRef.current && activeChapter) {
+      sectionLayoutRef.current = entry.sectionLayoutJson;
+      setTitlePositionOverride(sectionTitlePositionY(entry.sectionLayoutJson) ?? null);
+      void updateChapterLayout(activeChapter.id, entry.sectionLayoutJson).catch((error) => notify("error", "Section layout history could not be restored", String(error)));
+    }
     void updateBook(currentBook.id, bookInputFromBook(currentBook, serializeBookLayout(nextBookLayout))).catch((error) => notify("error", "Design history could not be restored", String(error)));
     requestAnimationFrame(() => { applyingHistoryRef.current = false; });
   };
@@ -2072,8 +2086,9 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     inspectorLayoutRef.current = nextLayout;
     setInspectorLayout(nextLayout);
     const overrideJson = sectionLayoutOverrideJson(bookLayoutRef.current, nextLayout);
-    const titlePosition = sectionTitlePositionY(activeChapter.layout_json);
+    const titlePosition = sectionTitlePositionY(sectionLayoutRef.current);
     const sectionJson = titlePosition === undefined ? overrideJson : setSectionTitlePositionY(overrideJson, titlePosition);
+    sectionLayoutRef.current = sectionJson;
     void updateChapterLayout(activeChapter.id, sectionJson).catch((error) => {
       const currentBook = useBooks.getState().books.find((item) => item.id === book.id) ?? book;
       const fallbackLayout = layoutForChapter(currentBook, activeChapter);
@@ -2095,8 +2110,9 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     if (!activeChapter) return;
     inspectorLayoutRef.current = bookLayoutRef.current;
     setInspectorLayout(bookLayoutRef.current);
-    const titlePosition = sectionTitlePositionY(activeChapter.layout_json);
+    const titlePosition = sectionTitlePositionY(sectionLayoutRef.current);
     const sectionJson = titlePosition === undefined ? "{}" : setSectionTitlePositionY("{}", titlePosition);
+    sectionLayoutRef.current = sectionJson;
     void updateChapterLayout(activeChapter.id, sectionJson).catch((error) => notify("error", "Section page could not be reset", String(error)));
   };
 
@@ -2122,8 +2138,9 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
       },
     }));
     if (activeChapter) {
-      const titlePosition = sectionTitlePositionY(activeChapter.layout_json);
+      const titlePosition = sectionTitlePositionY(sectionLayoutRef.current);
       const sectionJson = titlePosition === undefined ? "{}" : setSectionTitlePositionY("{}", titlePosition);
+      sectionLayoutRef.current = sectionJson;
       void updateChapterLayout(activeChapter.id, sectionJson).catch((error) => notify("error", "Section page could not be cleared", String(error)));
     }
   };
@@ -2150,8 +2167,23 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   };
 
   const changeEffectivePageLayout = (change: (layout: BookLayout) => BookLayout) => {
-    if (hasSectionLayoutOverride(activeChapter?.layout_json)) changeSectionLayout(change);
+    if (hasSectionPageLayoutOverride(activeChapter?.layout_json)) changeSectionLayout(change);
     else changeLayout(change);
+  };
+
+  const persistTitlePosition = (nextPosition: number) => {
+    if (!activeChapter) return;
+    const previous = sectionLayoutRef.current;
+    const next = setSectionTitlePositionY(previous, clampPresentationY(nextPosition));
+    if (next === previous) return;
+    flushHistory();
+    sectionLayoutRef.current = next;
+    setTitlePositionOverride(sectionTitlePositionY(next) ?? null);
+    void updateChapterLayout(activeChapter.id, next).then(() => commitHistory()).catch((error) => {
+      sectionLayoutRef.current = previous;
+      setTitlePositionOverride(sectionTitlePositionY(previous) ?? null);
+      notify("error", "Section title position could not be saved", String(error));
+    });
   };
 
 ;
@@ -3119,6 +3151,13 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   }, [findOpen, sprintOpen]);
 
   const onTitleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (freeLayout && !hideSectionTitleInCanvas && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      event.preventDefault();
+      event.stopPropagation();
+      const distance = event.shiftKey ? 5 : 1;
+      persistTitlePosition(sectionTitleY + (event.key === "ArrowUp" ? -distance : distance));
+      return;
+    }
     if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
       event.stopPropagation();
@@ -3315,10 +3354,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
       if (upEvent.pointerId !== event.pointerId) return;
       cleanup();
       if (nextY === startY) return;
-      void updateChapterLayout(activeChapter.id, setSectionTitlePositionY(activeChapter.layout_json, nextY)).catch((error) => {
-        setTitlePositionOverride(null);
-        notify("error", "Section title position could not be saved", String(error));
-      });
+      persistTitlePosition(nextY);
     };
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp, { once: true });
@@ -3341,9 +3377,12 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     const y = ((event.clientY - rect.top) / Math.max(1, rect.width)) * 100 - 2;
     addTextBlock(x, y);
   };
-  const sectionTitleRow = (movable = false) => <div className={`books-chapter-heading-row ${activeChapter.chapter_kind === "half_title" ? "half-title" : ""} ${movable && !hideSectionTitleInCanvas ? "movable" : ""} ${hideSectionTitleInCanvas ? "books-chapter-heading-hidden" : ""} ${textStyleClasses(titleStyle)}`} style={{ ...textStyleVars(titleStyle), ...(movable && !hideSectionTitleInCanvas ? { top: `${sectionTitleY}cqw` } : {}) }}>
+  const sectionTitleRow = (movable = false) => <div className={`books-chapter-heading-row ${activeChapter.chapter_kind === "half_title" ? "half-title" : ""} ${chapterOpener?.enabled ? "chapter-opener-title" : ""} ${movable && !hideSectionTitleInCanvas ? "movable" : ""} ${hideSectionTitleInCanvas ? "books-chapter-heading-hidden" : ""} ${textStyleClasses(openerTitleStyle)}`} style={{ ...textStyleVars(openerTitleStyle), ...(movable && !hideSectionTitleInCanvas ? { top: `${sectionTitleY}cqw` } : {}) }}>
+    {!hideSectionTitleInCanvas && <span className="books-title-layout-badge"><span>{movable ? <Move size={11} /> : <Rows3 size={11} />}{movable ? "Free" : "Flow"}</span><small>{movable ? "drag or ⌥↑↓" : "reflows with text"}</small></span>}
+    {chapterOpener?.enabled && chapterOpener.showLabel && !hideSectionTitleInCanvas && <span className="books-chapter-opener-label">{chapterDisplayLabel(activeChapter, activeChapterIndex, chapters)}</span>}
     {movable && !hideSectionTitleInCanvas && <CanvasMoveHandle label="section title" onMoveStart={beginTitleMove} />}
     <textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" />
+    {chapterOpener?.enabled && chapterOpener.showOrnament && !hideSectionTitleInCanvas && <span className="books-chapter-opener-ornament" aria-hidden="true">❧</span>}
   </div>;
   const flowPagePrelude = <>
     {showCanvasChrome && activeChapter.chapter_kind !== "half_title" && <div className="books-page-chrome books-canvas-page-chrome" contentEditable={false} aria-hidden="true">
@@ -3470,11 +3509,14 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
                 <button onClick={() => setCanvasZoom((value) => clampCanvasZoom(value + CANVAS_ZOOM_STEP))} disabled={canvasZoom >= MAX_CANVAS_ZOOM} title="Zoom in (⌘+ / Ctrl+)" aria-label="Zoom in"><ZoomIn size={13} /></button>
                 <button className="books-canvas-zoom-fit" onClick={fitCanvasToWidth} title="Fit page to width" aria-label="Fit page to width">Fit</button>
               </div>
+              <button type="button" className="books-page-geometry-chip" onClick={() => { setSelectedStarts([]); setEditorSelection({ start: -1, end: -1, titleFocused: false }); setInspectorOpen(true); }} title="Open page settings" aria-label={`Page geometry: ${trimSizeLabel(book.trim_size || "6x9", measurementUnit)} trim. Top ${measurementText(inspectorLayout.pageMargins.top, measurementUnit)}, right ${measurementText(inspectorLayout.pageMargins.right, measurementUnit)}, bottom ${measurementText(inspectorLayout.pageMargins.bottom, measurementUnit)}, left ${measurementText(inspectorLayout.pageMargins.left, measurementUnit)}`}>
+                <Ruler size={12} /><span><strong>{trimSizeLabel(book.trim_size || "6x9", measurementUnit)} trim</strong><small>T {measurementText(inspectorLayout.pageMargins.top, measurementUnit)} · R {measurementText(inspectorLayout.pageMargins.right, measurementUnit)} · B {measurementText(inspectorLayout.pageMargins.bottom, measurementUnit)} · L {measurementText(inspectorLayout.pageMargins.left, measurementUnit)}</small></span>
+              </button>
               <button className={`design-mode-chip ${freeLayout ? "active" : ""}`} onClick={() => {
                 if (!freeLayout) setFreeLayout(true);
                 notify("info", "Design mode", "Drag any object to arrange it. Double-click the page to add a text box. Resize from the handles around a selection.");
               }} title="Design mode: freely arrange text boxes, artwork, charts, and images" aria-pressed={freeLayout}><Palette size={12} /> Design canvas</button>
-              {hasSectionLayoutOverride(activeChapter.layout_json) && <button className="books-page-master-chip" onClick={() => { setSelectedStarts([]); setEditorSelection({ start: -1, end: -1, titleFocused: false }); setInspectorOpen(true); }} title="This section uses a custom page master"><LayoutTemplate size={12} /> Custom page</button>}
+              {hasSectionPageLayoutOverride(activeChapter.layout_json) && <button className="books-page-master-chip" onClick={() => { setSelectedStarts([]); setEditorSelection({ start: -1, end: -1, titleFocused: false }); setInspectorOpen(true); }} title="This section uses a custom page master"><LayoutTemplate size={12} /> Custom page</button>}
             </ScrollableBar>
              {findOpen && (
               <div className="books-find-bar" role="search" aria-label="Find and replace manuscript prose">
@@ -3582,8 +3624,45 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
                 </div>
                 </div>
              </div>
+        {inspectorOpen && <BooksInspector
+          context={editorContext}
+          layout={inspectorLayout}
+          bookLayout={bookLayout}
+          sectionLayoutActive={hasSectionPageLayoutOverride(activeChapter.layout_json)}
+          sectionKind={activeChapter.chapter_kind}
+          sectionLabel={activeChapter.title || "This section"}
+          sectionKey={activeSectionKey}
+          freeLayout={freeLayout}
+          selectionCount={selectedStarts.length}
+          onAlignSelection={alignCanvasSelection}
+          onDistributeSelection={distributeCanvasSelection}
+          onEnableFreeLayout={() => setFreeLayout(true)}
+          onClearSelection={() => { setSelectedStarts([]); setEditorSelection({ start: -1, end: -1, titleFocused: false }); }}
+          layers={canvasLayers}
+          onSelectLayer={(start, end, additive) => { const block = canvasBlocks(content).find((item) => item.start === start && item.end === end); if (block) selectCanvasBlock(block, additive); }}
+          onLayerFront={(start, end) => setLayerForRange(start, end, "front")}
+          onLayerBack={(start, end) => setLayerForRange(start, end, "back")}
+          onLayoutChange={changeLayout}
+          onSectionLayoutChange={changeSectionLayout}
+          onResetSectionLayout={resetSectionLayout}
+          onApplySectionPageMaster={applySectionPageMaster}
+          onApplySectionPageToBook={applySectionPageToBook}
+          onApplySectionPageToKind={applySectionPageToKind}
+          onReplaceRange={replaceContentRange}
+          onMoveRange={moveCanvasRange}
+          onDeleteRange={confirmDeleteCanvasRange}
+          onDuplicateRange={duplicateCanvasRange}
+          onBringToFront={() => setSelectedLayer("front")}
+          onSendToBack={() => setSelectedLayer("back")}
+          onReplaceImage={() => { const block = canvasBlocks(content).find((item) => item.kind === "image" && item.start === editorContext.start && item.end === editorContext.end); if (block) void replaceCanvasArtwork(block); }}
+          onReplaceArtwork={() => { const block = canvasBlocks(content).find((item) => item.kind === "image" && item.start === editorContext.start && item.end === editorContext.end); if (block) openArtworkReplacement(block); }}
+          onInlineFormat={applyInlineFormat}
+          onConvertRole={applyHeading}
+          chapterWords={chapterWords}
+          totalWords={totalWords}
+          wordGoal={wordGoal}
+        />}
         </div>
-           {inspectorOpen && <BooksInspector context={editorContext} layout={inspectorLayout} bookLayout={bookLayout} sectionLayoutActive={hasSectionLayoutOverride(activeChapter.layout_json)} sectionKind={activeChapter.chapter_kind} sectionLabel={activeChapter.title || "This section"} sectionKey={activeSectionKey} freeLayout={freeLayout} selectionCount={selectedStarts.length} onAlignSelection={alignCanvasSelection} onDistributeSelection={distributeCanvasSelection} onEnableFreeLayout={() => setFreeLayout(true)} onClearSelection={() => { setSelectedStarts([]); setEditorSelection({ start: -1, end: -1, titleFocused: false }); }} layers={canvasLayers} onSelectLayer={(start, end, additive) => { const block = canvasBlocks(content).find((item) => item.start === start && item.end === end); if (block) selectCanvasBlock(block, additive); }} onLayerFront={(start, end) => setLayerForRange(start, end, "front")} onLayerBack={(start, end) => setLayerForRange(start, end, "back")} onLayoutChange={changeLayout} onSectionLayoutChange={changeSectionLayout} onResetSectionLayout={resetSectionLayout} onApplySectionPageMaster={applySectionPageMaster} onApplySectionPageToBook={applySectionPageToBook} onApplySectionPageToKind={applySectionPageToKind} onReplaceRange={replaceContentRange} onMoveRange={moveCanvasRange} onDeleteRange={confirmDeleteCanvasRange} onDuplicateRange={duplicateCanvasRange} onBringToFront={() => setSelectedLayer("front")} onSendToBack={() => setSelectedLayer("back")} onReplaceImage={() => { const block = canvasBlocks(content).find((item) => item.kind === "image" && item.start === editorContext.start && item.end === editorContext.end); if (block) void replaceCanvasArtwork(block); }} onReplaceArtwork={() => { const block = canvasBlocks(content).find((item) => item.kind === "image" && item.start === editorContext.start && item.end === editorContext.end); if (block) openArtworkReplacement(block); }} onInlineFormat={applyInlineFormat} onConvertRole={applyHeading} chapterWords={chapterWords} totalWords={totalWords} wordGoal={wordGoal} />}
       </div>
     </div>
     {canvasMenu && (() => {

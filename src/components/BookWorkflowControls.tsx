@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Check, CheckCheck, LoaderCircle, NotebookPen, RefreshCw, Save, X } from "lucide-react";
 import type { Chapter, ChapterWorkflow, ChapterWorkflowStatus } from "../lib/types";
-import { CHAPTER_WORKFLOW_STATUSES, MAX_SECTION_WORD_GOAL, chapterWorkflowError, parseChapterWorkflow, serializeChapterWorkflow } from "../lib/bookWorkflow";
+import { CHAPTER_REVIEW_STATUSES, CHAPTER_WORKFLOW_STATUSES, MAX_CHECKPOINT_LENGTH, MAX_REVIEW_NOTE_LENGTH, MAX_SECTION_WORD_GOAL, chapterWorkflowError, parseChapterWorkflow, serializeChapterWorkflow } from "../lib/bookWorkflow";
 import { useBooks } from "../store/books";
 
 const STATUS_ICONS = { draft: NotebookPen, revising: RefreshCw, ready: CheckCheck };
@@ -22,6 +22,9 @@ export function ChapterWorkflowEditor({ chapter }: { chapter: Chapter }) {
   const [status, setStatus] = useState(initial.status);
   const [goal, setGoal] = useState(initial.wordGoal ? String(initial.wordGoal) : "");
   const [dueDate, setDueDate] = useState(initial.dueDate);
+  const [reviewStatus, setReviewStatus] = useState(initial.reviewStatus);
+  const [reviewNote, setReviewNote] = useState(initial.reviewNote);
+  const [nextCheckpoint, setNextCheckpoint] = useState(initial.nextCheckpoint);
   const [baseline, setBaseline] = useState(serializeChapterWorkflow(initial));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -30,19 +33,19 @@ export function ChapterWorkflowEditor({ chapter }: { chapter: Chapter }) {
   const goalHelpId = useId();
   const dueHelpId = useId();
   const persisted = serializeChapterWorkflow(parseChapterWorkflow(chapter.workflow_json));
-  const draft: ChapterWorkflow = { status, wordGoal: goal.trim() ? Number(goal) : 0, dueDate };
+  const draft: ChapterWorkflow = { status, wordGoal: goal.trim() ? Number(goal) : 0, dueDate, reviewStatus, reviewNote, nextCheckpoint };
   const dirty = JSON.stringify(draft) !== baseline;
   const changedElsewhere = baseline !== persisted && dirty;
 
   const reload = () => {
     const next = parseChapterWorkflow(chapter.workflow_json);
-    setStatus(next.status); setGoal(next.wordGoal ? String(next.wordGoal) : ""); setDueDate(next.dueDate);
+    setStatus(next.status); setGoal(next.wordGoal ? String(next.wordGoal) : ""); setDueDate(next.dueDate); setReviewStatus(next.reviewStatus); setReviewNote(next.reviewNote); setNextCheckpoint(next.nextCheckpoint);
     setBaseline(serializeChapterWorkflow(next)); setError(""); setSaved(false);
   };
   useEffect(() => {
     if (!dirty) {
       const next = parseChapterWorkflow(chapter.workflow_json);
-      setStatus(next.status); setGoal(next.wordGoal ? String(next.wordGoal) : ""); setDueDate(next.dueDate); setBaseline(persisted);
+      setStatus(next.status); setGoal(next.wordGoal ? String(next.wordGoal) : ""); setDueDate(next.dueDate); setReviewStatus(next.reviewStatus); setReviewNote(next.reviewNote); setNextCheckpoint(next.nextCheckpoint); setBaseline(persisted);
     }
   }, [dirty, persisted]);
 
@@ -62,6 +65,9 @@ export function ChapterWorkflowEditor({ chapter }: { chapter: Chapter }) {
     </div></fieldset>
     <label className="book-workflow-field"><span>Word budget</span><input aria-label="Word budget" aria-describedby={goalHelpId} type="number" min={0} max={MAX_SECTION_WORD_GOAL} step={1} value={goal} placeholder="No budget" disabled={busy} onChange={(event) => { setGoal(event.target.value); setSaved(false); }} /><small id={goalHelpId}>Leave blank for an open-ended section.</small></label>
     <label className="book-workflow-field"><span>Due date</span><input aria-label="Due date" aria-describedby={dueHelpId} type="date" min="1000-01-01" max="9999-12-31" value={dueDate} disabled={busy} onChange={(event) => { setDueDate(event.target.value); setSaved(false); }} /><small id={dueHelpId}>Uses your local calendar day. Ready sections are never overdue.</small></label>
+    <label className="book-workflow-field"><span>Review status</span><select aria-label="Review status" value={reviewStatus} disabled={busy} onChange={(event) => { setReviewStatus(event.target.value as ChapterWorkflow["reviewStatus"]); setSaved(false); }}>{CHAPTER_REVIEW_STATUSES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select><small>Editorial review is separate from Draft, Revising and Ready.</small></label>
+    <label className="book-workflow-field"><span>Private review note</span><textarea aria-label="Private review note" maxLength={MAX_REVIEW_NOTE_LENGTH} value={reviewNote} disabled={busy} onChange={(event) => { setReviewNote(event.target.value); setSaved(false); }} placeholder="What should the next pass check?" /><small>Stored with this section and excluded from reader exports.</small></label>
+    <label className="book-workflow-field"><span>Next checkpoint</span><input aria-label="Next checkpoint" maxLength={MAX_CHECKPOINT_LENGTH} value={nextCheckpoint} disabled={busy} onChange={(event) => { setNextCheckpoint(event.target.value); setSaved(false); }} placeholder="e.g. Recheck the opening quote" /><small>{nextCheckpoint.length}/{MAX_CHECKPOINT_LENGTH}</small></label>
     {changedElsewhere && <div className="book-workflow-conflict"><AlertTriangle size={14} /><span>The saved plan changed while you were editing.</span><button type="button" onClick={reload} disabled={busy}>Reload saved</button></div>}
     {error && <p className="book-workflow-error" role="alert"><AlertTriangle size={14} />{error}</p>}
     <div className="book-workflow-save"><button type="submit" disabled={busy || !dirty}>{busy ? <LoaderCircle size={14} className="cover-tool-busy" /> : saved || !dirty ? <Check size={14} /> : <Save size={14} />}{busy ? "Saving plan" : saved ? "Plan saved" : "Save section plan"}</button><span role="status">{dirty ? "Unsaved plan" : "Saved locally"}</span></div>

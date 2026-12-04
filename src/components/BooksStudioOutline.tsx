@@ -24,7 +24,7 @@ import {
 import type { ManuscriptDestination } from "../lib/bookManuscriptNavigation";
 import type { Book, Chapter, ChapterKind } from "../lib/types";
 import { buildBookToc, orderBookChapters, type TocEntry } from "../lib/bookToc";
-import { hasSectionLayoutOverride } from "../lib/bookLayout";
+import { hasSectionPageLayoutOverride } from "../lib/bookLayout";
 import { trimSizeLabel } from "../lib/measurements";
 import { useBooks } from "../store/books";
 import { useTheme } from "../store/theme";
@@ -112,10 +112,16 @@ export function SectionsRail({ book, chapters, activeChapterId, onSelect, onNewC
 
   useEffect(() => {
     const closeMenus = (event: PointerEvent) => {
-      if (!(event.target instanceof Element) || !event.target.closest(".books-sections-rail")) {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) {
         closeAddMenu();
         closeContextMenu();
+        return;
       }
+      if (addMenuRef.current?.contains(target) || contextMenuRef.current?.contains(target)) return;
+      if (target.closest(".books-section-add-button, .books-section-more, .books-sections-empty")) return;
+      closeAddMenu();
+      closeContextMenu();
     };
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -216,7 +222,7 @@ export function SectionsRail({ book, chapters, activeChapterId, onSelect, onNewC
       <div className="books-sections-heading">
         <button className="books-sections-toggle" onClick={() => setRailOpen((open) => !open)} aria-expanded={railOpen} title={railOpen ? "Collapse sections" : "Expand sections"}>
           <span id="books-sections-heading">Sections</span>
-          <small>{chapters.length} {chapters.length === 1 ? "section" : "sections"}</small>
+          <small>{chapters.length}</small>
           {railOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
         </button>
         {railOpen && <div className="books-sections-heading-actions">
@@ -293,7 +299,7 @@ export function SectionsRail({ book, chapters, activeChapterId, onSelect, onNewC
                   >
                     <GripVertical className="books-section-grip" size={13} aria-hidden="true" />
                     <span className="books-section-index">{String(index + 1).padStart(2, "0")}</span>
-                    <span className="books-section-name"><span className="books-section-title-line"><strong>{chapter.title || "Untitled section"}</strong>{hasSectionLayoutOverride(chapter.layout_json) && <span className="books-section-page-indicator" title="This section uses a custom page master"><LayoutTemplate size={11} /></span>}</span><small>{chapterKindLabel(chapter.chapter_kind)} · {wordCount(chapter.content).toLocaleString()} words</small></span>
+                    <span className="books-section-name"><span className="books-section-title-line"><strong>{chapter.title || "Untitled section"}</strong>{hasSectionPageLayoutOverride(chapter.layout_json) && <span className="books-section-page-indicator" title="This section uses a custom page master"><LayoutTemplate size={11} /></span>}</span><small>{chapterKindLabel(chapter.chapter_kind)} · {wordCount(chapter.content).toLocaleString()} words</small></span>
                   </button>
                   <button className={`books-section-toc-toggle ${chapter.toc_include ? "included" : "excluded"}`} onClick={() => void toggleContents(chapter)} title={chapter.toc_include ? "Included in contents" : "Excluded from contents"} aria-label={chapter.toc_include ? "Exclude section from contents" : "Include section in contents"}>
                     {chapter.toc_include ? <Eye size={13} /> : <EyeOff size={13} />}
@@ -321,13 +327,12 @@ export function SectionsRail({ book, chapters, activeChapterId, onSelect, onNewC
         <button role="menuitem" onClick={() => { closeContextMenu(); void toggleContents(menuChapter); }}>{menuChapter.toc_include ? <EyeOff size={13} /> : <Eye size={13} />}{menuChapter.toc_include ? "Hide from contents" : "Include in contents"}</button>
         <button role="menuitem" className="danger" onClick={() => void removeChapter(menuChapter, menuTriggerRef.current)}><Trash2 size={13} /> Delete section</button>
       </div>}
-       {railOpen && <p className="books-sections-hint">Right-click for options. Focus a section and use Up/Down to move through the rail.</p>}
     </section>
     {confirmation.dialog}
     </>
   );
 }
-export function OutlineScreen({ book, chapters, onNewChapter, onOpenMatter, onOpenChapter, onOpenContents }: { book: Book; chapters: Chapter[]; onNewChapter: (kind?: ChapterKind) => void; onOpenMatter: (focus: MatterFocus) => void; onOpenChapter: (id: number, destination?: ManuscriptDestination) => void; onOpenContents?: () => void }) {
+export function OutlineScreen({ book, chapters, onNewChapter, onOpenMatter, onOpenChapter, onOpenContents, onOpenEditorialAudit, onOpenChapterOpener }: { book: Book; chapters: Chapter[]; onNewChapter: (kind?: ChapterKind) => void; onOpenMatter: (focus: MatterFocus) => void; onOpenChapter: (id: number, destination?: ManuscriptDestination) => void; onOpenContents?: () => void; onOpenEditorialAudit?: () => void; onOpenChapterOpener?: () => void }) {
   const measurementUnit = useTheme((state) => state.measurementUnit);
   const reorderChapters = useBooks((state) => state.reorderChapters);
   const deleteChapter = useBooks((state) => state.deleteChapter);
@@ -423,6 +428,8 @@ export function OutlineScreen({ book, chapters, onNewChapter, onOpenMatter, onOp
         <div className="books-outline-actions">
           <button className="books-outline-secondary" onClick={() => resumeChapter && onOpenChapter(resumeChapter.id)} disabled={!resumeChapter}><BookOpen size={14} /> Resume writing</button>
           {onOpenContents && <button className="books-outline-secondary" onClick={onOpenContents}><LayoutList size={14} /> Customize contents</button>}
+          {onOpenEditorialAudit && <button className="books-outline-secondary" onClick={onOpenEditorialAudit}><Search size={14} /> Editorial audit</button>}
+          {onOpenChapterOpener && <button className="books-outline-secondary" onClick={onOpenChapterOpener}><Sparkles size={14} /> Chapter opener</button>}
           <button className="books-primary-action" onClick={() => onNewChapter("chapter")}><Plus size={15} /> Add chapter</button>
         </div>
       </div>

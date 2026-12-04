@@ -2,12 +2,13 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { parseChapterWorkflow, serializeChapterWorkflow, validWorkflowDate, localDateKey, chapterPlanEntries, filterChapterPlan, chapterPlanSummary } = require("./.compiled/src/lib/bookWorkflow.js");
 const chapter = (id, overrides = {}) => ({ id, book_id: 1, title: `Section ${id}`, content: "The coast remembers.", chapter_kind: "chapter", position: id, toc_include: true, toc_heading_exclusions: [], layout_json: "{}", created_at: "", updated_at: "", ...overrides });
-const plan = (status = "draft", wordGoal = 0, dueDate = "") => serializeChapterWorkflow({ status, wordGoal, dueDate });
+const plan = (status = "draft", wordGoal = 0, dueDate = "", reviewStatus = "unreviewed", reviewNote = "", nextCheckpoint = "") => serializeChapterWorkflow({ status, wordGoal, dueDate, reviewStatus, reviewNote, nextCheckpoint });
+const defaultReview = { reviewStatus: "unreviewed", reviewNote: "", nextCheckpoint: "" };
 
 test("older and malformed section plans get defaults without rewriting input", () => {
-  for (const raw of [undefined, "", "{", "[]", "null"]) assert.deepEqual(parseChapterWorkflow(raw), { status: "draft", wordGoal: 0, dueDate: "" });
+  for (const raw of [undefined, "", "{", "[]", "null"]) assert.deepEqual(parseChapterWorkflow(raw), { status: "draft", wordGoal: 0, dueDate: "", ...defaultReview });
   const raw = '{"status":"unknown","wordGoal":1e9,"dueDate":"2026-02-30"}';
-  assert.deepEqual(parseChapterWorkflow(raw), { status: "draft", wordGoal: 1000000, dueDate: "" });
+  assert.deepEqual(parseChapterWorkflow(raw), { status: "draft", wordGoal: 1000000, dueDate: "", ...defaultReview });
   assert.ok(raw.includes('"unknown"'));
 });
 
@@ -22,7 +23,7 @@ test("explicit saves reject invalid budgets, dates and workflow stages", () => {
   assert.throws(() => plan("published"));
   assert.throws(() => plan("draft", 1, "2026-02-29"));
   for (const dueDate of [null, undefined, false, 0]) assert.throws(() => serializeChapterWorkflow({ status: "draft", wordGoal: 0, dueDate }));
-  assert.deepEqual(parseChapterWorkflow(plan("ready", 1200, "2028-02-29")), { status: "ready", wordGoal: 1200, dueDate: "2028-02-29" });
+  assert.deepEqual(parseChapterWorkflow(plan("ready", 1200, "2028-02-29")), { status: "ready", wordGoal: 1200, dueDate: "2028-02-29", ...defaultReview });
 });
 
 test("plan entries use document bands, actual words and explicit readiness", () => {
@@ -50,7 +51,7 @@ test("search, stage, band and deadline filters combine without mutating document
 
 test("plan summaries keep section budgets separate from the book goal", () => {
   const entries = chapterPlanEntries([chapter(1, { workflow_json: plan("revising", 1200) }), chapter(2, { workflow_json: plan("ready", 0) })]);
-  assert.deepEqual(chapterPlanSummary(entries, { word_goal: 50000 }), { sections: 2, words: 6, ready: 1, overdue: 0, plannedWords: 1200, budgetedSections: 1, bookGoal: 50000 });
+  assert.deepEqual(chapterPlanSummary(entries, { word_goal: 50000 }), { sections: 2, words: 6, ready: 1, reviewed: 0, needsAttention: 0, unreviewed: 2, overdue: 0, plannedWords: 1200, budgetedSections: 1, bookGoal: 50000 });
 });
 
 test("planning excerpts suppress portable layout and image payloads", () => {

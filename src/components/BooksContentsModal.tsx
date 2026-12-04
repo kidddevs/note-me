@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Eye, EyeOff, LayoutList, ListTree, X } from "lucide-react";
 import type { Book, Chapter } from "../lib/types";
-import { buildBookToc, type TocEntry } from "../lib/bookToc";
+import { backMatterSections, buildBookToc, frontMatterSections, orderBookChapters, type TocEntry } from "../lib/bookToc";
 import { bookInputFromBook, tocTitle } from "../lib/bookPublishing";
 import { useBooks } from "../store/books";
 import { notify } from "../store/toast";
@@ -69,6 +69,16 @@ export function BooksContentsModal({ book, chapters, open, onClose, onOpenOutlin
     toc_include_back_matter: draft.includeBackMatter,
   }), [book, draft]);
   const entries = useMemo(() => buildBookToc(previewBook, chapters, { includeExcludedHeadings: true }), [chapters, previewBook]);
+  const sectionAudit = useMemo(() => {
+    const rows: Array<{ id: string; label: string; kind: "matter" | "section"; chapterId?: number; included: boolean; detail: string }> = [];
+    for (const section of frontMatterSections(previewBook, chapters)) rows.push({ id: `matter:${section.key}`, label: section.title, kind: "matter", included: draft.enabled && draft.includeFrontMatter, detail: "Opening matter" });
+    for (const chapter of orderBookChapters(chapters)) {
+      if (chapter.chapter_kind === "contents_page") continue;
+      rows.push({ id: `chapter:${chapter.id}`, label: chapter.title || "Untitled section", kind: "section", chapterId: chapter.id, included: draft.enabled && chapter.toc_include !== false, detail: "Section" });
+    }
+    for (const section of backMatterSections(previewBook, chapters)) rows.push({ id: `matter:${section.key}`, label: section.title, kind: "matter", included: draft.enabled && draft.includeBackMatter, detail: "Closing matter" });
+    return rows;
+  }, [chapters, draft]);
   const visibleCount = visibleEntries(entries).length;
   const estimatedPages = Math.max(1, Math.ceil(Math.max(1, visibleCount) / 28));
   const dirty = JSON.stringify(draft) !== JSON.stringify(draftForBook(book));
@@ -106,6 +116,21 @@ export function BooksContentsModal({ book, chapters, open, onClose, onOpenOutlin
       await updateChapter(chapter.id, chapter.title, chapter.content, chapter.chapter_kind, chapter.toc_include, Array.from(exclusions).sort());
     } catch (reason) {
       notify("error", "Heading visibility could not be saved", reason instanceof Error ? reason.message : String(reason));
+    }
+  };
+
+  const toggleSection = async (row: (typeof sectionAudit)[number]) => {
+    if (row.chapterId === undefined) {
+      setDraft((current) => row.detail === "Opening matter" ? { ...current, includeFrontMatter: !current.includeFrontMatter } : { ...current, includeBackMatter: !current.includeBackMatter });
+      return;
+    }
+    const chapter = chapters.find((item) => item.id === row.chapterId);
+    if (!chapter) return;
+    try {
+      await updateChapter(chapter.id, chapter.title, chapter.content, chapter.chapter_kind, !row.included, chapter.toc_heading_exclusions ?? []);
+      notify("success", row.included ? "Section hidden from contents" : "Section included in contents", chapter.title || "Untitled section");
+    } catch (reason) {
+      notify("error", "Section visibility could not be saved", reason instanceof Error ? reason.message : String(reason));
     }
   };
 
@@ -159,6 +184,10 @@ export function BooksContentsModal({ book, chapters, open, onClose, onOpenOutlin
               <label><input type="checkbox" checked={draft.includeBackMatter} onChange={(event) => setDraft((current) => ({ ...current, includeBackMatter: event.target.checked }))} /><span>Include authored closing matter</span></label>
             </div>
             <div className="books-contents-stat"><span><ListTree size={13} /> {draft.enabled ? `${visibleCount} visible of ${entries.length}` : "Contents page off"}</span><strong>{draft.enabled ? `about ${estimatedPages} ${estimatedPages === 1 ? "page" : "pages"}` : "Preview disabled"}</strong></div>
+            <section className="books-contents-audit" aria-labelledby="books-contents-audit-title">
+              <div className="books-contents-audit-head"><div><strong id="books-contents-audit-title">Section inclusion</strong><small>Every reader-facing section, before heading-level curation.</small></div><span>{sectionAudit.filter((row) => row.included).length}/{sectionAudit.length}</span></div>
+              <div className="books-contents-audit-list">{sectionAudit.map((row) => <div key={row.id} className={`books-contents-audit-row ${row.included ? "included" : "excluded"}`}><button type="button" className="books-contents-audit-label" onClick={() => row.chapterId !== undefined && onOpenChapter?.(row.chapterId)} disabled={row.chapterId === undefined}><span>{row.label}</span><small>{row.detail}</small></button><button type="button" className="books-contents-audit-toggle" onClick={() => void toggleSection(row)} aria-pressed={row.included} aria-label={`${row.included ? "Exclude" : "Include"} ${row.label}`} title={row.included ? "Exclude from contents" : "Include in contents"}>{row.included ? <Eye size={13} /> : <EyeOff size={13} />}</button></div>)}</div>
+            </section>
             {onOpenOutline && <button className="books-contents-outline-link" onClick={() => { onClose(); onOpenOutline(); }}><ListTree size={13} /> Curate headings in Outline</button>}
           </div>
           <section className="books-contents-preview" aria-label="Contents preview">

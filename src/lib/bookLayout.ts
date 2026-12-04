@@ -1186,6 +1186,16 @@ export function hasSectionLayoutOverride(layoutJson?: string) {
   return Object.keys(parseLayoutObject(layoutJson)).length > 0;
 }
 
+const SECTION_PAGE_LAYOUT_KEYS = new Set([
+  "header", "footer", "pageNumbering", "pageColor", "accentColor", "pagePattern",
+  "pagePatternColor", "pagePatternSpacing", "pageComposition", "baselineGrid", "freeMargins", "pageMargins",
+]);
+
+/** Page-master changes only; title placement and chapter presentation are separate section metadata. */
+export function hasSectionPageLayoutOverride(layoutJson?: string) {
+  return Object.keys(parseLayoutObject(layoutJson)).some((key) => SECTION_PAGE_LAYOUT_KEYS.has(key));
+}
+
 export function layoutForChapter(book: Book, chapter?: Pick<Chapter, "layout_json"> | null) {
   const base = layoutForBook(book);
   const override = parseLayoutObject(chapter?.layout_json);

@@ -132,10 +132,14 @@ export interface Chapter {
 }
 
 export type ChapterWorkflowStatus = "draft" | "revising" | "ready";
+export type ChapterReviewStatus = "unreviewed" | "reviewed" | "needs_attention";
 export interface ChapterWorkflow {
   status: ChapterWorkflowStatus;
   wordGoal: number;
   dueDate: string;
+  reviewStatus: ChapterReviewStatus;
+  reviewNote: string;
+  nextCheckpoint: string;
 }
 
 export interface ChapterInput {

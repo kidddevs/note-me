@@ -7,7 +7,7 @@ const { hasPendingChapterWorkflowWrites, flushChapterWorkflowWrites } = require(
 const initialState = useBooks.getState();
 const originals = { updateChapterWorkflow: api.updateChapterWorkflow, updateChapter: api.updateChapter, updateChapterLayout: api.updateChapterLayout, reorderChapters: api.reorderChapters, deleteChapter: api.deleteChapter, restoreChapterSnapshot: api.restoreChapterSnapshot };
 const chapter = { id: 2, book_id: 1, title: "North", content: "Original writing", chapter_kind: "photo_essay", position: 0, toc_include: false, toc_heading_exclusions: ["quiet"], layout_json: "{}", workflow_json: "{}", created_at: "", updated_at: "" };
-const workflow = (status = "ready", wordGoal = 100) => ({ status, wordGoal, dueDate: "" });
+const workflow = (status = "ready", wordGoal = 100, reviewStatus = "unreviewed") => ({ status, wordGoal, dueDate: "", reviewStatus, reviewNote: "", nextCheckpoint: "" });
 const response = (plan) => ({ ...chapter, workflow_json: serializeChapterWorkflow(plan), updated_at: "2026-11-08T12:00:00.000Z" });
 const seed = () => useBooks.setState({ books: [{ id: 1, title: "Book", updated_at: "" }], chapters: [{ ...chapter }], selectedBookId: 1 });
 const turn = () => new Promise((resolve) => setImmediate(resolve));
