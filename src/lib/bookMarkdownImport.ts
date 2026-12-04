@@ -159,6 +159,26 @@ function readableFileTitle(fileName: string) {
   return stem.replace(/\b\w/g, (value) => value.toLocaleUpperCase()) || "Untitled manuscript";
 }
 
+const SERIES_NUMBER_WORDS = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+export function numberedBookFolderNumber(folderName: string) {
+  const value = Number(/^book-(\d+)(?:[-_ ]|$)/i.exec(folderName)?.[1] ?? 0);
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+export function isNumberedBookFolderName(folderName: string) {
+  return numberedBookFolderNumber(folderName) !== null;
+}
+
+function seriesNumberLabel(value: number) {
+  return SERIES_NUMBER_WORDS[value - 1] ?? String(value);
+}
+
+function seriesBookLabel(bookNumber: number, seriesBookCount?: number) {
+  const total = Number.isInteger(seriesBookCount) && (seriesBookCount ?? 0) > 1 ? seriesBookCount : bookNumber <= 5 ? 5 : null;
+  return `Book ${seriesNumberLabel(bookNumber)}${total ? ` of ${seriesNumberLabel(total)}` : ""}`;
+}
+
 function normalizedTrimSize(value: string | undefined) {
   const normalized = (value ?? "").toLocaleLowerCase().replace(/[×\s]+/g, "x").replace(/in(?:ches?)?$/, "");
   const allowed = new Set(["5x8", "5.25x8", "5.5x8.5", "6x9", "5.83x8.27", "7.5x9.75", "8x10", "8.27x11.69", "8.5x11", "9x12"]);
@@ -557,11 +577,10 @@ export function formattedManuscriptLayout(): BookLayout {
   return layout;
 }
 
-function frontMatterSections(frontmatter: string[], bookNumber: number, title: string): ImportedBookSection[] {
+function frontMatterSections(frontmatter: string[], bookNumber: number, title: string, seriesBookCount?: number): ImportedBookSection[] {
   const [, , seriesBlock = "", copyrightBlock = "", dedicationBlock = "", epigraphBlock = ""] = frontmatter;
-  const bookWord = ["One", "Two", "Three", "Four", "Five"][bookNumber - 1] ?? String(bookNumber);
   const seriesLine = `THE VEIL ${styleMarker("title-page-kicker")}`;
-  const seriesNumber = `Book ${bookWord} of Five ${styleMarker("title-page-kicker")}`;
+  const seriesNumber = `${seriesBookLabel(bookNumber, seriesBookCount)} ${styleMarker("title-page-kicker")}`;
   const authorLine = `by Etuge Anselm E. ${styleMarker("title-page-author")}`;
   const titleContent = [seriesLine, "", seriesNumber, "", authorLine].join("\n");
   const seriesLines = removeSeriesNumberColumn(linesOf(seriesBlock)
@@ -583,9 +602,9 @@ function frontMatterSections(frontmatter: string[], bookNumber: number, title: s
   return sections;
 }
 
-export function parseMarkdownBookFolder(folderName: string, files: MarkdownSourceFile[], authorImageDataUri: string | null = null): ImportedMarkdownBook {
-  const bookNumber = Number(/^book-(\d)-/i.exec(folderName)?.[1] ?? 0);
-  if (bookNumber < 1 || bookNumber > 5) throw new Error(`Unsupported book folder: ${folderName}`);
+export function parseMarkdownBookFolder(folderName: string, files: MarkdownSourceFile[], authorImageDataUri: string | null = null, seriesBookCount?: number): ImportedMarkdownBook {
+  const bookNumber = numberedBookFolderNumber(folderName);
+  if (bookNumber === null) throw new Error(`Unsupported book folder: ${folderName}`);
   const orderedFiles = [...files].sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true }));
   const frontFile = orderedFiles.find((file) => /^00-front-matter\.md$/i.test(file.name));
   const backFile = orderedFiles.find((file) => /^99-back-matter\.md$/i.test(file.name));
@@ -595,9 +614,9 @@ export function parseMarkdownBookFolder(folderName: string, files: MarkdownSourc
   const titleFromBackmatter = /^#\s+Back Matter\s+[—–-]\s+(.+)$/im.exec(backFile.content)?.[1]?.trim();
   const title = titleFromBackmatter || headingText(titleLine, 2).replace(/\s+/g, " ");
   if (!title) throw new Error(`Could not read the book title in ${frontFile.name}.`);
-  const subtitle = `The Veil — Book ${["One", "Two", "Three", "Four", "Five"][bookNumber - 1]} of Five`;
+  const subtitle = `The Veil — ${seriesBookLabel(bookNumber, seriesBookCount)}`;
   const author = "Etuge Anselm E.";
-  const sections = frontMatterSections(front, bookNumber, title);
+  const sections = frontMatterSections(front, bookNumber, title, seriesBookCount);
   let chapterOrder = 0;
   for (const file of orderedFiles) {
     if (/^(?:00-front-matter|99-back-matter)\.md$/i.test(file.name)) continue;
@@ -664,7 +683,7 @@ export function parseMarkdownBookFolder(folderName: string, files: MarkdownSourc
     sections,
     wordCount: allWordCount,
     transformations: [
-      "Mapped the five-book folder structure into editable Books Studio sections.",
+      `Mapped the numbered book folder structure (${seriesBookLabel(bookNumber, seriesBookCount)}) into editable Books Studio sections.`,
       "Removed chapter metadata suffixes and redundant terminal labels while preserving chapter prose.",
       "Preserved existing opening quotes and added a short quote only where the source had none.",
       "Applied the series 6 × 9 page system and chapter-opening styles to the imported edition.",
@@ -741,7 +760,7 @@ export function parseMarkdownBookCollectionFolder(folderName: string, files: Mar
   const folderStem = folderName.replace(/^book-\d+[-_ ]*/i, "");
   const folderTitle = folderStem
     ? readableFileTitle(folderStem)
-    : (/^book-(\d+)$/i.exec(folderName)?.[1] ? `Book ${/^book-(\d+)$/i.exec(folderName)?.[1]}` : "Untitled manuscript");
+    : (numberedBookFolderNumber(folderName) ? `Book ${numberedBookFolderNumber(folderName)}` : "Untitled manuscript");
   const firstFileTitle = readableFileTitle(orderedFiles[0].name);
   const title = first.input.title && first.input.title !== firstFileTitle
     ? first.input.title

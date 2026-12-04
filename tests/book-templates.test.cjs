@@ -16,7 +16,7 @@ const { parseBookLayout } = require("./.compiled/src/lib/bookLayout.js");
 const { orderBookChapters } = require("./.compiled/src/lib/bookToc.js");
 const { bookHtml } = require("./.compiled/src/lib/bookPublishing.js");
 const { parseMarkdownBookFile } = require("./.compiled/src/lib/bookMarkdownImport.js");
-const { parseImportBookFolder, parseImportDocument } = require("./.compiled/src/lib/bookImport.js");
+const { parseImportBookFolder, parseImportBookFolders, parseImportDocument } = require("./.compiled/src/lib/bookImport.js");
 const { strToU8, zipSync } = require("fflate");
 
 function bookFromInput(input) {
@@ -238,6 +238,33 @@ test("multiple-book folders accept more than five generic book directories", () 
   assert.equal(imported.input.title, "Afterlight");
   assert.deepEqual(imported.sections.map((section) => section.title), ["Opening", "Chapter 1"]);
   assert.ok(imported.transformations.some((item) => /Combined 2 Markdown documents/i.test(item)));
+});
+
+test("multiple-book folders preserve numbered series metadata beyond the original five-book limit", () => {
+  const front = "# Front Matter\n\n---\n\n## Afterlight\n\n---\n\nCopyright 2026.\n\n---\n\nFor the people who keep the light.\n\n---\n\nA line to carry forward.";
+  const back = "# Back Matter — Afterlight\n\n## About the author\n\nA short biography.";
+  const imported = parseImportBookFolder({
+    folderName: "book-6-afterlight",
+    files: [
+      { name: "00-front-matter.md", content: front },
+      { name: "01-chapter.md", content: "## Chapter 1\n\nThe first scene." },
+      { name: "99-back-matter.md", content: back },
+    ],
+    seriesBookCount: 6,
+  });
+  assert.equal(imported.sourceKind, "series-folder");
+  assert.equal(imported.input.subtitle, "The Veil — Book Six of Six");
+  assert.match(imported.sections[0].content, /Book Six of Six/);
+});
+
+test("multiple-book folder parsing returns every numbered child in natural order", () => {
+  const imported = parseImportBookFolders([
+    { folderName: "book-10-last-light", files: [{ name: "manuscript.md", content: "# Last light\n\n## Chapter 10\n\nThe tenth scene." }] },
+    { folderName: "book-2-second-light", files: [{ name: "manuscript.md", content: "# Second light\n\n## Chapter 2\n\nThe second scene." }] },
+    { folderName: "book-1-first-light", files: [{ name: "manuscript.md", content: "# First light\n\n## Chapter 1\n\nThe first scene." }] },
+  ]);
+  assert.deepEqual(imported.map((book) => book.input.title), ["First light", "Second light", "Last light"]);
+  assert.equal(imported.length, 3);
 });
 
 test("multiple-book folders keep a usable title when the folder is named only book-1", () => {

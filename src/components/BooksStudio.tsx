@@ -29,7 +29,8 @@ import {
 import type { ManuscriptDestination, ManuscriptLocation } from "../lib/bookManuscriptNavigation";
 import type { Book, Chapter, ChapterKind } from "../lib/types";
 import { layoutForBook, sectionLayoutOverrideJson, sectionPageMasterLayout, titleStyleForLayout, type BookLayout } from "../lib/bookLayout";
-import { parseImportBookFolder, parseImportDocument, IMPORT_FILE_EXTENSIONS, type ImportDocumentFormat } from "../lib/bookImport";
+import { parseImportBookFolders, parseImportDocument, IMPORT_FILE_EXTENSIONS, type ImportDocumentFormat } from "../lib/bookImport";
+import { isNumberedBookFolderName } from "../lib/bookMarkdownImport";
 import type { ImportedMarkdownBook } from "../lib/bookMarkdownImport";
 import {
   buildBookToc,
@@ -923,7 +924,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
       ]);
       const entries = await readDir(selected);
       const folders = entries
-        .filter((entry) => entry.isDirectory && /^book-\d+(?:[-_ ]|$)/i.test(entry.name ?? ""))
+        .filter((entry) => entry.isDirectory && isNumberedBookFolderName(entry.name ?? ""))
         .sort((left, right) => (left.name ?? "").localeCompare(right.name ?? "", undefined, { numeric: true }));
       if (folders.length === 0) throw new Error("Choose a parent folder containing one or more book-* folders.");
 
@@ -939,7 +940,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
         authorPhoto = null;
       }
 
-      const imported = await Promise.all(folders.map(async (folder) => {
+      const sources = await Promise.all(folders.map(async (folder) => {
         const folderName = folder.name ?? "";
         const folderPath = await join(selected, folderName);
         const sourceEntries = (await readDir(folderPath))
@@ -951,9 +952,9 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
           const isDocx = name.toLocaleLowerCase().endsWith(".docx");
           return { name, content: isDocx ? await readFile(await join(folderPath, name)) : await readTextFile(await join(folderPath, name)) };
         }));
-        const parsed = parseImportBookFolder({ folderName, files, authorImageDataUri: authorPhoto });
-        return { ...parsed, sourcePath: folderPath };
+        return { folderName, folderPath, files, authorImageDataUri: authorPhoto };
       }));
+      const imported = parseImportBookFolders(sources).map((parsed, index) => ({ ...parsed, sourcePath: sources[index].folderPath }));
       setMarkdownImportHasPhoto(Boolean(authorPhoto));
       setMarkdownImportPreview(imported);
     } catch (error) {

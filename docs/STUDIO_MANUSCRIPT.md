@@ -167,14 +167,17 @@ contents inclusion, create/update matching, and every structural transformation
 before anything is written.
 
 The multiple-book folder workflow accepts a parent directory containing one or
-more `book-*` folders; it no longer requires exactly five books. Supported
+more numbered `book-*` folders; it no longer requires exactly five books. The
+folders are sorted numerically, so `book-10-*` follows `book-2-*` as expected.
+Supported
 Markdown, text, HTML, and DOCX files directly inside each child folder are
 combined into that book's editable section plan. A child with the established
-`book-1` through `book-5` `00-front-matter.md` / `99-back-matter.md` shape still
-uses the specialized series importer, while other folder names and book numbers
-use the generic safe parser. It does not recurse into adjacent documentation or
-notes. If `etuge/EAE.png` is present in the selected parent directory, the
-portrait is reported during review and the specialized series path can embed it.
+numbered `00-front-matter.md` / `99-back-matter.md` shape still uses the
+specialized series importer; its book label and subtitle follow the detected
+folder count. Other folder names and file shapes use the generic safe parser.
+It does not recurse into adjacent documentation or notes. If `etuge/EAE.png` is
+present in the selected parent directory, the portrait is reported during review
+and the specialized series path can embed it.
 
 The importer maps the six front-matter blocks to the title page, series preface,
 copyright, dedication and epigraph; it keeps the series table without its hidden

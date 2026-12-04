@@ -4,6 +4,7 @@ import {
   parseMarkdownBookCollectionFolder,
   parseMarkdownBookFile,
   parseMarkdownBookFolder,
+  isNumberedBookFolderName,
   type ImportedMarkdownBook,
   type MarkdownSourceFile,
 } from "./bookMarkdownImport";
@@ -25,6 +26,7 @@ export interface ImportBookFolderSource {
   folderName: string;
   files: ImportDocumentSource[];
   authorImageDataUri?: string | null;
+  seriesBookCount?: number;
 }
 
 const EXTENSION_FORMATS: Record<string, ImportDocumentFormat> = {
@@ -123,7 +125,7 @@ export function parseImportDocument(source: ImportDocumentSource): ImportedMarkd
 export function parseMarkdownBookFolderSource(source: MarkdownBookFolderSource): ImportedMarkdownBook {
   const hasSeriesShape = source.files.some((file) => /^00-front-matter\.md$/i.test(file.name))
     && source.files.some((file) => /^99-back-matter\.md$/i.test(file.name))
-    && /^book-[1-5]-/i.test(source.folderName);
+    && isNumberedBookFolderName(source.folderName);
   return hasSeriesShape
     ? parseMarkdownBookFolder(source.folderName, source.files, source.authorImageDataUri ?? null)
     : parseMarkdownBookCollectionFolder(source.folderName, source.files, source.authorImageDataUri ?? null);
@@ -168,12 +170,19 @@ export function parseImportBookFolder(source: ImportBookFolderSource): ImportedM
   const markdownFiles = source.files.filter((file): file is { name: string; content: string } => importDocumentFormat(file.name) === "markdown" && typeof file.content === "string");
   const hasSeriesShape = markdownFiles.some((file) => /^00-front-matter\.md$/i.test(file.name))
     && markdownFiles.some((file) => /^99-back-matter\.md$/i.test(file.name))
-    && /^book-[1-5]-/i.test(source.folderName);
+    && isNumberedBookFolderName(source.folderName);
   if (hasSeriesShape && markdownFiles.length === source.files.length) {
-    return parseMarkdownBookFolderSource({ folderName: source.folderName, files: markdownFiles, authorImageDataUri: source.authorImageDataUri });
+    return parseMarkdownBookFolder(source.folderName, markdownFiles, source.authorImageDataUri ?? null, source.seriesBookCount);
   }
   const parsed = source.files.map(parseImportDocument);
   const formats = new Set(source.files.map((file) => importDocumentFormat(file.name)).filter(Boolean));
   const sourceLabel = formats.size === 1 ? `${importDocumentFormatLabel(Array.from(formats)[0] as ImportDocumentFormat)}` : "supported";
   return mergeImportedDocuments(source.folderName, parsed, source.files.length, sourceLabel, source.authorImageDataUri);
+}
+
+export function parseImportBookFolders(sources: ImportBookFolderSource[]): ImportedMarkdownBook[] {
+  if (sources.length === 0) throw new Error("Choose a parent folder containing one or more book-* folders.");
+  const ordered = [...sources].sort((left, right) => left.folderName.localeCompare(right.folderName, undefined, { numeric: true }));
+  const seriesBookCount = ordered.length;
+  return ordered.map((source) => parseImportBookFolder({ ...source, seriesBookCount }));
 }
