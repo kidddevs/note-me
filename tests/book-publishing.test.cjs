@@ -16,6 +16,7 @@ const {
   canvasBlocks,
   canvasBlockInsertion,
   canvasTextSource,
+  CANVAS_SOFT_BREAK,
   formatUpdated,
   imageMarkdown,
   markdownToHtml,
@@ -42,7 +43,7 @@ const {
   paginationBoundaryCss,
   paginationBreakRule,
 } = require("./.compiled/src/lib/bookPublishing.js");
-const { DEFAULT_BOOK_LAYOUT, DEFAULT_BOOK_TYPOGRAPHY, parseBookLayout, serializeBookLayout } = require("./.compiled/src/lib/bookLayout.js");
+const { DEFAULT_BOOK_LAYOUT, DEFAULT_BOOK_TYPOGRAPHY, parseBookLayout, serializeBookLayout, sectionTitlePositionY, setSectionTitlePositionY } = require("./.compiled/src/lib/bookLayout.js");
 const { fontAssetMatches } = require("./.compiled/src/lib/fontEmbedding.js");
 
 const TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
@@ -60,6 +61,35 @@ test("trim geometry stays consistent across editor and publishing surfaces", () 
   assert.equal(trimCssSize("8.5x11"), "8.5in 11in");
   assert.deepEqual(bookTrimDimensions("not-a-trim"), { width: 6, height: 9 });
   assert.equal(bookTrimAspectRatio("not-a-trim"), "6 / 9");
+});
+
+test("half-title pages precede full title pages across reader exports", async () => {
+  const halfTitle = chapter(20, "A Memory of Gods", "", "half_title", {
+    toc_include: false,
+    layout_json: JSON.stringify({ titlePositionY: 88 }),
+  });
+  const titlePage = chapter(21, "A Memory of Gods", "THE VEIL\n\nBOOK ONE OF FIVE\n\nBY ETUGE ANSELM E.", "title_page", { toc_include: false });
+  const manuscript = book({ title: "A Memory of Gods", author: "Etuge Anselm E." });
+  const html = bookHtml(manuscript, [titlePage, halfTitle]);
+  assert.ok(html.indexOf('class="title-page half-title-page book-page-20"') < html.indexOf('class="title-page book-page-21"'));
+  const halfStart = html.indexOf('class="title-page half-title-page');
+  const halfTitleHtml = html.slice(halfStart, html.indexOf("</section>", halfStart));
+  assert.match(halfTitleHtml, /A Memory of Gods/);
+  assert.doesNotMatch(halfTitleHtml, /ETUGE ANSELM|THE VEIL|BOOK ONE/);
+  assert.match(halfTitleHtml, /margin-top:88cqw/);
+
+  const epub = textFiles(await bookEpub(manuscript, [titlePage, halfTitle]));
+  assert.ok(epub["OEBPS/half-title-20.xhtml"]);
+  assert.ok(epub["OEBPS/title-page.xhtml"]);
+  assert.ok(epub["OEBPS/content.opf"].indexOf("half-title-20") < epub["OEBPS/content.opf"].indexOf("title-page"));
+  assert.doesNotMatch(epub["OEBPS/nav.xhtml"], /half-title-20/);
+
+  const docx = textFiles(await bookDocx(manuscript, [titlePage, halfTitle]));
+  assert.match(docx["word/document.xml"], /A Memory of Gods/);
+  assert.match(docx["word/document.xml"], /<w:pageBreakBefore\/>/);
+  assert.equal(sectionTitlePositionY(halfTitle.layout_json), 88);
+  assert.deepEqual(JSON.parse(setSectionTitlePositionY("{}", 89)), { titlePositionY: 89 });
+  assert.equal(sectionTitlePositionY(setSectionTitlePositionY("{}", 180)), 160);
 });
 
 test("licensed font embedding travels through HTML, EPUB, and Word packages", async () => {
@@ -678,18 +708,26 @@ test("canvas paragraph breaks split blocks, keep styles, and create a typing tar
   assert.deepEqual(canvasBlocks(removed.source).map((part) => part.display), ["Alpha", "gamma"]);
 });
 
-test("heading line breaks stay inside one canvas block", () => {
-  const source = "## The Veil Speaks\u2028(before Chapter 1)";
+test("heading line breaks stay inside one canvas block and export as breaks", async () => {
+  const source = `## The Veil Speaks${CANVAS_SOFT_BREAK}(before Chapter 1)`;
   const blocks = canvasBlocks(source);
   assert.equal(blocks.length, 1);
   assert.equal(blocks[0].role, "heading2");
-  assert.equal(blocks[0].display, "The Veil Speaks\u2028(before Chapter 1)");
+  assert.equal(blocks[0].display, `The Veil Speaks${CANVAS_SOFT_BREAK}(before Chapter 1)`);
 
   const html = markdownToHtml(source);
   assert.equal((html.match(/<h2\b/g) ?? []).length, 1);
   assert.doesNotMatch(html, /<p\b/);
+  assert.match(html, /The Veil Speaks<br \/>\(before Chapter 1\)/);
   assert.match(html, /The Veil Speaks/);
   assert.match(html, /before Chapter 1/);
+
+  const normalizedHtml = markdownToHtml(`## The Veil Speaks${CANVAS_SOFT_BREAK}${CANVAS_SOFT_BREAK}(before Chapter 1)`);
+  assert.equal((normalizedHtml.match(/<br \/>/g) ?? []).length, 1);
+
+  const docx = textFiles(await bookDocx(book(), [chapter(1, "Prologue", source)]));
+  assert.match(docx["word/document.xml"], /Speaks<\/w:t><\/w:r><w:br\/>/);
+  assert.match(visibleText(docx["word/document.xml"]), /The Veil Speaks.*before Chapter 1/);
 });
 
 test("structured canvas insertion keeps rich blocks and prose on separate lines", () => {

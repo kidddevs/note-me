@@ -2,6 +2,9 @@
 
 _Last reviewed: November 2026_
 
+For firsthand manuscript-workflow friction and prioritized usability recommendations,
+see [Books Studio usability report](BOOK_STUDIO_USABILITY_REPORT.md).
+
 Books Studio already has an unusually strong foundation for a local-first writing app: a real manuscript data model, a direct-manipulation page canvas, print-aware typography, multi-format export, version checkpoints, and a considered editorial UI. The work below focuses on the gap between "beautiful manuscript editor" and "industry-grade magazine production surface."
 
 ## Manuscript recovery — November 19, 2026

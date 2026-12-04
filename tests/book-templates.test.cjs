@@ -11,7 +11,7 @@ const {
   suggestedBookTemplateSections,
   selectedBookTemplateSections,
 } = require("./.compiled/src/lib/bookTemplates.js");
-const { CHAPTER_KIND_OPTIONS, chapterIsOpeningPage } = require("./.compiled/src/lib/chapterKinds.js");
+const { CHAPTER_KIND_OPTIONS, chapterIsOpeningPage, chapterIsHalfTitlePage, chapterIsTitlePage } = require("./.compiled/src/lib/chapterKinds.js");
 const { parseBookLayout } = require("./.compiled/src/lib/bookLayout.js");
 const { orderBookChapters } = require("./.compiled/src/lib/bookToc.js");
 const { bookHtml } = require("./.compiled/src/lib/bookPublishing.js");
@@ -176,6 +176,9 @@ test("opening pages sort before story and closing sections in every template", (
 test("covers behave like title pages for opening-page detection", () => {
   assert.equal(chapterIsOpeningPage("cover"), true);
   assert.equal(chapterIsOpeningPage("title_page"), true);
+  assert.equal(chapterIsOpeningPage("half_title"), true);
+  assert.equal(chapterIsHalfTitlePage("half_title"), true);
+  assert.equal(chapterIsTitlePage("half_title"), false);
   assert.equal(chapterIsOpeningPage("feature"), false);
   assert.ok(bookTemplateLayout(bookTemplate("photo-book")).typography);
 });

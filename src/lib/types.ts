@@ -80,6 +80,7 @@ export interface BookInput {
 }
 
 export type ChapterKind =
+  | "half_title"
   | "title_page"
   | "cover"
   | "masthead"

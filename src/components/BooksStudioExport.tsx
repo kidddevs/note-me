@@ -38,7 +38,7 @@ import {
   type BookOutputFormat,
 } from "../lib/bookExport";
 import { clearBookExportHistory, readBookExportHistory, recordBookExport, type BookExportHistoryEntry } from "../lib/bookExportHistory";
-import { layoutForBook, layoutForChapter, layoutSectionKey, serializeBookLayout } from "../lib/bookLayout";
+import { DEFAULT_HALF_TITLE_POSITION_Y, layoutForBook, layoutForChapter, layoutSectionKey, sectionTitlePositionY, serializeBookLayout } from "../lib/bookLayout";
 import { coverMetrics, hasCoverDocument, renderCoverCanvas } from "../lib/bookCoverDoc";
 import { readBookImageSource } from "../lib/bookImageLibrary";
 import { loadSystemFontAssets, type SystemFontAsset } from "../lib/systemFonts";
@@ -48,7 +48,8 @@ import { buildBookFlatPlan, inspectOpeningSpreadParity, type BookFlatPlanPage } 
 import { readBookPaginationProof, saveBookPaginationProof, type BookPaginationProof } from "../lib/bookPaginationProof";
 import { measurePaginationContent, readBookPaginationMeasurement, saveBookPaginationMeasurement, type BookPaginationMeasurement, type BookPaginationMeasurementInput } from "../lib/bookPaginationMeasure";
 import { backMatterSections, buildBookToc, frontMatterSections, isContentsChapter, matterAnchorId, orderBookChapters, sectionAnchorId, type TocEntry } from "../lib/bookToc";
-import { chapterBandOrdinal, chapterDisplayLabel, chapterHasDistinctTitle, chapterIsOpeningPage, chapterPageBand, chapterTitleHeading, bookMarkdown, bookText, freeLayoutCss, isDocxImageSource, markdownToHtml, manuscriptTitleHtml, openingSpreadPaginationCss, paginationBoundaryCss, paginationBreakRule, parseImageLine, paragraphStylesCss, tocTitle, trimCssSize, TRIM_SIZES, wrapFreeLayoutHtml } from "../lib/bookPublishing";
+import { chapterBandOrdinal, chapterDisplayLabel, chapterHasDistinctTitle, chapterPageBand, chapterTitleHeading, bookMarkdown, bookText, freeLayoutCss, isDocxImageSource, markdownToHtml, manuscriptTitleHtml, openingSpreadPaginationCss, paginationBoundaryCss, paginationBreakRule, parseImageLine, paragraphStylesCss, tocTitle, trimCssSize, TRIM_SIZES, wrapFreeLayoutHtml } from "../lib/bookPublishing";
+import { chapterIsHalfTitlePage, chapterIsTitlePage } from "../lib/chapterKinds";
 import { notify } from "../store/toast";
 import {
   BooksPageChrome,
@@ -812,10 +813,12 @@ export const PrintBook = memo(function PrintBook({ book, chapters, toc, coverIma
   const measureContentRef = useRef<HTMLDivElement>(null);
   const orderedChapters = orderBookChapters(chapters);
   const chapterLayouts = new Map(orderedChapters.map((chapter) => [chapter.id, layoutForChapter(book, chapter)]));
-  const titlePage = orderedChapters.find((chapter) => chapterIsOpeningPage(chapter.chapter_kind));
+  const halfTitlePages = orderedChapters.filter((chapter) => chapterIsHalfTitlePage(chapter.chapter_kind));
+  const titlePage = orderedChapters.find((chapter) => chapterIsTitlePage(chapter.chapter_kind));
   const titleLayout = titlePage ? chapterLayouts.get(titlePage.id) ?? layout : layout;
   const front = frontMatterSections(book, chapters);
-  const contentChapters = orderedChapters.filter((chapter) => chapter.id !== titlePage?.id && !isContentsChapter(chapter));
+  const openingPageIds = new Set([...halfTitlePages.map((chapter) => chapter.id), ...(titlePage ? [titlePage.id] : [])]);
+  const contentChapters = orderedChapters.filter((chapter) => !openingPageIds.has(chapter.id) && !isContentsChapter(chapter));
   const back = backMatterSections(book, chapters);
   const flatPlan = useMemo(() => buildBookFlatPlan(book, chapters), [book, chapters]);
   const alignmentBlankBefore = useMemo(() => new Set(flatPlan.sections.filter((section) => section.alignmentBlankBefore && section.chapterId !== undefined).map((section) => section.chapterId)), [flatPlan]);
@@ -845,7 +848,7 @@ export const PrintBook = memo(function PrintBook({ book, chapters, toc, coverIma
   ].join("");
   const measurementBoundaryCss = measure ? paginationBoundaryCss(".book-pagination-measure-root .book-print-content", "column", true) : "";
   const measurementCss = measure ? `.book-pagination-measure-root{display:block!important;position:fixed!important;left:-10000px!important;top:0!important;width:${trimWidth}in!important;height:${trimHeight}in!important;visibility:hidden!important;pointer-events:none!important;z-index:-1!important;}.book-pagination-measure-root .book-print-content{box-sizing:border-box!important;display:block!important;width:${trimWidth}in!important;height:${trimHeight}in!important;column-width:${trimWidth}in!important;column-gap:0!important;column-fill:auto!important;overflow:visible!important;color:#24211e;font-family:var(--book-font);font-size:var(--book-font-size);line-height:var(--book-line-height);}.book-pagination-measure-root .book-print-content>.book-print-cover{display:none!important;}.book-pagination-measure-root .book-print-content>section{box-sizing:border-box!important;width:${trimWidth}in!important;min-height:${trimHeight}in!important;margin:0!important;break-inside:auto!important;page-break-inside:auto!important;}${measurementBreakCss}.book-pagination-measure-root .book-print-content .books-page-chrome{margin-bottom:18pt;color:#6f6259;font-family:var(--font);font-size:8pt;letter-spacing:.08em;text-transform:uppercase;}.book-pagination-measure-root .book-print-content .books-page-chrome-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1em;min-height:12pt;}.book-pagination-measure-root .book-print-content .books-page-chrome-row span:nth-child(2){text-align:center;}.book-pagination-measure-root .book-print-content .books-page-chrome-row span:last-child{text-align:right;}.book-pagination-measure-root .book-print-content .print-toc{margin-top:24pt;padding:0 18pt;}.book-pagination-measure-root .book-print-content .print-toc h2{margin-bottom:22pt;text-align:center;}.book-pagination-measure-root .book-print-content .print-toc div{margin:6pt 0;font-family:var(--book-font);font-size:10pt;}.book-pagination-measure-root .book-print-content h2{margin:0 0 20pt;font-family:var(--book-font);font-size:18pt;}.book-pagination-measure-root .book-print-content p{margin:0 0 var(--book-paragraph-spacing);text-align:justify;}.book-pagination-measure-root .book-print-content .print-matter h2{margin-top:35vh;text-align:center;}` : "";
-  const printCss = `@page{size:${trimCssSize(book.trim_size)};margin:${layout.pageMargins.top}in ${layout.pageMargins.right}in ${layout.pageMargins.bottom}in ${layout.pageMargins.left}in;}@page book-cover{size:${coverPageSize};margin:0;}.book-print-cover{page:book-cover;break-after:page;page-break-after:always;}.book-print-cover .cover-doc{box-shadow:none!important;}@media print{.book-print-cover .cover-doc{width:${coverMetricsForPrint.fullWidth}in!important;height:${coverMetricsForPrint.fullHeight}in!important;}}${namedPageCss}${paragraphStylesCss(layout, ".book-print-content")}${freeLayoutCss(book.trim_size)}${printBoundaryCss}${intentionalBlankCss}${openingSpreadCss}${openingSpreadMeasureCss}${measurementBoundaryCss}${measurementCss}`;
+  const printCss = `@page{size:${trimCssSize(book.trim_size)};margin:${layout.pageMargins.top}in ${layout.pageMargins.right}in ${layout.pageMargins.bottom}in ${layout.pageMargins.left}in;}@page book-cover{size:${coverPageSize};margin:0;}.book-print-cover{page:book-cover;break-after:page;page-break-after:always;}.print-half-title-page{container-type:inline-size;text-align:center;break-after:page;page-break-after:always;}.book-print-cover .cover-doc{box-shadow:none!important;}@media print{.book-print-cover .cover-doc{width:${coverMetricsForPrint.fullWidth}in!important;height:${coverMetricsForPrint.fullHeight}in!important;}}${namedPageCss}${paragraphStylesCss(layout, ".book-print-content")}${freeLayoutCss(book.trim_size)}${printBoundaryCss}${intentionalBlankCss}${openingSpreadCss}${openingSpreadMeasureCss}${measurementBoundaryCss}${measurementCss}`;
   const pageStyle = (page: typeof layout, background = page.pageColor) => ({
     ...manuscriptStyle({ ...book, layout_json: serializeBookLayout(page) }),
     backgroundColor: background,
@@ -902,6 +905,13 @@ export const PrintBook = memo(function PrintBook({ book, chapters, toc, coverIma
           {coverImage ? <img className="book-print-cover-image" src={coverImage} alt={`${book.title || "Manuscript"} cover spread`} style={{ width: `${coverMetricsForPrint.fullWidth}in` }} />
             : <CoverArtwork book={book} layout={layout} fit={false} />}
         </section>
+        {halfTitlePages.map((chapter) => {
+          const halfLayout = chapterLayouts.get(chapter.id) ?? layout;
+          const positionY = sectionTitlePositionY(chapter.layout_json) ?? DEFAULT_HALF_TITLE_POSITION_Y;
+          return <section key={chapter.id} id={sectionAnchorId(chapter.id)} data-pagination-section={`chapter:${chapter.id}`} data-pagination-role="title" className={`print-half-title-page book-page-${chapter.id}`} style={{ ...pageStyle(halfLayout), containerType: "inline-size" }}>
+            <div style={{ marginTop: `${positionY}cqw` }} dangerouslySetInnerHTML={{ __html: manuscriptTitleHtml(chapter.title || book.title, halfLayout, 1) }} />
+          </section>;
+        })}
         {titlePage && alignmentBlankBefore.has(titlePage.id) && <section className="print-intentional-blank" data-pagination-blank="opening-spread" aria-hidden="true" style={pageStyle(titleLayout)} />}
         <section id={titlePage ? sectionAnchorId(titlePage.id) : undefined} data-pagination-section={titlePage ? `chapter:${titlePage.id}` : "matter:title-page"} data-pagination-role="title" data-page-composition={titlePage ? titleLayout.pageComposition : undefined} className={`print-title-page ${titlePage ? `book-page-${titlePage.id}` : ""}${titlePage && titleLayout.pageComposition === "opening-spread" ? " opening-spread" : ""}`} style={pageStyle(titleLayout)}>
           <BooksPageChrome book={book} layout={titleLayout} keyName={titlePage ? layoutSectionKey("opening", titlePage.id) : layoutSectionKey("opening")} section={titlePage?.title || "Title page"} band="opening" ordinal={0} />

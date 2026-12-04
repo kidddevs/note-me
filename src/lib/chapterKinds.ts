@@ -12,6 +12,7 @@ export interface ChapterKindOption {
  * list carries their cover, masthead, feature, department, and listing pages.
  */
 export const CHAPTER_KIND_OPTIONS: ChapterKindOption[] = [
+  { value: "half_title", label: "Half title", group: "front" },
   { value: "title_page", label: "Title page", group: "front" },
   { value: "cover", label: "Cover", group: "front" },
   { value: "masthead", label: "Masthead", group: "front" },
@@ -57,6 +58,14 @@ export function chapterGroup(kind: ChapterKind) {
 }
 
 export function chapterIsOpeningPage(kind: ChapterKind) {
+  return kind === "half_title" || kind === "title_page" || kind === "cover";
+}
+
+export function chapterIsHalfTitlePage(kind: ChapterKind) {
+  return kind === "half_title";
+}
+
+export function chapterIsTitlePage(kind: ChapterKind) {
   return kind === "title_page" || kind === "cover";
 }
 

@@ -1,7 +1,7 @@
 import { layoutForBook, layoutForChapter, type BookLayout, type BookTextStyle } from "./bookLayout";
 import { backMatterSections, buildBookToc, frontMatterSections, isContentsChapter, orderBookChapters } from "./bookToc";
 import { canvasBlocks, chapterPageBand, imageFrameAspectRatio, plainTextContent, wordCount, type PageBand } from "./bookPublishing";
-import { chapterIsOpeningPage } from "./chapterKinds";
+import { chapterIsHalfTitlePage, chapterIsTitlePage } from "./chapterKinds";
 import { parseChapterWorkflow } from "./bookWorkflow";
 import type { Book, Chapter } from "./types";
 import type { BookPaginationSectionRange } from "./bookPaginationMeasure";
@@ -274,10 +274,12 @@ export function estimateBookPagination(book: Book, chapters: Chapter[]): BookPag
   const capacity = wordsPerPage(book.trim_size, baseLayout);
   const sections: BookPaginationSection[] = [];
   const orderedChapters = orderBookChapters(chapters);
-  const titlePageChapter = orderedChapters.find((chapter) => chapterIsOpeningPage(chapter.chapter_kind));
+  const halfTitleChapters = orderedChapters.filter((chapter) => chapterIsHalfTitlePage(chapter.chapter_kind));
+  const titlePageChapter = orderedChapters.find((chapter) => chapterIsTitlePage(chapter.chapter_kind));
 
   // Keep the planning order aligned with the explicit title-page, contents,
   // matter, chapter, and closing sequence used by HTML and print output.
+  halfTitleChapters.forEach((chapter) => sections.push(chapterSection(book, chapter, capacity)));
   if (titlePageChapter) {
     sections.push(chapterSection(book, titlePageChapter, capacity));
   } else {
@@ -304,7 +306,7 @@ export function estimateBookPagination(book: Book, chapters: Chapter[]): BookPag
   }
 
   for (const chapter of orderedChapters) {
-    if (chapter.id === titlePageChapter?.id || isContentsChapter(chapter)) continue;
+    if (chapterIsHalfTitlePage(chapter.chapter_kind) || chapter.id === titlePageChapter?.id || isContentsChapter(chapter)) continue;
     sections.push(chapterSection(book, chapter, capacity));
   }
 

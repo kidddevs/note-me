@@ -38,6 +38,7 @@ import {
   bookInputFromBook,
   bookChromeValues,
   chapterKindLabel,
+  CANVAS_FREE_LAYOUT_MARKER,
   defaultChapterTitle,
   formatUpdated,
   fontCss,
@@ -1077,7 +1078,10 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
     if (selectedBookId !== null) {
       try {
         const chapterNumber = chapters.filter((chapter) => chapter.chapter_kind === "chapter").length + 1;
-        const created = await createChapter(selectedBookId, templateSection?.title || defaultChapterTitle(kind, chapterNumber), kind, templateSection?.content ?? "");
+        const halfTitle = kind === "half_title";
+        const halfTitleText = selectedBook?.title || "Untitled manuscript";
+        const created = await createChapter(selectedBookId, templateSection?.title || (halfTitle ? halfTitleText : defaultChapterTitle(kind, chapterNumber)), kind, templateSection?.content ?? (halfTitle ? CANVAS_FREE_LAYOUT_MARKER : ""));
+        if (halfTitle) await useBooks.getState().updateChapter(created.id, templateSection?.title || halfTitleText, templateSection?.content ?? CANVAS_FREE_LAYOUT_MARKER, kind, false, []);
         if (templateSection?.pageMaster) {
           const templateLayout = selectedBook ? layoutForBook(selectedBook) : null;
           if (templateLayout) {

@@ -412,7 +412,8 @@ const BOOK_TRIM_SIZES: [&str; 10] = [
     "9x12",
 ];
 const BOOK_FONT_FAMILIES: [&str; 4] = ["serif", "humanist", "sans", "mono"];
-const CHAPTER_KINDS: [&str; 34] = [
+const CHAPTER_KINDS: [&str; 35] = [
+    "half_title",
     "title_page",
     "cover",
     "masthead",
@@ -1722,6 +1723,14 @@ mod tests {
     #[test]
     fn accepts_the_default_book_contract() {
         assert_eq!(validate_default_book(), Ok(()));
+    }
+
+    #[test]
+    fn accepts_half_title_sections() {
+        assert_eq!(
+            validate_chapter_fields("half_title", "A Memory of Gods"),
+            Ok(())
+        );
     }
 
     #[test]

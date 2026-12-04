@@ -57,7 +57,7 @@ import {
 import type * as React from "react";
 import type { Book, Chapter, ChapterKind, ChapterSnapshot, ChapterSnapshotReason } from "../lib/types";
 import { BOOK_GRAPHICS, BOOK_GRAPHIC_CATEGORIES, graphicDataUri, type BookGraphic, type BookGraphicVariant } from "../lib/bookAssets";
-import { hasSectionLayoutOverride, layoutForBook, layoutForChapter, layoutSectionKey, mergeEditorialStyles, parseBookLayout, sectionLayoutOverrideJson, sectionPageMasterLayout, serializeBookLayout, titleStyleForLayout, patchTitleStyle, type BookLayout, type BookParagraphStyle, type BookTextRole, type BookTextStyle, type BookTypography } from "../lib/bookLayout";
+import { DEFAULT_HALF_TITLE_POSITION_Y, hasSectionLayoutOverride, layoutForBook, layoutForChapter, layoutSectionKey, mergeEditorialStyles, parseBookLayout, sectionLayoutOverrideJson, sectionPageMasterLayout, serializeBookLayout, sectionTitlePositionY, setSectionTitlePositionY, titleStyleForLayout, patchTitleStyle, type BookLayout, type BookParagraphStyle, type BookTextRole, type BookTextStyle, type BookTypography } from "../lib/bookLayout";
 import { applyGrepStyle, resolvedBlockTypography, textStyleClasses, textStyleVars } from "../lib/bookStyles";
 import { api } from "../lib/api";
 import { readBookImageFile, readBookImageSource, saveCoverImageAsset } from "../lib/bookImageLibrary";
@@ -81,6 +81,7 @@ import { BooksInspector, type LayerEntry } from "./BooksStudioInspector";
 import {
   calloutBlockText,
   canvasTextSource,
+  CANVAS_SOFT_BREAK,
   canvasBlockInsertion,
   canvasBlocks,
   chartBlockText,
@@ -418,7 +419,8 @@ function CanvasTextBlock({ block, index, width, left, freeY, layer, height, full
   const autoFocus = focusRequest?.start === block.start;
   const normalizeMarkdown = (value: string) => value.replace(/\u200B/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   const commitEditor = (target: HTMLDivElement) => {
-    const markdown = normalizeMarkdown(htmlToMarkdown(target.innerHTML));
+    const rawMarkdown = htmlToMarkdown(target.innerHTML);
+    const markdown = normalizeMarkdown(block.level ? rawMarkdown.replace(/[ \t]*\r?\n[ \t]*/g, CANVAS_SOFT_BREAK) : rawMarkdown);
     const editable = block.level
       ? markdown.replace(/^\s*#{1,6}\s+/, "")
       : block.role === "quote"
@@ -499,12 +501,19 @@ function CanvasTextBlock({ block, index, width, left, freeY, layer, height, full
       onBlur={() => setEditing(false)}
       onKeyDown={(event) => {
         if (event.key === "Enter" && block.level && !event.metaKey && !event.ctrlKey && !event.altKey) {
-          event.preventDefault();
           const selection = window.getSelection();
-          if (!selection || selection.rangeCount === 0 || !editor.current?.contains(selection.anchorNode) || !editor.current?.contains(selection.focusNode)) return;
+          if (!selection) return;
+          if (selection.rangeCount === 0 || !editor.current?.contains(selection.anchorNode) || !editor.current?.contains(selection.focusNode)) {
+            const fallback = document.createRange();
+            fallback.selectNodeContents(event.currentTarget);
+            fallback.collapse(false);
+            selection.removeAllRanges();
+            selection.addRange(fallback);
+          }
+          event.preventDefault();
           const range = selection.getRangeAt(0);
           range.deleteContents();
-          const lineBreak = document.createTextNode("\u2028");
+          const lineBreak = document.createElement("br");
           range.insertNode(lineBreak);
           range.setStartAfter(lineBreak);
           range.collapse(true);
@@ -532,7 +541,7 @@ function CanvasPageBreakMarker() {
   return <div className="books-canvas-page-break" role="separator" aria-label="Explicit page break"><span>Page break</span></div>;
 }
 
-function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, paginationSectionId, searchMatches = [], activeFindStart, typography, paragraphStyles, freeLayout, spread = false, freeMargins, bleedLeft, bleedWidth, flowPageHeight, flowPageStyle, flowPageClassName, flowPagePrelude, flowPageDecor, flowPageRef, flowPagePointerDown, flowPageContextMenu, onSelectVisual, onTextChange, onTextSelection, onEditorKeyDown, onEditorDragOver, onEditorDrop, onEditorPaste, onResizeStart, onDeleteBlock, onInsertArtwork, onChangePresentation, onMoveRange, onMoveBlocks, onPlaceBlock, onParagraphBreak, onContextMenu, focusRequest, onFocusHandled, resizing }: {
+function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, paginationSectionId, searchMatches = [], activeFindStart, typography, paragraphStyles, freeLayout, hideEmptyFallback = false, spread = false, freeMargins, bleedLeft, bleedWidth, flowPageHeight, flowPageStyle, flowPageClassName, flowPagePrelude, flowPageDecor, flowPageRef, flowPagePointerDown, flowPageContextMenu, onSelectVisual, onTextChange, onTextSelection, onEditorKeyDown, onEditorDragOver, onEditorDrop, onEditorPaste, onResizeStart, onDeleteBlock, onInsertArtwork, onChangePresentation, onMoveRange, onMoveBlocks, onPlaceBlock, onParagraphBreak, onContextMenu, focusRequest, onFocusHandled, resizing }: {
   searchMatches?: ManuscriptMatch[];
   activeFindStart?: number;
   content: string;
@@ -543,6 +552,7 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
   typography: BookTypography;
   paragraphStyles: BookParagraphStyle[];
   freeLayout: boolean;
+  hideEmptyFallback?: boolean;
   spread?: boolean;
   flowPageHeight?: number;
   flowPageStyle?: CSSProperties;
@@ -576,7 +586,7 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
   resizing: { start: number; width: number; x?: number; height?: number; y?: number } | null;
 }) {
   const parsedBlocks = canvasBlocks(content);
-  const blocks = parsedBlocks.length > 0 ? parsedBlocks : [{ kind: "text", start: 0, end: 0, source: "", display: "", editPrefix: "", editSuffix: "", role: "paragraph", presentation: { ...DEFAULT_RICH_PRESENTATION } } satisfies CanvasBlock];
+  const blocks = parsedBlocks.length > 0 ? parsedBlocks : hideEmptyFallback ? [] : [{ kind: "text", start: 0, end: 0, source: "", display: "", editPrefix: "", editSuffix: "", role: "paragraph", presentation: { ...DEFAULT_RICH_PRESENTATION } } satisfies CanvasBlock];
   const flowWrap = !freeLayout && blocks.some((block) => block.kind === "image" && Boolean(block.image?.presentation.wrap));
   const groupSelected = selectedStarts.length > 1;
   const isSelected = (block: CanvasBlock) => selection.start <= block.end && selection.end >= block.start;
@@ -590,6 +600,7 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
   const flowPageBreaksRef = useRef<number[]>([]);
   flowPageBreaksRef.current = flowPageBreaks;
   const [flowPageMeasureVersion, setFlowPageMeasureVersion] = useState(0);
+  const flowPageInputRef = useRef<{ sectionId?: string; content: string; height?: number; typography: BookTypography; paragraphStyles: BookParagraphStyle[] } | null>(null);
 
   const explicitFlowPageBreaks = useMemo(() => {
     if (!flowPageMode) return [];
@@ -653,10 +664,19 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
 
   useLayoutEffect(() => {
     if (!flowPageMode) {
+      flowPageInputRef.current = null;
       if (flowPageBreaksRef.current.length) {
         flowPageBreaksRef.current = [];
         setFlowPageBreaks([]);
       }
+      return;
+    }
+    const previousInput = flowPageInputRef.current;
+    if (!previousInput || previousInput.sectionId !== paginationSectionId || previousInput.content !== content || previousInput.height !== flowPageHeight || previousInput.typography !== typography || previousInput.paragraphStyles !== paragraphStyles) {
+      flowPageInputRef.current = { sectionId: paginationSectionId, content, height: flowPageHeight, typography, paragraphStyles };
+      flowPageBreaksRef.current = [];
+      setFlowPageBreaks([]);
+      setFlowPageMeasureVersion((value) => value + 1);
       return;
     }
     const root = canvasRootRef.current;
@@ -691,7 +711,7 @@ function ManuscriptCanvas({ content, selection, selectedStarts, paginationRole, 
     return () => {
       window.removeEventListener("resize", onResize);
     };
-  }, [blockDrag, content, flowPageBreaks, flowPageHeight, flowPageMeasureVersion, flowPageMode, paragraphStyles, resizing, typography]);
+  }, [blockDrag, content, flowPageBreaks, flowPageHeight, flowPageMeasureVersion, flowPageMode, paginationSectionId, paragraphStyles, resizing, typography]);
 
   const renderVisual = (block: CanvasBlock, liveImageHeight?: number) => {
     if (block.kind === "image" && block.image) {
@@ -1233,11 +1253,14 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   const [canvasResize, setCanvasResize] = useState<{ start: number; width: number; x?: number; height?: number; y?: number } | null>(null);
   const [pendingCanvasFocus, setPendingCanvasFocus] = useState<{ start: number; cursor: number } | null>(null);
   const [title, setTitle] = useState(activeChapter?.title ?? "");
+  const [titlePositionOverride, setTitlePositionOverride] = useState<number | null>(null);
   const [content, setContent] = useState(activeChapter?.content ?? "");
   const hideSectionTitleInCanvas = hasStyledChapterOpening(content);
   const navigationChapters = useMemo(() => chapters.map((chapter) => chapter.id === activeChapter?.id ? { ...chapter, title, content } : chapter), [chapters, activeChapter?.id, title, content]);
   const activePageSection = useMemo(() => buildBookFlatPlan(book, navigationChapters).sections.find((section) => section.chapterId === activeChapter?.id) ?? null, [book, navigationChapters, activeChapter?.id]);
   const freeLayout = chapterUsesFreeLayout(content);
+  const sectionTitleY = titlePositionOverride ?? sectionTitlePositionY(activeChapter?.layout_json) ?? (activeChapter?.chapter_kind === "half_title" ? DEFAULT_HALF_TITLE_POSITION_Y : 0);
+  useEffect(() => setTitlePositionOverride(null), [activeChapter?.id, activeChapter?.layout_json]);
   const findMatches = useMemo(() => findOpen ? findManuscriptMatches(content, findQuery, findOptions) : [], [findOpen, content, findQuery, findOptions]);
   const activeFindIndex = Math.min(findIndex, Math.max(0, findMatches.length - 1));
   const [saveState, setSaveState] = useState<"saved" | "dirty" | "saving">("saved");
@@ -2020,7 +2043,9 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     inspectorLayoutRef.current = nextLayout;
     setInspectorLayout(nextLayout);
     const overrideJson = sectionLayoutOverrideJson(bookLayoutRef.current, nextLayout);
-    void updateChapterLayout(activeChapter.id, overrideJson).catch((error) => {
+    const titlePosition = sectionTitlePositionY(activeChapter.layout_json);
+    const sectionJson = titlePosition === undefined ? overrideJson : setSectionTitlePositionY(overrideJson, titlePosition);
+    void updateChapterLayout(activeChapter.id, sectionJson).catch((error) => {
       const currentBook = useBooks.getState().books.find((item) => item.id === book.id) ?? book;
       const fallbackLayout = layoutForChapter(currentBook, activeChapter);
       inspectorLayoutRef.current = fallbackLayout;
@@ -2041,7 +2066,9 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     if (!activeChapter) return;
     inspectorLayoutRef.current = bookLayoutRef.current;
     setInspectorLayout(bookLayoutRef.current);
-    void updateChapterLayout(activeChapter.id, "{}").catch((error) => notify("error", "Section page could not be reset", String(error)));
+    const titlePosition = sectionTitlePositionY(activeChapter.layout_json);
+    const sectionJson = titlePosition === undefined ? "{}" : setSectionTitlePositionY("{}", titlePosition);
+    void updateChapterLayout(activeChapter.id, sectionJson).catch((error) => notify("error", "Section page could not be reset", String(error)));
   };
 
   const applySectionPageToBook = () => {
@@ -2066,7 +2093,9 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
       },
     }));
     if (activeChapter) {
-      void updateChapterLayout(activeChapter.id, "{}").catch((error) => notify("error", "Section page could not be cleared", String(error)));
+      const titlePosition = sectionTitlePositionY(activeChapter.layout_json);
+      const sectionJson = titlePosition === undefined ? "{}" : setSectionTitlePositionY("{}", titlePosition);
+      void updateChapterLayout(activeChapter.id, sectionJson).catch((error) => notify("error", "Section page could not be cleared", String(error)));
     }
   };
 
@@ -2084,6 +2113,8 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
         const rules: BookLayout["pageNumbering"]["rules"] = sourceRule ? { [targetKey]: sourceRule } : {};
         targetOverride = JSON.stringify({ ...override, pageNumbering: { ...override.pageNumbering, rules } });
       }
+      const targetTitlePosition = sectionTitlePositionY(target.layout_json);
+      if (targetTitlePosition !== undefined) targetOverride = setSectionTitlePositionY(targetOverride, targetTitlePosition);
       void updateChapterLayout(target.id, targetOverride).catch((error) => notify("error", "Page master could not be applied", String(error)));
     }
     notify("success", "Page master applied", `${targets.length + 1} ${chapterKindLabel(activeChapter.chapter_kind)} ${targets.length === 0 ? "section uses" : "sections use"} this page.`);
@@ -2964,6 +2995,23 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
   }, [findOpen, sprintOpen]);
 
   const onTitleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      const input = event.currentTarget;
+      const start = Math.max(0, input.selectionStart ?? input.value.length);
+      const end = Math.max(start, input.selectionEnd ?? start);
+      const nextTitle = `${input.value.slice(0, start)}\n${input.value.slice(end)}`;
+      const cursor = start + 1;
+      setTitle(nextTitle);
+      setEditorSelection({ start: cursor, end: cursor, titleFocused: true });
+      markDraft({ title: nextTitle });
+      requestAnimationFrame(() => {
+        if (titleInputRef.current !== input) return;
+        input.setSelectionRange(cursor, cursor);
+      });
+      return;
+    }
     if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
     const key = event.key.toLowerCase();
     if (["z", "y", "s"].includes(key)) { onEditorKeyDown(event); return; }
@@ -3114,6 +3162,44 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
       setSelectedStarts([]);
     }
   };
+  const beginTitleMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!freeLayout || event.button !== 0 || !activeChapter) return;
+    const page = pageSheetRef.current;
+    const canvas = canvasRef.current?.querySelector<HTMLElement>(".books-manuscript-canvas");
+    const canvasWidth = canvas?.getBoundingClientRect().width ?? page?.getBoundingClientRect().width ?? 0;
+    if (!page || canvasWidth <= 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const startClientY = event.clientY;
+    const startY = sectionTitleY;
+    let nextY = startY;
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      document.body.classList.remove("books-canvas-pointer-dragging");
+    };
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== event.pointerId) return;
+      if (Math.abs(moveEvent.clientY - startClientY) < 2 && nextY === startY) return;
+      moveEvent.preventDefault();
+      nextY = clampPresentationY(startY + ((moveEvent.clientY - startClientY) / canvasWidth) * 100) ?? startY;
+      setTitlePositionOverride(nextY);
+      document.body.classList.add("books-canvas-pointer-dragging");
+    };
+    const onPointerUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== event.pointerId) return;
+      cleanup();
+      if (nextY === startY) return;
+      void updateChapterLayout(activeChapter.id, setSectionTitlePositionY(activeChapter.layout_json, nextY)).catch((error) => {
+        setTitlePositionOverride(null);
+        notify("error", "Section title position could not be saved", String(error));
+      });
+    };
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp, { once: true });
+    window.addEventListener("pointercancel", onPointerUp, { once: true });
+  };
   const handlePageContextMenu = (event: React.MouseEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
     if (target.closest("[data-canvas-block], input, textarea, button, select, .books-chapter-heading-row")) return;
@@ -3131,12 +3217,16 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
     const y = ((event.clientY - rect.top) / Math.max(1, rect.width)) * 100 - 2;
     addTextBlock(x, y);
   };
+  const sectionTitleRow = (movable = false) => <div className={`books-chapter-heading-row ${activeChapter.chapter_kind === "half_title" ? "half-title" : ""} ${movable && !hideSectionTitleInCanvas ? "movable" : ""} ${hideSectionTitleInCanvas ? "books-chapter-heading-hidden" : ""} ${textStyleClasses(titleStyle)}`} style={{ ...textStyleVars(titleStyle), ...(movable && !hideSectionTitleInCanvas ? { top: `${sectionTitleY}cqw` } : {}) }}>
+    {movable && !hideSectionTitleInCanvas && <CanvasMoveHandle label="section title" onMoveStart={beginTitleMove} />}
+    <textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" />
+  </div>;
   const flowPagePrelude = <>
-    {showCanvasChrome && <div className="books-page-chrome books-canvas-page-chrome" contentEditable={false} aria-hidden="true">
+    {showCanvasChrome && activeChapter.chapter_kind !== "half_title" && <div className="books-page-chrome books-canvas-page-chrome" contentEditable={false} aria-hidden="true">
       {activeChrome.header.some(Boolean) && <div className="books-page-chrome-row header">{activeChrome.header.map((slot, index) => <span key={`flow-header-${index}`}>{slot}</span>)}</div>}
       {activeChrome.footer.some(Boolean) && <div className="books-page-chrome-row footer">{activeChrome.footer.map((slot, index) => <span key={`flow-footer-${index}`}>{slot}</span>)}</div>}
     </div>}
-    <div className={`books-chapter-heading-row ${hideSectionTitleInCanvas ? "books-chapter-heading-hidden" : ""} ${textStyleClasses(titleStyle)}`} style={textStyleVars(titleStyle)}><textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" /></div>
+    {sectionTitleRow()}
   </>;
   const flowPageDecor = () => showGuides ? <div className="books-page-margin-lines" aria-hidden="true"><span className="top" /><span className="right" /><span className="bottom" /><span className="left" /></div> : null;
   const manuscriptBody = (
@@ -3152,6 +3242,7 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
         typography={inspectorLayout.typography}
         paragraphStyles={inspectorLayout.paragraphStyles}
         freeLayout={freeLayout}
+        hideEmptyFallback={activeChapter.chapter_kind === "half_title"}
         spread={openingSpread}
         flowPageHeight={!openingSpread && !freeLayout ? spreadHeight : undefined}
         flowPageStyle={pageSurfaceStyle}
@@ -3340,22 +3431,22 @@ export function ManuscriptScreen({ book, chapters, activeChapter, focusMode, onF
                       </div>
                       <div className="books-page-spread-content" style={spreadContentStyle}>
                         <div className="books-page-composition-note" contentEditable={false} aria-label="Opening spread composition"><BookOpen size={13} /><span><strong>Opening spread</strong><small>Two-page editing canvas · reserved as a facing-page unit in the Page map</small></span></div>
-                        {showCanvasChrome && <div className="books-page-chrome books-canvas-page-chrome" contentEditable={false} aria-hidden="true">
+                        {showCanvasChrome && activeChapter.chapter_kind !== "half_title" && <div className="books-page-chrome books-canvas-page-chrome" contentEditable={false} aria-hidden="true">
                           {activeChrome.header.some(Boolean) && <div className="books-page-chrome-row header">{activeChrome.header.map((slot, index) => <span key={`spread-header-${index}`}>{slot}</span>)}</div>}
                           {activeChrome.footer.some(Boolean) && <div className="books-page-chrome-row footer">{activeChrome.footer.map((slot, index) => <span key={`spread-footer-${index}`}>{slot}</span>)}</div>}
                         </div>}
-                        <div className={`books-chapter-heading-row ${hideSectionTitleInCanvas ? "books-chapter-heading-hidden" : ""} ${textStyleClasses(titleStyle)}`} style={textStyleVars(titleStyle)}><textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" /></div>
+                        {sectionTitleRow(freeLayout && !openingSpread)}
                         {manuscriptBody}
                       </div>
                     </div>
                   ) : freeLayout ? (
                     <div ref={pageSheetRef} className={`books-page-sheet paper-${inspectorLayout.pagePattern} ${showGuides ? "show-guides" : ""} ${inspectorLayout.baselineGrid.enabled ? "show-baseline-grid" : ""} free-layout ${inspectorLayout.freeMargins ? "free-margins" : ""}`} style={pageSurfaceStyle} onPointerDown={handlePagePointerDown} onContextMenu={handlePageContextMenu} onDoubleClick={handlePageDoubleClick}>
                       {showGuides && <div className="books-page-margin-lines" aria-hidden="true"><span className="top" /><span className="right" /><span className="bottom" /><span className="left" /></div>}
-                      {showCanvasChrome && <div className="books-page-chrome books-canvas-page-chrome" contentEditable={false} aria-hidden="true">
+                      {showCanvasChrome && activeChapter.chapter_kind !== "half_title" && <div className="books-page-chrome books-canvas-page-chrome" contentEditable={false} aria-hidden="true">
                         {activeChrome.header.some(Boolean) && <div className="books-page-chrome-row header">{activeChrome.header.map((slot, index) => <span key={`header-${index}`}>{slot}</span>)}</div>}
                         {activeChrome.footer.some(Boolean) && <div className="books-page-chrome-row footer">{activeChrome.footer.map((slot, index) => <span key={`footer-${index}`}>{slot}</span>)}</div>}
                       </div>}
-                      <div className={`books-chapter-heading-row ${hideSectionTitleInCanvas ? "books-chapter-heading-hidden" : ""} ${textStyleClasses(titleStyle)}`} style={textStyleVars(titleStyle)}><textarea ref={titleInputRef} rows={1} className="books-chapter-title-input books-canvas-text" value={title} onKeyDown={onTitleKeyDown} onFocus={() => { setSelectedStarts([]); setEditorSelection({ start: 0, end: title.length, titleFocused: true }); }} onChange={(event) => { const value = event.target.value; setTitle(value); setEditorSelection({ start: 0, end: value.length, titleFocused: true }); markDraft({ title: value }); }} placeholder="Section title" aria-label="Section title" /></div>
+                      {sectionTitleRow(true)}
                       {manuscriptBody}
                     </div>
                   ) : manuscriptBody}

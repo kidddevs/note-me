@@ -285,6 +285,8 @@ export const DEFAULT_BOOK_PAGE_MARGINS: BookPageMargins = {
   left: 1,
 };
 
+export const DEFAULT_HALF_TITLE_POSITION_Y = 85;
+
 const DEFAULT_STYLE: BookTextStyle = {
   fontFamily: "serif",
   fontSize: 12,
@@ -1163,6 +1165,21 @@ function parseLayoutObject(value?: string): JsonRecord {
   } catch {
     return {};
   }
+}
+
+/** Read a section title's saved vertical placement without changing page layout. */
+export function sectionTitlePositionY(layoutJson?: string): number | undefined {
+  const value = parseLayoutObject(layoutJson).titlePositionY;
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  return Math.min(160, Math.max(0, value));
+}
+
+/** Store the section title placement beside, and independently from, page styles. */
+export function setSectionTitlePositionY(layoutJson: string | undefined, position?: number): string {
+  const value = parseLayoutObject(layoutJson);
+  if (position === undefined || !Number.isFinite(position)) delete value.titlePositionY;
+  else value.titlePositionY = Math.min(160, Math.max(0, position));
+  return JSON.stringify(value);
 }
 
 export function hasSectionLayoutOverride(layoutJson?: string) {
