@@ -1,10 +1,11 @@
 import { layoutForBook, layoutForChapter, type BookLayout, type BookTextStyle } from "./bookLayout";
-import { backMatterSections, buildBookToc, frontMatterSections, isContentsChapter, orderBookChapters } from "./bookToc";
+import { bookReaderSections, buildBookToc } from "./bookToc";
 import { canvasBlocks, chapterPageBand, imageFrameAspectRatio, plainTextContent, wordCount, type PageBand } from "./bookPublishing";
-import { chapterIsHalfTitlePage, chapterIsTitlePage } from "./chapterKinds";
+import { resolveBookPageNumbers, type ResolvedPageNumbers } from "./bookNumbering";
+import { pageNumberText } from "./bookLayout";
 import { parseChapterWorkflow } from "./bookWorkflow";
 import type { Book, Chapter } from "./types";
-import type { BookPaginationSectionRange } from "./bookPaginationMeasure";
+import { readBookPaginationMeasurement, type BookPaginationSectionRange } from "./bookPaginationMeasure";
 
 export interface BookPaginationSection {
   id: string;
@@ -33,6 +34,7 @@ export interface BookFlatPlanSection extends BookPaginationSection {
   pageCount: number;
   rangeSource: "estimate" | "browser";
   status: BookFlatPlanStatus;
+  numbering?: ResolvedPageNumbers;
   alignmentBlankBefore?: boolean;
   blankReason?: "opening-spread" | "measured-gap";
 }
@@ -43,6 +45,7 @@ export interface BookFlatPlanPage {
   section: BookFlatPlanSection;
   sectionPage: number;
   blank?: boolean;
+  folio?: string | null;
 }
 
 export interface BookFlatPlanSpread {
@@ -273,45 +276,14 @@ export function estimateBookPagination(book: Book, chapters: Chapter[]): BookPag
   const baseLayout = layoutForBook(book);
   const capacity = wordsPerPage(book.trim_size, baseLayout);
   const sections: BookPaginationSection[] = [];
-  const orderedChapters = orderBookChapters(chapters);
-  const halfTitleChapters = orderedChapters.filter((chapter) => chapterIsHalfTitlePage(chapter.chapter_kind));
-  const titlePageChapter = orderedChapters.find((chapter) => chapterIsTitlePage(chapter.chapter_kind));
-
-  // Keep the planning order aligned with the explicit title-page, contents,
-  // matter, chapter, and closing sequence used by HTML and print output.
-  halfTitleChapters.forEach((chapter) => sections.push(chapterSection(book, chapter, capacity)));
-  if (titlePageChapter) {
-    sections.push(chapterSection(book, titlePageChapter, capacity));
-  } else {
-    sections.push(matterSection("title-page", "Title page", [book.title, book.subtitle, book.author].filter(Boolean).join(" "), "opening", capacity, book.trim_size, baseLayout));
-  }
-
-  const contentsEntries = buildBookToc(book, chapters).length;
-  if (book.toc_enabled && contentsEntries > 0) {
-    sections.push({
-      id: "contents",
-      label: book.toc_title.trim() || "Contents",
-      band: "contents",
-      openingSpread: false,
-      words: contentsEntries,
-      visualBlocks: 0,
-      forcedBreaks: 0,
-      protectedBlocks: 0,
-      estimatedPages: Math.max(1, Math.ceil(contentsEntries / 28)),
-    });
-  }
-
-  for (const section of frontMatterSections(book, chapters)) {
-    sections.push(matterSection(section.key, section.title, section.content, "opening", capacity, book.trim_size, baseLayout));
-  }
-
-  for (const chapter of orderedChapters) {
-    if (chapterIsHalfTitlePage(chapter.chapter_kind) || chapter.id === titlePageChapter?.id || isContentsChapter(chapter)) continue;
-    sections.push(chapterSection(book, chapter, capacity));
-  }
-
-  for (const section of backMatterSections(book, chapters)) {
-    sections.push(matterSection(section.key, section.title, section.content, "closing", capacity, book.trim_size, baseLayout));
+  for (const section of bookReaderSections(book, chapters)) {
+    if (section.kind === "chapter") sections.push(chapterSection(book, section.chapter, capacity));
+    else if (section.kind === "title") sections.push(matterSection("title-page", "Title page", [book.title, book.subtitle, book.author].filter(Boolean).join(" "), "opening", capacity, book.trim_size, baseLayout));
+    else if (section.kind === "matter") sections.push(matterSection(section.matter.key, section.matter.title, section.matter.content, section.matter.group === "front" ? "opening" : "closing", capacity, book.trim_size, baseLayout));
+    else {
+      const entries = buildBookToc(book, chapters).length;
+      sections.push({ id: "contents", label: book.toc_title.trim() || "Contents", band: "contents", openingSpread: false, words: entries, visualBlocks: 0, forcedBreaks: 0, protectedBlocks: 0, estimatedPages: Math.max(1, Math.ceil(entries / 28)) });
+    }
   }
 
   return {
@@ -420,6 +392,14 @@ export function buildBookFlatPlan(book: Book, chapters: Chapter[], measuredRange
     }
   }
 
+  const numbering = resolveBookPageNumbers(layoutForBook(book), sections.map((section) => ({ ...section, numberingLayout: section.chapterId === undefined ? undefined : layoutForChapter(book, chapters.find((chapter) => chapter.id === section.chapterId)!) })));
+  for (const section of sections) section.numbering = numbering.get(section.id);
+  for (const page of pages) {
+    const range = page.section.numbering;
+    page.folio = !page.blank && range?.start !== null && range?.start !== undefined
+      ? pageNumberText(range.start + page.sectionPage - 1, range.rule.style, range.rule.customFormat) : null;
+  }
+
   const spreads: BookFlatPlanSpread[] = [];
   if (pages.length > 0) {
     const bySpread = new Map<number, { left: BookFlatPlanPage | null; right: BookFlatPlanPage | null }>();
@@ -446,4 +426,10 @@ export function buildBookFlatPlan(book: Book, chapters: Chapter[], measuredRange
     sections,
     spreads,
   };
+}
+
+/** Prefer a fresh browser measurement; stale measurements never influence folios. */
+export function bookPagePlan(book: Book, chapters: Chapter[]) {
+  const measured = readBookPaginationMeasurement(book, chapters);
+  return buildBookFlatPlan(book, chapters, measured?.sections, measured?.interiorPageCount);
 }

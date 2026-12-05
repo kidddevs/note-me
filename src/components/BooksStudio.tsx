@@ -6,12 +6,11 @@ import {
   Check,
   ClipboardList,
   ChefHat,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Download,
   LayoutList,
+  LayoutGrid,
   Library,
   MoreHorizontal,
   Newspaper,
@@ -30,7 +29,7 @@ import type { ManuscriptDestination, ManuscriptLocation } from "../lib/bookManus
 import type { Book, Chapter, ChapterKind, Note } from "../lib/types";
 import { layoutForBook, sectionLayoutOverrideJson, sectionPageMasterLayout, titleStyleForLayout, type BookLayout } from "../lib/bookLayout";
 import { parseImportBookFolders, parseImportDocument, parseNotesWorkspaceDocuments, IMPORT_FILE_EXTENSIONS, type ImportDocumentFormat } from "../lib/bookImport";
-import { compareImportedSections, defaultImportDestination, type ImportDestination, type ImportSectionComparison } from "../lib/bookImportPlan";
+import { compareImportedSections, defaultImportDestination, importPlanError, type ImportDestination, type ImportSectionComparison } from "../lib/bookImportPlan";
 import type { ImportedMarkdownBook } from "../lib/bookMarkdownImport";
 import {
   buildBookToc,
@@ -38,7 +37,6 @@ import {
 } from "../lib/bookToc";
 import {
   STATUS_OPTIONS,
-  bookInputFromBook,
   bookChromeValues,
   chapterKindLabel,
   CANVAS_FREE_LAYOUT_MARKER,
@@ -50,6 +48,7 @@ import {
 import { BOOK_OUTPUT_OPTIONS, bookExportChecks, saveBookExport, saveBookExportToDirectory, uniqueBookExportFilename, type BookBatchExportReport, type BookBatchExportResult } from "../lib/bookExport";
 import { recordBookExport } from "../lib/bookExportHistory";
 import { api } from "../lib/api";
+import { flushBookStudioDrafts } from "../lib/bookStudioClose";
 import { coverMetrics, coverPanelRect, hasCoverDocument } from "../lib/bookCoverDoc";
 import { filterLibraryBooks, libraryCoverColors, libraryStatusCounts, libraryStatusLabel, LIBRARY_SORT_OPTIONS, type LibrarySort, type LibraryStatusFilter } from "../lib/bookLibrary";
 export * from "../lib/bookPublishing";
@@ -72,7 +71,7 @@ import { SettingsScreen } from "./BooksStudioSettings";
 import { BooksContentsModal } from "./BooksContentsModal";
 import { BooksEditorialAuditModal } from "./BooksEditorialAuditModal";
 import { BooksChapterOpenerModal } from "./BooksChapterOpenerModal";
-import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
+import { WorkspaceRail } from "./WorkspaceRail";
 
 export type StudioScreen = "library" | "manuscript" | "cover" | "outline" | "plan" | "settings" | "export" | "import";
 export type ExportFormat = BookExportFormat;
@@ -286,20 +285,18 @@ export function manuscriptStyle(book: Book): CSSProperties {
   } as CSSProperties;
 }
 
-export function BooksPageChrome({ book, layout, keyName, section, band, ordinal }: { book: Book; layout?: BookLayout; keyName: string; section: string; band: PageBand; ordinal: number }) {
-  const values = bookChromeValues(book, layout ?? layoutForBook(book), keyName, section, band, ordinal);
+export function BooksPageChrome({ book, layout, keyName, section, band, ordinal, folio }: { book: Book; layout?: BookLayout; keyName: string; section: string; band: PageBand; ordinal: number; folio?: string | null }) {
+  const values = bookChromeValues(book, layout ?? layoutForBook(book), keyName, section, band, ordinal, folio);
   if (!values.header.some(Boolean) && !values.footer.some(Boolean)) return null;
   const row = (name: string, slots: string[]) => slots.some(Boolean) ? <div className={`books-page-chrome-row ${name}`}>{slots.map((slot, index) => <span key={`${name}-${index}`}>{slot}</span>)}</div> : null;
   return <div className="books-page-chrome">{row("header", values.header)}{row("footer", values.footer)}</div>;
 }
 
 function ScreenNav({ screen, hasBook, onChange }: { screen: StudioScreen; hasBook: boolean; onChange: (screen: StudioScreen) => void }) {
-  const [workspaceOpen, setWorkspaceOpen] = useState(true);
   const modifier = navigator.userAgent.includes("Macintosh") || navigator.platform?.toLowerCase().includes("mac") ? "⌘" : "Ctrl+";
   const items: { id: StudioScreen; label: string; icon: typeof Library; shortcut: string }[] = [
     { id: "library", label: "Library", icon: Library, shortcut: `${modifier}1` },
     { id: "manuscript", label: "Manuscript", icon: NotebookPen, shortcut: `${modifier}2` },
-    { id: "cover", label: "Cover designer", icon: Camera, shortcut: `${modifier}6` },
     { id: "outline", label: "Outline", icon: LayoutList, shortcut: `${modifier}3` },
     { id: "plan", label: "Section plan", icon: ClipboardList, shortcut: `${modifier}7` },
     { id: "settings", label: "Book settings", icon: Settings2, shortcut: `${modifier}4` },
@@ -308,11 +305,7 @@ function ScreenNav({ screen, hasBook, onChange }: { screen: StudioScreen; hasBoo
   ];
   return (
     <nav className="books-nav" aria-label="Books Studio">
-      <button className="books-nav-label books-collapsible" onClick={() => setWorkspaceOpen((open) => !open)} aria-expanded={workspaceOpen} title={workspaceOpen ? "Collapse workspace" : "Expand workspace"}>
-        <span>Workspace</span>
-        {workspaceOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-      </button>
-      {workspaceOpen && items.map(({ id, label, icon: Icon, shortcut }) => {
+      {items.map(({ id, label, icon: Icon, shortcut }) => {
         const disabled = id !== "library" && id !== "import" && !hasBook;
         return (
           <button key={id} className={`books-nav-item ${screen === id ? "active" : ""}`} onClick={() => onChange(id)} title={disabled ? `Choose a manuscript to open ${label.toLocaleLowerCase()}` : `${label} (${shortcut})`} disabled={disabled} aria-current={screen === id ? "page" : undefined}>
@@ -808,13 +801,10 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
   const init = useBooks((state) => state.init);
   const deleteBook = useBooks((state) => state.deleteBook);
   const createChapter = useBooks((state) => state.createChapter);
-  const createBookAction = useBooks((state) => state.createBook);
-  const updateBookAction = useBooks((state) => state.updateBook);
   const selectBook = useBooks((state) => state.selectBook);
   const selectChapter = useBooks((state) => state.selectChapter);
   const sidebarCollapsed = useWorkspace((state) => state.booksSidebarCollapsed);
   const sidebarAutoCollapsed = useWorkspace((state) => state.booksSidebarAutoCollapsed);
-  const setSidebarAutoCollapsed = useWorkspace((state) => state.setBooksSidebarAutoCollapsed);
   const bookTabs = useBookTabs((state) => state.tabs);
   const activeBookTabId = useBookTabs((state) => state.activeId);
   const [screen, setScreen] = useState<StudioScreen>("library");
@@ -829,8 +819,10 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
   const [markdownImportPreview, setMarkdownImportPreview] = useState<ImportedMarkdownBook[]>([]);
   const [markdownImportDestinations, setMarkdownImportDestinations] = useState<ImportDestination[]>([]);
   const [markdownImportBusy, setMarkdownImportBusy] = useState(false);
+  const [availableImportNotes, setAvailableImportNotes] = useState<Note[] | null>(null);
   const [deletingBookId, setDeletingBookId] = useState<number | null>(null);
-  const [shelfOpen, setShelfOpen] = useState(false);
+  const booksPanel = useWorkspace((state) => state.booksPanel);
+  const setBooksPanel = useWorkspace((state) => state.setBooksPanel);
   const [editorFocusMode, setEditorFocusMode] = useState(false);
   const confirmation = useConfirmationDialog();
   const selectedBook = useMemo(() => books.find((book) => book.id === selectedBookId) ?? null, [books, selectedBookId]);
@@ -841,7 +833,16 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
     () => bookTabs.find((tab) => tab.id === activeBookTabId) ?? null,
     [bookTabs, activeBookTabId]
   );
-  const notesForImport = useMemo(() => [...notes, ...archivedNotes].filter((note) => !note.trashed), [archivedNotes, notes]);
+  const notesForImport = useMemo(() => availableImportNotes ?? [...notes, ...archivedNotes].filter((note) => !note.trashed), [availableImportNotes, archivedNotes, notes]);
+
+  useEffect(() => {
+    if (screen !== "import") return;
+    let cancelled = false;
+    void Promise.all([api.listNotes(), api.listArchived()]).then(([active, archived]) => {
+      if (!cancelled) setAvailableImportNotes([...active, ...archived].filter((note) => !note.trashed));
+    }).catch((error) => { if (!cancelled) notify("error", "Saved Notes could not be loaded", String(error)); });
+    return () => { cancelled = true; };
+  }, [screen]);
 
   useEffect(() => { void init(); }, [init]);
 
@@ -853,16 +854,15 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
   }, [onNewBookRequestHandled, openNewBookRequest]);
 
   useEffect(() => {
-    if (screen !== "cover") {
-      setSidebarAutoCollapsed(false);
-      return;
+    if (screen === "cover") {
+      setBooksPanel("cover");
+      useWorkspace.getState().setBooksSidebarAutoCollapsed(true);
     }
-    const available = window.screen?.availWidth ?? window.innerWidth;
-    const fullWidthThreshold = Math.min(1440, Math.max(1024, available - 80));
-    setSidebarAutoCollapsed(!sidebarCollapsed && window.innerWidth < fullWidthThreshold);
-    // Only react to entering or leaving the cover editor, not manual sidebar changes while editing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen]);
+    else {
+      useWorkspace.getState().setBooksSidebarAutoCollapsed(false);
+      if (useWorkspace.getState().booksPanel === "cover") setBooksPanel("workspace");
+    }
+  }, [screen, setBooksPanel]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -885,14 +885,7 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
     } else {
       setScreen(nextScreen);
     }
-  }, [activeBookTabId, loaded, selectBook]);
-
-  useEffect(() => {
-    if (!loaded || screen === "library") return;
-    const state = useBookTabs.getState();
-    const tab = state.tabs.find((item) => item.id === state.activeId);
-    if (tab && tab.screen !== screen) state.setScreen(tab.id, screen);
-  }, [screen, loaded]);
+  }, [activeBookTabId, activeBookTab?.screen, loaded, selectBook]);
 
   const newBook = () => {
     if (creatingBook) return;
@@ -902,8 +895,10 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
     setMarkdownImportPreview(next);
     setMarkdownImportDestinations(next.map((book) => defaultImportDestination(book, books)));
   };
-  const openMarkdownImport = () => setScreen("import");
+  const openMarkdownImport = () => switchScreen("import");
   const chooseMarkdownFile = async (format?: ImportDocumentFormat) => {
+    if (markdownImportBusy) return;
+    setMarkdownImportBusy(true);
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const formatExtensions = format === "markdown"
@@ -915,17 +910,20 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
             : format === "docx"
               ? ["docx"]
               : IMPORT_FILE_EXTENSIONS;
-      const selected = await open({ multiple: false, title: format ? `Choose a ${format === "docx" ? "Word" : format === "html" ? "HTML" : format === "text" ? "plain-text" : "Markdown"} manuscript` : "Choose a manuscript", filters: [{ name: "Supported manuscript", extensions: formatExtensions }] });
-      if (!selected || Array.isArray(selected)) return;
+      const selected = await open({ multiple: true, title: format ? `Choose a ${format === "docx" ? "Word" : format === "html" ? "HTML" : format === "text" ? "plain-text" : "Markdown"} manuscript` : "Choose a manuscript", filters: [{ name: "Supported manuscript", extensions: formatExtensions }] });
+      if (!selected) return;
+      const paths = Array.isArray(selected) ? selected : [selected];
       const { readFile, readTextFile } = await import("@tauri-apps/plugin-fs");
-      const fileName = selected.split(/[\\/]/).pop() || "manuscript.md";
-      const detectedFormat = fileName.toLocaleLowerCase().endsWith(".docx") ? "docx" : format;
-      const content = detectedFormat === "docx" ? await readFile(selected) : await readTextFile(selected);
-      const imported = parseImportDocument({ name: fileName, content });
-      setImportPreview([{ ...imported, sourcePath: selected }]);
+      const imported = [];
+      for (const path of paths) {
+        const name = path.split(/[\\/]/).pop() || "manuscript.md";
+        const content = name.toLowerCase().endsWith(".docx") ? await readFile(path) : await readTextFile(path);
+        imported.push({ ...parseImportDocument({ name, content }), sourcePath: path });
+      }
+      setImportPreview(imported);
     } catch (error) {
       notify("error", "Import could not be prepared", error instanceof Error ? error.message : String(error));
-    }
+    } finally { setMarkdownImportBusy(false); }
   };
   const chooseNotes = (sources: Note[]) => {
     try {
@@ -934,28 +932,30 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
       notify("error", "Notes could not be prepared", error instanceof Error ? error.message : String(error));
     }
   };
-  const chooseMultipleBookFolder = async () => {
+  const chooseMultipleBookFolder = async (singleBook = false) => {
+    if (markdownImportBusy) return;
+    setMarkdownImportBusy(true);
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
-      const selected = await open({ directory: true, multiple: false, title: "Choose a folder containing multiple books" });
+      const selected = await open({ directory: true, multiple: false, title: singleBook ? "Choose a book folder" : "Choose a folder containing multiple books" });
       if (!selected || Array.isArray(selected)) return;
       const [{ readDir, readFile, readTextFile }, { join }] = await Promise.all([
         import("@tauri-apps/plugin-fs"),
         import("@tauri-apps/api/path"),
       ]);
       const entries = await readDir(selected);
-      const folders = entries
-        .filter((entry) => entry.isDirectory && Boolean(entry.name?.trim()))
+      const folders = singleBook ? [{ name: selected.split(/[\\/]/).pop() || "Manuscript", isDirectory: true }] : entries
+        .filter((entry) => entry.isDirectory && Boolean(entry.name?.trim()) && !entry.name?.startsWith("."))
         .sort((left, right) => (left.name ?? "").localeCompare(right.name ?? "", undefined, { numeric: true }));
       if (folders.length === 0) throw new Error("Choose a parent folder containing one or more book folders.");
 
       const scannedSources = await Promise.all(folders.map(async (folder) => {
         const folderName = folder.name ?? "";
-        const folderPath = await join(selected, folderName);
+        const folderPath = singleBook ? selected : await join(selected, folderName);
         const sourceEntries = (await readDir(folderPath))
           .filter((entry) => entry.isFile && IMPORT_FILE_EXTENSIONS.includes((entry.name ?? "").split(".").pop()?.toLocaleLowerCase() ?? ""))
           .sort((left, right) => (left.name ?? "").localeCompare(right.name ?? "", undefined, { numeric: true }));
-        if (sourceEntries.length === 0) throw new Error(`${folderName} does not contain a supported manuscript file.`);
+        if (sourceEntries.length === 0) return null;
         const files = await Promise.all(sourceEntries.map(async (entry) => {
           const name = entry.name ?? "";
           const isDocx = name.toLocaleLowerCase().endsWith(".docx");
@@ -973,69 +973,30 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
       setImportPreview(imported);
     } catch (error) {
       notify("error", "Folder import could not be prepared", error instanceof Error ? error.message : String(error));
-    }
+    } finally { setMarkdownImportBusy(false); }
   };
   const loadImportComparison = async (index: number, targetBookId: number): Promise<ImportSectionComparison> => {
     const imported = markdownImportPreview[index];
     if (!imported) throw new Error("The selected import is no longer available.");
-    return compareImportedSections(imported, await api.listChapters(targetBookId));
+    return compareImportedSections(imported, await api.listChapters(targetBookId), markdownImportDestinations[index]?.kind);
   };
   const importMarkdownBooks = async () => {
     if (markdownImportBusy || markdownImportPreview.length === 0) return;
     setMarkdownImportBusy(true);
-    let firstBookId: number | null = null;
-    let safetyCheckpointCount = 0;
+    let committed = false;
     try {
-      for (let importedIndex = 0; importedIndex < markdownImportPreview.length; importedIndex += 1) {
-        const importedBook = markdownImportPreview[importedIndex];
-        const currentBooks = useBooks.getState().books;
-        const destination = markdownImportDestinations[importedIndex] ?? defaultImportDestination(importedBook, currentBooks);
-        const destinationBook = destination.bookId == null ? null : currentBooks.find((book) => book.id === destination.bookId) ?? null;
-        let bookId: number;
-        if (destination.kind === "create") {
-          const created = await createBookAction(importedBook.input);
-          bookId = created.id;
-        } else if (destinationBook) {
-          if (destination.kind === "update") await updateBookAction(destinationBook.id, { ...bookInputFromBook(destinationBook), ...importedBook.input });
-          bookId = destinationBook.id;
-        } else {
-          throw new Error(`The selected destination for “${importedBook.input.title || "Untitled manuscript"}” is no longer available.`);
-        }
-        if (firstBookId === null) firstBookId = bookId;
-        const existingSections = await api.listChapters(bookId);
-        const existingByKey = new Map(existingSections.map((section) => [`${section.title.trim().toLocaleLowerCase()}::${section.chapter_kind}`, section]));
-        const orderedIds: number[] = [];
-        for (let index = 0; index < importedBook.sections.length; index += 1) {
-          const section = importedBook.sections[index];
-          const sectionKey = `${section.title.trim().toLocaleLowerCase()}::${section.chapterKind}`;
-          const current = existingByKey.get(sectionKey);
-          if (current) {
-            existingByKey.delete(sectionKey);
-            const changed = current.title !== section.title || current.content !== section.content || current.chapter_kind !== section.chapterKind || current.toc_include !== section.tocInclude;
-            if (changed) {
-              const currentWords = current.content.trim() ? current.content.trim().split(/\s+/).length : 0;
-              await api.createChapterSnapshot(current.id, { title: current.title, content: current.content, reason: "safety", wordCount: currentWords });
-              safetyCheckpointCount += 1;
-            }
-            await api.updateChapter(current.id, section.title, section.content, section.chapterKind, section.tocInclude, []);
-            orderedIds.push(current.id);
-          } else {
-            const created = await api.createChapter(bookId, {
-              title: section.title,
-              content: section.content,
-              chapterKind: section.chapterKind,
-              tocInclude: section.tocInclude,
-              tocHeadingExclusions: [],
-            });
-            orderedIds.push(created.id);
-          }
-        }
-        const importedIds = new Set(orderedIds);
-        const extraIds = existingSections.filter((section) => !importedIds.has(section.id)).map((section) => section.id);
-        if (orderedIds.length + extraIds.length > 0) await api.reorderChapters(bookId, [...orderedIds, ...extraIds]);
-      }
-      if (firstBookId !== null) {
-        await useBooks.getState().refresh();
+      const error = importPlanError(markdownImportPreview, markdownImportDestinations, useBooks.getState().books);
+      if (error) throw new Error(error);
+      const requests = markdownImportPreview.map((book, index) => ({
+        ...(markdownImportDestinations[index] ?? defaultImportDestination(book, useBooks.getState().books)),
+        input: book.input, sections: book.sections,
+      }));
+      const result = await api.importManuscripts(requests);
+      committed = true;
+      setImportPreview([]);
+      await useBooks.getState().refresh();
+      const firstBookId = result.bookIds[0];
+      if (firstBookId !== undefined) {
         await selectBook(firstBookId);
         const firstBook = useBooks.getState().books.find((book) => book.id === firstBookId);
         if (firstBook) {
@@ -1045,17 +1006,9 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
           setScreen("manuscript");
         }
       }
-      const destinationSummary = [
-        markdownImportDestinations.filter((destination) => destination.kind === "create").length ? `${markdownImportDestinations.filter((destination) => destination.kind === "create").length} created` : "",
-        markdownImportDestinations.filter((destination) => destination.kind === "update").length ? `${markdownImportDestinations.filter((destination) => destination.kind === "update").length} updated` : "",
-        markdownImportDestinations.filter((destination) => destination.kind === "insert").length ? `${markdownImportDestinations.filter((destination) => destination.kind === "insert").length} merged` : "",
-      ].filter(Boolean).join(" · ");
-      setImportPreview([]);
-      notify("success", `${markdownImportPreview.length === 1 ? "Manuscript" : `${markdownImportPreview.length} manuscripts`} imported`, `${destinationSummary}. ${safetyCheckpointCount > 0
-        ? `${safetyCheckpointCount} safety ${safetyCheckpointCount === 1 ? "checkpoint" : "checkpoints"} preserved previous sections. Unmatched existing sections were kept.`
-        : "The detected sections are now in Books Studio. No existing section needed a checkpoint."}`);
+      notify("success", "Import complete", `${result.created} created · ${result.updated} updated · ${result.inserted} inserted. ${result.checkpoints} safety checkpoints saved. Existing book settings and unmatched sections were kept.`);
     } catch (error) {
-      notify("error", "Markdown import stopped", error instanceof Error ? error.message : String(error));
+      notify("error", committed ? "Import saved; workspace refresh failed" : "Import stopped — nothing was changed", String(error));
     } finally {
       setMarkdownImportBusy(false);
     }
@@ -1154,13 +1107,14 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
     setCommandOpen(false);
     setSettingsFocus(undefined);
     if (next === "library") {
+      setScreen("library");
       useBookTabs.getState().openLibrary();
       return;
     }
     setScreen(next);
     const state = useBookTabs.getState();
     const tab = state.tabs.find((item) => item.id === state.activeId);
-    if (tab) state.setScreen(tab.id, next);
+    if (tab && (tab.kind === "book" || next === "import")) state.setScreen(tab.id, next);
     else if (selectedBook) {
       const bookTab = state.openBook(selectedBook.id, selectedBook.title || "Untitled manuscript");
       state.setScreen(bookTab.id, next);
@@ -1189,7 +1143,8 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
     openChapter(chapterId, destination);
   };
   const openContents = () => {
-    if (selectedBook) setContentsOpen(true);
+    if (!selectedBook) return;
+    void flushBookStudioDrafts().then(() => setContentsOpen(true)).catch((error) => notify("error", "Contents stayed closed to protect your draft", String(error)));
   };
   const openEditorialAudit = () => {
     if (selectedBook) setEditorialAuditOpen(true);
@@ -1262,35 +1217,47 @@ export function BooksStudio({ openNewBookRequest = 0, onNewBookRequestHandled, o
   if (loadError) return <div className="books-loading books-load-error" role="alert"><BookOpen size={26} /><strong>Books Studio could not open</strong><span>{loadError}</span><button className="books-primary-action" onClick={() => void init()}>Try again</button></div>;
   return (
     <div className={`books-studio ${sidebarCollapsed || sidebarAutoCollapsed ? "sidebar-collapsed" : ""} ${editorFocusMode ? "editor-focus-mode" : ""}`}>
-      <aside className="books-sidebar">
-        <div className="books-sidebar-workspace"><WorkspaceSwitcher /></div>
-        <button className="books-new-button" onClick={() => void newBook()} disabled={creatingBook}><Plus size={15} /> {creatingBook ? "Creating…" : "New manuscript"}</button>
-        <ScreenNav screen={screen} hasBook={Boolean(selectedBook)} onChange={requestScreen} />
-        <div className="books-sidebar-divider" />
-        <div className="books-shelf-heading">
-          <button className="books-shelf-toggle" onClick={() => setShelfOpen((open) => !open)} aria-expanded={shelfOpen} title={shelfOpen ? "Collapse shelf" : "Expand shelf"}><span>Your shelf</span>{shelfOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}</button>
-          <button className="books-shelf-add" onClick={() => void newBook()} title="New manuscript" aria-label="New manuscript" disabled={creatingBook}><Plus size={13} /></button>
-        </div>
-         {shelfOpen && <div className="books-sidebar-books">{books.map((book) => <button key={book.id} className={`books-sidebar-book ${book.id === selectedBookId ? "active" : ""}`} onClick={() => requestBook(book.id)}><span>{book.title || "Untitled manuscript"}</span></button>)}{books.length === 0 && <span className="books-no-books">No manuscripts yet</span>}</div>}
-         {selectedBook && <SectionsRail book={selectedBook} chapters={chapters} activeChapterId={activeChapterId} onSelect={requestChapter} onNewChapter={(kind, templateSection) => void newChapter(kind, templateSection)} onOpenContents={openContents} />}
-       </aside>
+      <WorkspaceRail label="Books Studio destinations" collapsed={sidebarCollapsed || sidebarAutoCollapsed || editorFocusMode} onToggle={() => {
+        if (sidebarCollapsed || sidebarAutoCollapsed || editorFocusMode) { useWorkspace.getState().expandBooksSidebar(); setEditorFocusMode(false); }
+        else useWorkspace.getState().toggleBooksSidebar();
+      }} items={[
+        { id: "workspace", label: "Workspace", Icon: LayoutGrid },
+        { id: "cover", label: "Cover designer", Icon: Palette },
+        { id: "shelf", label: "Your shelf", Icon: Library },
+        { id: "sections", label: "Sections", Icon: ClipboardList },
+      ].map((item) => ({ ...item, active: booksPanel === item.id, onClick: () => {
+        setBooksPanel(item.id as typeof booksPanel); useWorkspace.getState().expandBooksSidebar(); setEditorFocusMode(false);
+        if (item.id === "cover" && selectedBook) {
+          requestScreen("cover");
+          if (screen === "cover") useWorkspace.getState().setBooksSidebarAutoCollapsed(true);
+        }
+      } }))} />
+      <aside hidden={sidebarCollapsed || sidebarAutoCollapsed || editorFocusMode} className="books-sidebar workspace-panel" aria-label={`${booksPanel} panel`}>
+        <header className="workspace-panel-heading"><div><span>Books Studio</span><h2>{({ workspace: "Workspace", cover: "Cover designer", shelf: "Your shelf", sections: selectedBook?.title || "Manuscript" })[booksPanel]}</h2></div>
+          {booksPanel === "shelf" && <button className="icon-btn" onClick={() => void newBook()} title="New manuscript" aria-label="New manuscript" disabled={creatingBook}><Plus size={18} /></button>}
+        </header>
+        {booksPanel === "workspace" && <><button className="books-new-button" onClick={() => void newBook()} disabled={creatingBook}><Plus size={15} /> {creatingBook ? "Creating…" : "New manuscript"}</button><ScreenNav screen={screen} hasBook={Boolean(selectedBook)} onChange={requestScreen} /></>}
+        {booksPanel === "shelf" && <div className="books-sidebar-books">{books.map((book) => <button key={book.id} className={`books-sidebar-book ${book.id === selectedBookId ? "active" : ""}`} onClick={() => requestBook(book.id)}><BookOpen size={16} /><span>{book.title || "Untitled manuscript"}</span></button>)}{books.length === 0 && <p className="workspace-panel-empty">Your shelf is empty. Create a manuscript or import a draft from Workspace.</p>}</div>}
+        {booksPanel === "sections" && (selectedBook ? <SectionsRail book={selectedBook} chapters={chapters} activeChapterId={activeChapterId} onSelect={requestChapter} onNewChapter={(kind, templateSection) => void newChapter(kind, templateSection)} onOpenContents={openContents} /> : <p className="workspace-panel-empty">Choose a manuscript from Your shelf to manage its sections.</p>)}
+        {booksPanel === "cover" && (selectedBook ? <div className="workspace-cover-navigation"><span className="books-eyebrow">Current manuscript</span><strong>{selectedBook.title || "Untitled manuscript"}</strong><button className="books-primary-action" onClick={() => requestScreen("cover")}><Palette size={16} /> Design cover</button><button className="books-nav-item" onClick={() => requestScreen("settings")}><Settings2 size={16} /><span>Book settings</span></button><button className="books-nav-item" onClick={() => requestScreen("export")}><Download size={16} /><span>Export studio</span></button></div> : <div className="workspace-panel-empty"><p>Choose a manuscript to design its cover.</p><button className="books-quiet-button" onClick={() => setBooksPanel("shelf")}>Open Your shelf</button></div>)}
+      </aside>
        <main className="books-main">
          {screen !== "manuscript" && screen !== "cover" && <div className="books-main-header"><div className="books-breadcrumb"><button onClick={() => switchScreen("library")}>Books Studio</button>{selectedBook && <><ChevronRight size={13} /><strong>{selectedBook.title || "Untitled manuscript"}</strong></>}</div>{selectedBook && <div className="books-header-actions"><span className={`book-status-pill ${selectedBook.status}`}>{selectedBook.status.replace("revising", "in revision")}</span><button className="books-header-icon" onClick={() => switchScreen("settings")} title="Book settings" aria-label="Book settings"><Settings2 size={15} /></button></div>}</div>}
             {!selectedBook && screen !== "library" && screen !== "import" ? <div className="books-no-selection"><ArrowLeft size={20} /><h2>Choose a manuscript first.</h2><button className="books-primary-action" onClick={() => switchScreen("library")}>Back to library</button></div>
               : screen === "library" ? <LibraryScreen books={books} selectedBookId={selectedBookId} creating={creatingBook} deletingBookId={deletingBookId} onNew={() => void newBook()} onOpenMarkdownImport={() => openMarkdownImport()} onOpen={(id) => void openBook(id)} onOpenScreen={(id, next) => void openBookScreen(id, next)} onDelete={(book) => void removeBook(book)} onBatchExport={(ids, format) => runBookBatchExport(books, ids, format)} />
-              : screen === "import" ? <ImportScreen books={books} notes={notesForImport} preview={markdownImportPreview} destinations={markdownImportDestinations} busy={markdownImportBusy} onChooseFile={(format) => void chooseMarkdownFile(format)} onChooseFolder={() => void chooseMultipleBookFolder()} onChooseNotes={chooseNotes} onDestinationChange={(index, destination) => setMarkdownImportDestinations((current) => current.map((item, itemIndex) => itemIndex === index ? destination : item))} onLoadComparison={loadImportComparison} onClear={() => setImportPreview([])} onImport={() => void importMarkdownBooks()} />
+              : screen === "import" ? <ImportScreen books={books} notes={notesForImport} preview={markdownImportPreview} destinations={markdownImportDestinations} busy={markdownImportBusy} onChooseFile={(format) => void chooseMarkdownFile(format)} onChooseFolder={(singleBook) => void chooseMultipleBookFolder(singleBook)} onChooseNotes={chooseNotes} onDestinationChange={(index, destination) => setMarkdownImportDestinations((current) => current.map((item, itemIndex) => itemIndex === index ? destination : item))} onLoadComparison={loadImportComparison} onClear={() => setImportPreview([])} onImport={() => void importMarkdownBooks()} />
               : selectedBook && screen === "manuscript" ? <ManuscriptScreen book={selectedBook} chapters={orderedChapters} activeChapter={activeChapter} focusMode={editorFocusMode} onFocusModeChange={setEditorFocusMode} onOpenOutline={() => switchScreen("outline")} onOpenSettings={() => switchScreen("settings")} onOpenScreen={switchScreen} onOpenBook={(id) => void openBook(id)} onNotesAction={onNotesAction} onNewChapter={() => void newChapter()} onNavigateSection={navigateSection} onOpenChapter={openChapter} location={manuscriptLocation} onLocationHandled={() => setManuscriptLocation(undefined)} onOpenPlan={() => switchScreen("plan")} onOpenExport={() => switchScreen("export")} onOpenContents={openContents} />
               : selectedBook && screen === "cover" ? <CoverScreen book={selectedBook} chapters={orderedChapters} onOpenChapter={openChapter} onNavigate={switchScreen} />
               : selectedBook && screen === "outline" ? <OutlineScreen book={selectedBook} chapters={chapters} onNewChapter={(kind) => void newChapter(kind)} onOpenMatter={openMatter} onOpenChapter={openChapter} onOpenContents={openContents} onOpenEditorialAudit={openEditorialAudit} onOpenChapterOpener={openChapterOpener} />
               : selectedBook && screen === "plan" ? <PlanScreen book={selectedBook} chapters={chapters} activeChapterId={activeChapterId} onNewChapter={() => void newChapter()} onOpenChapter={openChapter} onOpenEditorialAudit={openEditorialAudit} />
-              : selectedBook && screen === "settings" ? <SettingsScreen book={selectedBook} chapters={chapters} focus={settingsFocus} />
+              : selectedBook && screen === "settings" ? <SettingsScreen book={selectedBook} chapters={chapters} focus={settingsFocus} onOpenContents={openContents} />
               : selectedBook ? <ExportScreen key={selectedBook.id} book={selectedBook} chapters={chapters} onNavigate={switchScreen} onOpenChapter={openChapter} />
               : null}
           </main>
           {selectedBook && screen !== "export" && screen !== "import" && <PrintBook book={selectedBook} chapters={chapters} toc={selectedToc} />}
            <BooksCommandPalette open={commandOpen} bookTitle={selectedBook ? (selectedBook.title || "Untitled manuscript") : undefined} chapters={orderedChapters} onClose={() => setCommandOpen(false)} onNavigate={requestScreen} onNewChapter={(kind) => void newChapter(kind)} onOpenChapter={requestChapter} onOpenContents={openContents} />
            <NewManuscriptDialog open={newBookOpen} creating={creatingBook} onClose={() => setNewBookOpen(false)} onCreate={(template, title, selectedSectionIds) => void createBook(template, title, selectedSectionIds)} />
-           {selectedBook && <BooksContentsModal book={selectedBook} chapters={chapters} open={contentsOpen} onClose={() => setContentsOpen(false)} onOpenOutline={() => { setContentsOpen(false); switchScreen("outline"); }} onOpenChapter={(id) => { setContentsOpen(false); openChapter(id); }} />}
+           {selectedBook && <BooksContentsModal book={selectedBook} chapters={chapters} open={contentsOpen} onClose={() => setContentsOpen(false)} onOpenOutline={() => { setContentsOpen(false); switchScreen("outline"); }} onOpenChapter={(id) => { setContentsOpen(false); openChapter(id); }} onAddContents={async () => { await flushBookStudioDrafts(); const current = useBooks.getState().chapters.find((chapter) => chapter.chapter_kind === "contents_page"); const section = current ?? await createChapter(selectedBook.id, selectedBook.toc_title || "Contents", "contents_page", ""); setBooksPanel("sections"); useWorkspace.getState().expandBooksSidebar(); openChapter(section.id); }} />}
            {selectedBook && <BooksEditorialAuditModal book={selectedBook} chapters={chapters} open={editorialAuditOpen} onClose={() => setEditorialAuditOpen(false)} onOpenChapter={(id) => { setEditorialAuditOpen(false); openChapter(id); }} />}
            {selectedBook && <BooksChapterOpenerModal book={selectedBook} chapters={chapters} open={chapterOpenerOpen} onClose={() => setChapterOpenerOpen(false)} />}
            {confirmation.dialog}

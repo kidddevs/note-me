@@ -384,13 +384,16 @@ export default function App() {
     };
     const onOpenSettings = () => setSettingsOpen(true);
     const onOpenShortcuts = () => setShortcutsOpen(true);
+    const onOpenAbout = () => setAboutOpen(true);
     window.addEventListener("keydown", onKey);
     window.addEventListener("open-settings", onOpenSettings);
     window.addEventListener("open-shortcuts", onOpenShortcuts);
+    window.addEventListener("open-about", onOpenAbout);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("open-settings", onOpenSettings);
       window.removeEventListener("open-shortcuts", onOpenShortcuts);
+      window.removeEventListener("open-about", onOpenAbout);
     };
   }, []);
 

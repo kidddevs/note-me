@@ -468,7 +468,7 @@ fn valid_font_family(value: &str) -> bool {
         })
 }
 
-fn validate_book_fields(
+pub(crate) fn validate_book_fields(
     title: &str,
     subtitle: &str,
     author: &str,
@@ -549,7 +549,7 @@ fn normalize_heading_exclusions(mut exclusions: Vec<String>) -> Result<Vec<Strin
     Ok(exclusions)
 }
 
-fn validate_chapter_fields(chapter_kind: &str, title: &str) -> Result<(), String> {
+pub(crate) fn validate_chapter_fields(chapter_kind: &str, title: &str) -> Result<(), String> {
     if !CHAPTER_KINDS.contains(&chapter_kind) {
         return Err("invalid section type".to_string());
     }
@@ -885,6 +885,16 @@ pub fn list_chapters(state: State<Db>, book_id: i64) -> Result<Vec<Chapter>, Str
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
         Ok(rows)
+    })
+}
+
+#[tauri::command]
+pub fn import_manuscripts(
+    state: State<Db>,
+    requests: Vec<crate::book_import::ImportRequest>,
+) -> Result<crate::book_import::ImportResult, String> {
+    with_conn(&state, |conn| {
+        crate::book_import::import_manuscripts(conn, requests)
     })
 }
 

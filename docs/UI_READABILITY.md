@@ -5,6 +5,11 @@
 them readable on the background, surface and modal colors, including translucent
 hover/selected fills. Disabled controls can reduce opacity independently.
 
+Shared Settings, About and shortcut surfaces use these same palette tokens and
+flat borders. See [App settings](APP_SETTINGS.md) for control, export and dialog
+contracts. Keep preference labels at 12–14 px and supporting copy at 11–13 px;
+never shrink labels to fit a narrow window.
+
 The first-run welcome and version-aware release-note surfaces alias the same
 palette through `--boot-*` variables. They honor explicit `data-theme="light"`
 and `data-theme="dark"` values, and also include a system dark-mode fallback so

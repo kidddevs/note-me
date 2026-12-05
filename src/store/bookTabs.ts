@@ -39,8 +39,9 @@ export const useBookTabs = create<BookTabsState>((set, get) => ({
   openLibrary: () => {
     const existing = get().tabs.find((tab) => tab.kind === "library");
     if (existing) {
-      set({ activeId: existing.id });
-      return existing;
+      const library: BookTab = { ...existing, screen: "library" };
+      set((state) => ({ tabs: state.tabs.map((tab) => tab.id === library.id ? library : tab), activeId: library.id }));
+      return library;
     }
     const tab: BookTab = { id: uid(), kind: "library", title: "Library", screen: "library" };
     set((state) => ({ tabs: [...state.tabs, tab], activeId: tab.id }));

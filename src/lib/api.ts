@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { ImportRequest, ImportResult } from "./bookImportPlan";
 import type {
   AppStats,
   Book,
@@ -67,6 +68,7 @@ export const api = {
   emptyTrash: () => invoke<void>("empty_trash"),
 
   listBooks: () => invoke<Book[]>("list_books"),
+  importManuscripts: (requests: ImportRequest[]) => invoke<ImportResult>("import_manuscripts", { requests }),
   getBook: (id: number) => invoke<Book | null>("get_book", { id }),
   createBook: (book: BookInput) =>
     invoke<Book>("create_book", {

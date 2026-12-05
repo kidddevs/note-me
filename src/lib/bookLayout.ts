@@ -36,6 +36,9 @@ export interface BookPageNumberRule {
 }
 
 export interface BookPageNumbering {
+  mode: "single" | "multiple";
+  startAt: string;
+  sequences: Record<"front" | "story" | "back", BookPageNumberRule>;
   enabled: boolean;
   placement: BookChromePosition;
   style: BookPageNumberStyle;
@@ -219,6 +222,7 @@ export interface BookCoverDesign {
 }
 
 export interface BookLayout {
+  contents: { placement: "section" | "after-title" | "before-story"; pageNumbers: boolean };
   header: BookChrome;
   footer: BookChrome;
   pageNumbering: BookPageNumbering;
@@ -576,9 +580,17 @@ export const DEFAULT_BOOK_COVER: BookCoverDesign = {
 };
 
 export const DEFAULT_BOOK_LAYOUT: BookLayout = {
+  contents: { placement: "section", pageNumbers: false },
   header: { left: "", center: "", right: "" },
   footer: { left: "", center: "", right: "" },
   pageNumbering: {
+    mode: "single",
+    startAt: "",
+    sequences: {
+      front: { enabled: true, style: "roman-lower", start: 1, customFormat: "{n}" },
+      story: { enabled: true, style: "arabic", start: 1, customFormat: "{n}" },
+      back: { enabled: true, style: "arabic", start: 1, customFormat: "{n}" },
+    },
     enabled: false,
     placement: "center",
     style: "arabic",
@@ -942,6 +954,8 @@ export function parseBookLayout(value?: string, typographyFallback: BookTypograp
   }
   const source = isRecord(parsed) ? parsed : {};
   const sourceNumbering = isRecord(source.pageNumbering) ? source.pageNumbering : {};
+  const sourceContents = isRecord(source.contents) ? source.contents : {};
+  const sourceSequences = isRecord(sourceNumbering.sequences) ? sourceNumbering.sequences : {};
   const sourceRules = isRecord(sourceNumbering.rules) ? sourceNumbering.rules : {};
   const sourceTypography = isRecord(source.typography) ? source.typography : {};
   const fallbackRule: BookPageNumberRule = {
@@ -952,9 +966,20 @@ export function parseBookLayout(value?: string, typographyFallback: BookTypograp
   };
   const rules = Object.fromEntries(Object.entries(sourceRules).map(([key, value]) => [key, rule(value, fallbackRule)]));
   return {
+    contents: {
+      placement: sourceContents.placement === "after-title" || sourceContents.placement === "before-story" ? sourceContents.placement : "section",
+      pageNumbers: sourceContents.pageNumbers === true,
+    },
     header: chrome(source.header, DEFAULT_BOOK_LAYOUT.header),
     footer: chrome(source.footer, DEFAULT_BOOK_LAYOUT.footer),
     pageNumbering: {
+      mode: sourceNumbering.mode === "multiple" ? "multiple" : "single",
+      startAt: text(sourceNumbering.startAt).slice(0, 80),
+      sequences: {
+        front: rule(sourceSequences.front, DEFAULT_BOOK_LAYOUT.pageNumbering.sequences.front),
+        story: rule(sourceSequences.story, DEFAULT_BOOK_LAYOUT.pageNumbering.sequences.story),
+        back: rule(sourceSequences.back, DEFAULT_BOOK_LAYOUT.pageNumbering.sequences.back),
+      },
       enabled: typeof sourceNumbering.enabled === "boolean" ? sourceNumbering.enabled : DEFAULT_BOOK_LAYOUT.pageNumbering.enabled,
       placement: position(sourceNumbering.placement, DEFAULT_BOOK_LAYOUT.pageNumbering.placement),
       style: pageStyle(sourceNumbering.style, DEFAULT_BOOK_LAYOUT.pageNumbering.style),
@@ -1182,6 +1207,32 @@ export function setSectionTitlePositionY(layoutJson: string | undefined, positio
   return JSON.stringify(value);
 }
 
+export interface SectionTitleFrame { x: number; width: number; height?: number }
+
+/** Per-section editing frame; dimensions use percentages of the page content width. */
+export function sectionTitleFrame(layoutJson?: string): SectionTitleFrame {
+  const value = parseLayoutObject(layoutJson).titleFrame as Partial<SectionTitleFrame> | undefined;
+  const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+  const x = finite(value?.x) ? Math.max(0, Math.min(80, value.x)) : 0;
+  const width = finite(value?.width) ? Math.max(20, Math.min(100 - x, value.width)) : 100 - x;
+  const height = finite(value?.height) ? Math.max(4, Math.min(400, value.height)) : undefined;
+  return { x, width, ...(height === undefined ? {} : { height }) };
+}
+
+export function setSectionTitleFrame(layoutJson: string | undefined, frame: SectionTitleFrame): string {
+  const value = parseLayoutObject(layoutJson);
+  value.titleFrame = sectionTitleFrame(JSON.stringify({ titleFrame: frame }));
+  return JSON.stringify(value);
+}
+
+/** Changing a page master must preserve the section's independent title geometry. */
+export function preserveSectionTitleGeometry(layoutJson: string, source?: string): string {
+  const value = parseLayoutObject(layoutJson), previous = parseLayoutObject(source);
+  if (previous.titlePositionY !== undefined) value.titlePositionY = sectionTitlePositionY(source);
+  if (previous.titleFrame !== undefined) value.titleFrame = sectionTitleFrame(source);
+  return JSON.stringify(value);
+}
+
 export function hasSectionLayoutOverride(layoutJson?: string) {
   return Object.keys(parseLayoutObject(layoutJson)).length > 0;
 }
@@ -1226,6 +1277,12 @@ export function sectionPageMasterLayout(bookLayout: BookLayout, masterId: string
 
 export function pageRuleFor(layout: BookLayout, key: string): BookPageNumberRule {
   const numbering = layout.pageNumbering;
+  if (numbering.rules[key]) return numbering.rules[key];
+  if (numbering.mode === "multiple") {
+    const group = key.startsWith("closing") ? "back" : key.startsWith("story") ? "story" : "front";
+    const sequence = numbering.sequences[group];
+    return { ...sequence, enabled: numbering.enabled && sequence.enabled };
+  }
   return numbering.rules[key] ?? {
     enabled: numbering.enabled,
     style: numbering.style,
@@ -1237,7 +1294,7 @@ export function pageRuleFor(layout: BookLayout, key: string): BookPageNumberRule
 export function pageNumberForSection(layout: BookLayout, key: string, section: BookPageStartSection, ordinal: number) {
   const hasOverride = Boolean(layout.pageNumbering.rules[key]);
   const order: Record<BookPageStartSection, number> = { opening: 0, contents: 1, story: 2, closing: 3 };
-  if (!hasOverride && order[section] < order[layout.pageNumbering.startSection]) return null;
+  if (layout.pageNumbering.mode !== "multiple" && !hasOverride && order[section] < order[layout.pageNumbering.startSection]) return null;
   const rule = pageRuleFor(layout, key);
   if (!rule.enabled) return null;
   return pageNumberText(rule.start + Math.max(0, ordinal), rule.style, rule.customFormat);

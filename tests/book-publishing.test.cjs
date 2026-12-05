@@ -43,8 +43,91 @@ const {
   paginationBoundaryCss,
   paginationBreakRule,
 } = require("./.compiled/src/lib/bookPublishing.js");
-const { DEFAULT_BOOK_LAYOUT, DEFAULT_BOOK_TYPOGRAPHY, parseBookLayout, serializeBookLayout, sectionTitlePositionY, setSectionTitlePositionY } = require("./.compiled/src/lib/bookLayout.js");
+const { DEFAULT_BOOK_LAYOUT, DEFAULT_BOOK_TYPOGRAPHY, parseBookLayout, serializeBookLayout, sectionTitlePositionY, setSectionTitlePositionY, sectionTitleFrame, setSectionTitleFrame, preserveSectionTitleGeometry, hasSectionPageLayoutOverride } = require("./.compiled/src/lib/bookLayout.js");
+
+test("title frames persist independently of typography and survive page-master changes", () => {
+  const saved = setSectionTitleFrame('{"titlePositionY":12,"header":"custom"}', { x: 20, width: 60, height: 18 });
+  assert.deepEqual(sectionTitleFrame(saved), { x: 20, width: 60, height: 18 });
+  const reset = preserveSectionTitleGeometry("{}", saved);
+  assert.equal(sectionTitlePositionY(reset), 12);
+  assert.deepEqual(sectionTitleFrame(reset), { x: 20, width: 60, height: 18 });
+  assert.equal(hasSectionPageLayoutOverride(reset), false);
+  assert.deepEqual(sectionTitleFrame('{"titleFrame":{"x":90,"width":80,"height":-2}}'), { x: 80, width: 20, height: 4 });
+  assert.deepEqual(sectionTitleFrame("broken"), { x: 0, width: 100 });
+});
+
+test("resetting inner text presentation keeps semantic content without applying frame geometry twice", () => {
+  for (const prose of ["A paragraph with **emphasis**.", "## A heading", "> A quotation"]) {
+    const source = canvasTextSource(prose, { ...DEFAULT_RICH_PRESENTATION, width: 45, x: 25, y: 10, height: 15 });
+    const insideFrame = markdownToHtml(canvasTextSource(source, DEFAULT_RICH_PRESENTATION));
+    assert.doesNotMatch(insideFrame, /(?:width|height|margin-left|position):/);
+    assert.match(insideFrame, /book-(?:paragraph|heading-2|quote)/);
+  }
+});
 const { fontAssetMatches } = require("./.compiled/src/lib/fontEmbedding.js");
+const { canvasTextEdit } = require("./.compiled/src/lib/bookPublishing.js");
+const { bookReaderSections } = require("./.compiled/src/lib/bookToc.js");
+
+test("multi-paragraph canvas edits hand typing to the new frame without repeating pasted text", () => {
+  const source = "## Heading\n\nOriginal paragraph.\n\nAn unchanged ending.";
+  const original = canvasBlocks(source).find((block) => block.display === "Original paragraph.");
+  const value = "First pasted paragraph.\n\nSecond **pasted** paragraph.";
+  const pasted = canvasTextEdit(source, original, value, value.length);
+  assert.equal(pasted.split, true);
+  const last = canvasBlocks(pasted.content).find((block) => block.start === pasted.focus.start);
+  assert.match(last.source, /Second \*\*pasted\*\* paragraph/);
+  const continued = canvasTextEdit(pasted.content, last, "Second **pasted** paragraph. Continued.", 36);
+  assert.equal((continued.content.match(/First pasted paragraph/g) || []).length, 1);
+  assert.equal((continued.content.match(/Second \*\*pasted\*\* paragraph/g) || []).length, 1);
+  assert.match(continued.content, /An unchanged ending\.$/);
+  assert.match(continued.content, /^## Heading/);
+});
+
+test("contents placement and duplicate markers share one reader order across exports", async () => {
+  const chapters = [
+    chapter(31, "The title", "", "title_page", { toc_include: false }),
+    chapter(32, "A preface", "Before the map.", "preface"),
+    chapter(33, "A map marker", "Old marker text is retained in source.", "contents_page"),
+    chapter(34, "Duplicate map marker", "", "contents_page"),
+    chapter(35, "The main text", "## A subheading\n\nReading copy."),
+  ];
+  const manuscript = book({ dedication: "", epigraph: "", copyright_text: "", acknowledgements: "", layout_json: JSON.stringify({ contents: { placement: "section" } }) });
+  assert.deepEqual(bookReaderSections(manuscript, chapters).map((section) => section.id), ["chapter:31", "chapter:32", "contents", "chapter:35"]);
+  const ids = bookReaderSections(manuscript, chapters).map((section) => section.id);
+  assert.equal(ids.filter((id) => id === "contents").length, 1);
+  assert.ok(ids.indexOf("chapter:32") < ids.indexOf("contents"));
+  assert.ok(ids.indexOf("contents") < ids.indexOf("chapter:35"));
+  const html = bookHtml(manuscript, chapters);
+  assert.ok(html.indexOf('id="section-32"') < html.indexOf('data-pagination-section="contents"'));
+  assert.ok(html.indexOf('data-pagination-section="contents"') < html.indexOf('id="section-35"'));
+  assert.equal((html.match(/data-pagination-section="contents"/g) || []).length, 1);
+  assert.doesNotMatch(bookMarkdown(manuscript, chapters), /Old marker text/);
+  const afterTitle = book({ ...manuscript, layout_json: JSON.stringify({ contents: { placement: "after-title" } }) });
+  assert.equal(bookReaderSections(afterTitle, chapters)[1].kind, "contents");
+  const epub = textFiles(await bookEpub(manuscript, chapters));
+  assert.match(epub["OEBPS/contents.xhtml"], /A subheading/);
+  const spine = epub["OEBPS/content.opf"].match(/<spine>([\s\S]*?)<\/spine>/)[1];
+  assert.ok(spine.indexOf('idref="chapter-32"') < spine.indexOf('idref="contents"'));
+  assert.ok(spine.indexOf('idref="contents"') < spine.indexOf('idref="chapter-35"'));
+});
+
+test("Word exports carry matter restarts, linked contents, heading page fields and all relationships", async () => {
+  const manuscript = book({ dedication: "", epigraph: "", copyright_text: "", acknowledgements: "", layout_json: JSON.stringify({ contents: { placement: "before-story", pageNumbers: true }, pageNumbering: { enabled: true, mode: "multiple", sequences: { back: { enabled: true, style: "custom", start: 7, customFormat: "B-{n}" } } } }) });
+  const chapters = [chapter(41, "The title", "By the writer", "title_page", { toc_include: false }), chapter(42, "A preface", "Opening copy.", "preface"), chapter(43, "The story", "## A heading\n\nStory copy."), chapter(44, "Appendix", "Closing copy.", "appendix")];
+  const files = textFiles(await bookDocx(manuscript, chapters));
+  const xml = files["word/document.xml"];
+  assert.match(xml, /w:fmt="lowerRoman" w:start="1"/);
+  assert.match(xml, /w:fmt="decimal" w:start="1"/);
+  assert.match(xml, /w:fmt="decimal" w:start="7"/);
+  assert.match(xml, /PAGEREF nm_section_43_heading_1/);
+  const bookmarks = new Set(Array.from(xml.matchAll(/<w:bookmarkStart[^>]*w:name="([^"]+)"/g), (match) => match[1]));
+  for (const match of xml.matchAll(/<w:hyperlink w:anchor="([^"]+)"/g)) assert.ok(bookmarks.has(match[1]), `Missing bookmark ${match[1]}`);
+  const relationships = files["word/_rels/document.xml.rels"];
+  for (const match of xml.matchAll(/(?:header|footer)Reference[^>]*r:id="([^"]+)"/g)) assert.ok(relationships.includes(`Id="${match[1]}"`));
+  assert.match(files["word/settings.xml"], /updateFields w:val="true"/);
+  assert.ok(Object.entries(files).some(([name, value]) => /word\/footer\d+\.xml/.test(name) && /B-/.test(value) && /PAGE/.test(value)));
+  assert.equal((xml.match(/<w:sectPr>/g) || []).length, bookReaderSections(manuscript, chapters).length);
+});
 
 const TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
@@ -86,7 +169,7 @@ test("half-title pages precede full title pages across reader exports", async ()
 
   const docx = textFiles(await bookDocx(manuscript, [titlePage, halfTitle]));
   assert.match(docx["word/document.xml"], /A Memory of Gods/);
-  assert.match(docx["word/document.xml"], /<w:pageBreakBefore\/>/);
+  assert.match(docx["word/document.xml"], /<w:type w:val="nextPage"\/>/);
   assert.equal(sectionTitlePositionY(halfTitle.layout_json), 88);
   assert.deepEqual(JSON.parse(setSectionTitlePositionY("{}", 89)), { titlePositionY: 89 });
   assert.equal(sectionTitlePositionY(setSectionTitlePositionY("{}", 180)), 160);
@@ -396,7 +479,7 @@ test("per-section running furniture overrides book chrome in HTML, EPUB, and pri
 
   const files = textFiles(await bookEpub(book(), sectionChapters));
   assert.match(files["OEBPS/chapter-2.xhtml"], /Field Notes/);
-  assert.match(files["OEBPS/chapter-2.xhtml"], /vii/);
+  assert.doesNotMatch(files["OEBPS/chapter-2.xhtml"], /vii/);
   assert.doesNotMatch(files["OEBPS/chapter-2.xhtml"], /A\. Writer/);
   assert.match(files["OEBPS/chapter-3.xhtml"], /A\. Writer/);
 });
@@ -833,7 +916,9 @@ test("free layout positions and paragraph style references round trip", () => {
   assert.match(rendered, /top:24cqw/);
   assert.match(rendered, /left:12%/);
   assert.match(rendered, /width:60%/);
-  assert.match(rendered, /height:18cqw/);
+  assert.match(rendered, /min-height:18cqw/);
+  assert.doesNotMatch(rendered, /(?:;|\")height:18cqw/);
+  assert.match(markdownToHtml(source), /min-height:18cqw/);
   assert.match(rendered, /z-index:105/);
   const html = bookHtml(book(), [chapter(10, "Feature", free)]);
   assert.match(html, /class="book-free-layout" style="aspect-ratio:6 \/ 9"/);

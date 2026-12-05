@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import packageJson from "../../package.json";
 import { openExternal } from "../lib/openExternal";
+import { useDialogFocus } from "./useDialogFocus";
 
 const CURRENT_VERSION = packageJson.version;
 const RELEASE_API_URL = "https://api.github.com/repos/kidddevs/note-me/releases/latest";
@@ -76,6 +77,7 @@ export function AboutModal({
 }) {
   const [status, setStatus] = useState<UpdateStatus>("idle");
   const [release, setRelease] = useState<GithubRelease | null>(null);
+  const dialog = useDialogFocus(onClose);
 
   const checkForUpdates = async () => {
     setStatus("checking");
@@ -104,14 +106,6 @@ export function AboutModal({
   };
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  useEffect(() => {
     if (autoCheckKey > 0) void checkForUpdates();
   }, [autoCheckKey]);
 
@@ -125,7 +119,7 @@ export function AboutModal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="modal about-modal" role="dialog" aria-modal="true" aria-labelledby="about-noteme-title">
+      <div {...dialog} className="modal about-modal" role="dialog" aria-modal="true" aria-labelledby="about-noteme-title">
         <div className="modal-header">
           <Info size={16} color="var(--accent)" />
           <h3 id="about-noteme-title">About NoteMe</h3>
@@ -137,13 +131,18 @@ export function AboutModal({
         <div className="modal-body about-modal-body">
           <section className="about-card about-identity-card">
             <div className="about-app-icon" aria-hidden="true">
-              <span>N</span>
+              <img src="/note-me.png" alt="" />
             </div>
             <div className="about-identity-copy">
               <h4>NoteMe</h4>
-              <p>Local-first notes, thoughtfully made for your desktop.</p>
+              <p>A local-first home for notes and manuscripts.</p>
               <span className="about-version-pill">Version {CURRENT_VERSION}</span>
             </div>
+          </section>
+
+          <section className="about-developer">
+            <div><span className="preferences-kicker">Designed &amp; developed by</span><strong>Dakidarts®</strong></div>
+            <a href="https://dakidarts.com/noteme/" onClick={(event) => { event.preventDefault(); void openExternal("https://dakidarts.com/noteme/"); }}>Visit NoteMe website <ExternalLink size={14} aria-hidden="true" /></a>
           </section>
 
           <section className="about-card">
@@ -168,7 +167,7 @@ export function AboutModal({
               </div>
             </div>
 
-            <div className={`update-status update-status-${status}`}>
+            <div className={`update-status update-status-${status}`} role="status">
               {status === "checking" && <LoaderCircle size={14} className="spin" />}
               {status === "current" && <Check size={14} />}
               <span>

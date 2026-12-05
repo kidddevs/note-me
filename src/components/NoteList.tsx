@@ -171,6 +171,7 @@ function NoteCompactRow({
   onToggleSelect: (id: number) => void;
   onMenu: (m: CardMenu) => void;
 }) {
+  const active = useTabs((state) => state.tabs.find((tab) => tab.id === state.activeId)?.noteId === note.id);
   const togglePin = useNotes((s) => s.togglePin);
   const deleteNote = useNotes((s) => s.deleteNote);
 
@@ -191,7 +192,7 @@ function NoteCompactRow({
 
   return (
     <div
-      className={`compact-row ${note.pinned ? "pinned-card" : ""}`}
+      className={`compact-row ${active ? "active-note" : ""} ${note.pinned ? "pinned-card" : ""}`}
       style={{
         outline: isSelected ? "2px solid var(--accent)" : undefined,
         outlineOffset: isSelected ? 1 : undefined,
@@ -246,11 +247,11 @@ function NoteCompactRow({
       </div>
 
       <div className="compact-title-wrap">
-        <div className="compact-title" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+        <button type="button" className="compact-title" aria-label={`Open ${note.title || "Untitled note"}`} aria-current={active ? "page" : undefined} onClick={(event) => { event.stopPropagation(); handleClick(event); }} style={{ display: "flex", alignItems: "center", gap: 5, padding: 0, border: 0, background: "transparent", color: "inherit", textAlign: "left", fontFamily: "inherit", cursor: "pointer" }}>
           {note.pinned && <Pin size={11} color="var(--accent)" style={{ flexShrink: 0 }} />}
           {note.favorite && <Star size={11} color="var(--warning)" style={{ flexShrink: 0 }} />}
           <span>{highlight(note.title || "Untitled", searchQuery)}</span>
-        </div>
+        </button>
         <div className="compact-preview">
           {highlight(excerpt(note.content, 90) || "No additional text", searchQuery)}
         </div>

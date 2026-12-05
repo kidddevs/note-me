@@ -196,7 +196,7 @@ export interface AppStats {
 }
 
 export type Theme = "system" | "light" | "dark";
-export type EditorMode = "edit" | "split" | "preview";
+export type EditorMode = "edit" | "rich" | "split" | "preview";
 
 export type SidebarSelection =
   | { kind: "all" }

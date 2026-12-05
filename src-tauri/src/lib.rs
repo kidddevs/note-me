@@ -1,3 +1,4 @@
+mod book_import;
 mod book_snapshots;
 mod book_workflow;
 mod commands;
@@ -550,6 +551,7 @@ pub fn run() {
             list_books,
             get_book,
             create_book,
+            import_manuscripts,
             update_book,
             delete_book,
             list_chapters,

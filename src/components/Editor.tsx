@@ -40,7 +40,7 @@ import { useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { NoteMarkdown } from "../lib/noteRichtext";
 import { noteSaves } from "../lib/noteSaves";
-import type { Note } from "../lib/types";
+import type { EditorMode, Note } from "../lib/types";
 import { api } from "../lib/api";
 import { useNotes } from "../store/notes";
 import { useTabs } from "../store/tabs";
@@ -53,7 +53,7 @@ import { NoteInspector } from "./NoteInspector";
 import { duplicateNote, exportNoteMarkdown } from "../lib/actions";
 import { playTrashSound } from "../lib/sounds";
 
-export type EditorMode = "edit" | "rich" | "split" | "preview";
+export type { EditorMode } from "../lib/types";
 
 function insertWrap(area: HTMLTextAreaElement, before: string, after = before) {
   const { selectionStart: s, selectionEnd: e, value } = area;

@@ -7,6 +7,12 @@ saved book metadata. `libraryStatusCounts` counts the entire shelf, so the stage
 counts stay stable as a search narrows. The shelf sorts a copy and leaves the
 store order intact. Card actions use the book tab and its existing section memory.
 
+Returning to Library restores the Library screen even when its tab is already
+active or was displaying Import Studio. Book-specific screens open in a book
+tab and retain their last destination; they cannot overwrite the Library tab.
+Tab state drives screen restoration without mirroring stale screen state back
+into the newly activated tab.
+
 `LibraryCover` uses the same `CoverArtwork` renderer as the export preview.
 A saved layered cover displays the full back, spine, and front at the spread's
 aspect ratio. The publication cover toggle only controls the default export
@@ -28,9 +34,9 @@ preflight, and the file builders read the same resolved edition.
 When a manuscript contains a `contents_page` chapter, that record marks where
 the generated contents belongs but is not itself emitted as authored reader
 content. The shared contents map is inserted once in the resolved reader order
-for Markdown, HTML, EPUB, DOCX, plain text, print, and the page plan. Its entry
-count contributes a rough multi-page estimate; final page breaks and wrapping
-remain the responsibility of the browser or system print proof.
+for Markdown, HTML, EPUB, DOCX, plain text, print, and the page plan. Contents settings chooses the marker position, after the title, or before the
+main text. See [TOC and pagination](STUDIO_PAGINATION.md) for the complete workflow,
+numbering rules, measured print pages and DOCX fields.
 
 `bookPackageSummary` reports section readiness, generated contents, and how the
 format handles placed manuscript artwork. It counts artwork blocks and whether
@@ -50,13 +56,10 @@ DOCX remains a reflowable handoff and does not promise fixed trim-edge parity.
 Export Studio's **Page map** turns that estimate into a facing-page planning
 proof. It shows the gutter, estimated page ranges, section order, visual-block
 counts, and each chapter's saved Draft/Revising/Ready state; selecting a chapter
-opens it in the manuscript editor. The map intentionally remains separate from
-the final print contract until the browser and system print engines share the
-same pagination model. Its sequence now follows the reader-facing output
-contract: authored or synthetic title page, generated contents, standalone
-front matter, remaining ordered sections, and closing matter. This keeps the
-planning ranges useful for checking export order even though final line
-wrapping and multi-page overflow remain engine-dependent.
+opens it in the manuscript editor. The map uses the shared reader order, including the selected contents placement,
+and labels estimated versus measured ranges. Measuring replaces estimates with
+physical ranges from the same prepared pages used by the print action. Consumer
+applications can still paginate reflowable documents differently.
 
 An opening-spread section now uses a true two-page editing canvas. Flow text
 balances across two facing columns, while Free-layout objects use the full
@@ -69,12 +72,14 @@ page as intentional. Long overflow and final consumer-app pagination remain
 authoritative and are still reported separately from the estimate.
 
 For print editions, the Page map also offers **Measure browser proof**. This
-renders the print portal in an off-screen, fixed-size browser column flow using
-the installed browser fonts and the resolved trim/margin settings. The resulting
+prepares each reader section in an off-screen column flow using the installed
+browser fonts, the manuscript trim and the effective section margins. It resolves
+contents references against these physical pages, then the print action freezes
+those text/vector slices with repeated headers, footers and per-page folios. The resulting
 first/last page for every title, contents, matter, and chapter section is saved
 locally against the exact manuscript edition and appears as a **Browser proof**
 range. Re-measure after changing manuscript content, print choices, fonts, or
-layout. It is a section-boundary diagnostic for the current browser engine; it
+layout. It describes the current browser engine and print preparation; it
 does not replace the saved PDF's authoritative final page count or claim parity
 with Word, Pages, or another print engine.
 

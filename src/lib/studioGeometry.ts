@@ -4,6 +4,20 @@ export type StudioAlign = "left" | "center-x" | "right" | "top" | "middle" | "bo
 export type StudioAxis = "horizontal" | "vertical";
 export type StudioSpacing = "gaps" | "centers";
 export type StudioArrangeReference = "selection" | "canvas" | "safe";
+export type StudioResizeDirection = "nw" | "n" | "ne" | "w" | "e" | "sw" | "s" | "se";
+
+/** Resize a page frame in content-width percentages, keeping the opposite edge fixed. */
+export function resizePageFrame<T extends StudioRect>(rect: T, direction: StudioResizeDirection, dx: number, dy: number, snap = true): T {
+  if (![rect.x, rect.y, rect.width, rect.height, dx, dy].every(Number.isFinite)) return rect;
+  const quantize = (value: number) => snap ? Math.round(value * 2) / 2 : value;
+  const right = rect.x + rect.width, bottom = rect.y + rect.height;
+  let { x, y, width, height } = rect;
+  if (direction.includes("w")) { x = Math.max(0, Math.min(right - 20, quantize(rect.x + dx))); width = right - x; }
+  if (direction.includes("e")) width = Math.max(20, Math.min(100 - x, quantize(rect.width + dx)));
+  if (direction.includes("n")) { y = Math.max(0, Math.min(bottom - 4, quantize(rect.y + dy))); height = bottom - y; }
+  if (direction.includes("s")) height = Math.max(4, Math.min(400, quantize(rect.height + dy)));
+  return { ...rect, x, y, width, height };
+}
 
 export function studioBounds(rects: StudioRect[]): StudioRect | null {
   if (!rects.length || rects.some((rect) => ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) || rect.width < 0 || rect.height < 0)) return null;

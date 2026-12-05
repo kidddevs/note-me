@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Check, ChevronRight, FileText, FolderOpen, Search, ShieldCheck, StickyNote, Upload, X } from "lucide-react";
 import type { Book, Note } from "../lib/types";
 import { importDocumentFormat, importDocumentFormatLabel, type ImportDocumentFormat } from "../lib/bookImport";
-import { defaultImportDestination, type ImportDestination, type ImportSectionComparison } from "../lib/bookImportPlan";
+import { defaultImportDestination, importPlanError, type ImportDestination, type ImportSectionComparison } from "../lib/bookImportPlan";
 import type { ImportedMarkdownBook, MarkdownImportSourceKind } from "../lib/bookMarkdownImport";
 
 interface ImportScreenProps {
@@ -12,7 +12,7 @@ interface ImportScreenProps {
   destinations: ImportDestination[];
   busy: boolean;
   onChooseFile: (format?: ImportDocumentFormat) => void;
-  onChooseFolder: () => void;
+  onChooseFolder: (singleBook?: boolean) => void;
   onChooseNotes: (notes: Note[]) => void;
   onDestinationChange: (index: number, destination: ImportDestination) => void;
   onLoadComparison: (index: number, targetBookId: number) => Promise<ImportSectionComparison>;
@@ -24,7 +24,7 @@ const FILE_SOURCES: { format: ImportDocumentFormat; label: string; description: 
   { format: "markdown", label: "Markdown", description: "Keep headings, emphasis, links, images, and layout comments editable." },
   { format: "text", label: "Plain text", description: "Bring in a clean draft and turn it into one editable manuscript section." },
   { format: "html", label: "HTML", description: "Convert web-ready headings, paragraphs, lists, and links into Markdown blocks." },
-  { format: "docx", label: "Word document", description: "Read paragraphs and Heading 1–3 styles from a portable Word handoff." },
+  { format: "docx", label: "Word document", description: "Keep headings, emphasis, lists, links, tables, and embedded images editable." },
 ];
 
 function sourceKindLabel(book: ImportedMarkdownBook) {
@@ -52,17 +52,35 @@ export function ImportScreen({ books, notes, preview, destinations, busy, onChoo
   const [selectedNoteIds, setSelectedNoteIds] = useState<number[]>([]);
   const [advancedIndex, setAdvancedIndex] = useState<number | null>(null);
   const [comparisons, setComparisons] = useState<Record<number, { status: "loading" | "ready" | "error"; value?: ImportSectionComparison }>>({});
+  const comparisonRevision = useRef(0);
+  const notesDialogRef = useRef<HTMLElement>(null);
+  const notesTriggerRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!notesPickerOpen) return;
+    const previous = notesTriggerRef.current;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setNotesPickerOpen(false); }
+      if (event.key !== "Tab") return;
+      const focusable = Array.from(notesDialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]') ?? []);
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => { document.removeEventListener("keydown", onKey, true); previous?.focus(); };
+  }, [notesPickerOpen]);
   useEffect(() => setSelectedIndex((current) => Math.min(current, Math.max(0, preview.length - 1))), [preview.length]);
   useEffect(() => {
     setAdvancedIndex(null);
     setComparisons({});
+    comparisonRevision.current += 1;
   }, [preview]);
   const selected = preview[selectedIndex] ?? preview[0] ?? null;
-  const importableNotes = useMemo(() => notes.filter((note) => Boolean(note.content.trim())).sort((left, right) => noteUpdatedTimestamp(right.updated_at) - noteUpdatedTimestamp(left.updated_at)), [notes]);
+  const importableNotes = useMemo(() => notes.filter((note) => !note.trashed && Boolean(note.content.trim())).sort((left, right) => noteUpdatedTimestamp(right.updated_at) - noteUpdatedTimestamp(left.updated_at)), [notes]);
   const filteredNotes = useMemo(() => {
     const query = noteQuery.trim().toLocaleLowerCase();
     if (!query) return importableNotes;
-    return importableNotes.filter((note) => `${note.title} ${note.snippet} ${note.category_name ?? ""}`.toLocaleLowerCase().includes(query));
+    return importableNotes.filter((note) => `${note.title} ${note.content} ${note.category_name ?? ""}`.toLocaleLowerCase().includes(query));
   }, [importableNotes, noteQuery]);
   const selectedNoteSet = useMemo(() => new Set(selectedNoteIds), [selectedNoteIds]);
   const allVisibleNotesSelected = filteredNotes.length > 0 && filteredNotes.every((note) => selectedNoteSet.has(note.id));
@@ -73,6 +91,7 @@ export function ImportScreen({ books, notes, preview, destinations, busy, onChoo
   const updateCount = preview.filter((book, index) => resolvedDestination(book, index).kind === "update").length;
   const insertCount = preview.filter((book, index) => resolvedDestination(book, index).kind === "insert").length;
   const sourceLabel = selected ? sourceKindLabel(selected) : "No source selected";
+  const planError = importPlanError(preview, destinations, books);
   const toggleNote = (id: number) => setSelectedNoteIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   const toggleVisibleNotes = () => setSelectedNoteIds((current) => {
     if (allVisibleNotesSelected) {
@@ -90,22 +109,21 @@ export function ImportScreen({ books, notes, preview, destinations, busy, onChoo
     setNoteQuery("");
   };
   const changeDestination = (index: number, destination: ImportDestination) => {
+    comparisonRevision.current += 1;
     onDestinationChange(index, destination);
-    setComparisons((current) => {
-      const next = { ...current };
-      delete next[index];
-      return next;
-    });
+    setComparisons({});
     if (advancedIndex === index) setAdvancedIndex(null);
   };
   const showComparison = (index: number, targetBookId: number) => {
+    if (advancedIndex === index) { setAdvancedIndex(null); return; }
     setAdvancedIndex(index);
     const existing = comparisons[index];
     if (existing?.status === "loading" || existing?.status === "ready") return;
     setComparisons((current) => ({ ...current, [index]: { status: "loading" } }));
+    const revision = comparisonRevision.current;
     void onLoadComparison(index, targetBookId)
-      .then((value) => setComparisons((current) => ({ ...current, [index]: { status: "ready", value } })))
-      .catch(() => setComparisons((current) => ({ ...current, [index]: { status: "error" } })));
+      .then((value) => { if (revision === comparisonRevision.current) setComparisons((current) => ({ ...current, [index]: { status: "ready", value } })); })
+      .catch(() => { if (revision === comparisonRevision.current) setComparisons((current) => ({ ...current, [index]: { status: "error" } })); });
   };
 
   return (
@@ -136,12 +154,17 @@ export function ImportScreen({ books, notes, preview, destinations, busy, onChoo
                   <ChevronRight size={14} />
                 </button>
               ))}
-              <button type="button" className={`books-import-source-card folder ${selected && (selected.sourceKind === "multiple-folder" || selected.sourceKind === "series-folder") ? "selected" : ""}`} onClick={onChooseFolder} disabled={busy}>
+              <button type="button" className="books-import-source-card folder" onClick={() => onChooseFolder(true)} disabled={busy}>
+                <span className="books-import-source-card-icon"><FolderOpen size={17} /></span>
+                <span><strong>One book folder</strong><small>Combine supported files directly inside a folder into one manuscript.</small></span>
+                <ChevronRight size={14} />
+              </button>
+              <button type="button" className={`books-import-source-card folder ${selected && (selected.sourceKind === "multiple-folder" || selected.sourceKind === "series-folder") ? "selected" : ""}`} onClick={() => onChooseFolder()} disabled={busy}>
                 <span className="books-import-source-card-icon"><FolderOpen size={17} /></span>
                 <span><strong>Multiple-book folder</strong><small>Import any number of child book folders; each folder becomes one manuscript.</small></span>
                 <ChevronRight size={14} />
               </button>
-              <button type="button" className={`books-import-source-card notes ${selected?.sourceKind === "notes" ? "selected" : ""}`} onClick={() => setNotesPickerOpen(true)} disabled={busy}>
+              <button ref={notesTriggerRef} type="button" className={`books-import-source-card notes ${selected?.sourceKind === "notes" ? "selected" : ""}`} onClick={() => setNotesPickerOpen(true)} disabled={busy}>
                 <span className="books-import-source-card-icon"><StickyNote size={17} /></span>
                 <span><strong>Notes workspace</strong><small>Bring one or more saved Notes into Books Studio; headings become editable sections.</small></span>
                 <span className="books-import-source-card-count">{importableNotes.length} ready</span>
@@ -156,7 +179,7 @@ export function ImportScreen({ books, notes, preview, destinations, busy, onChoo
                 {preview.map((book, index) => {
                   const destination = resolvedDestination(book, index);
                   const operationLabel = destination.kind === "create" ? "Create" : destination.kind === "insert" ? "Merge" : "Update";
-                  return <button key={`${book.sourceFolder}-${book.input.title}`} type="button" className={`books-import-book-row ${selectedIndex === index ? "selected" : ""}`} onClick={() => setSelectedIndex(index)} aria-pressed={selectedIndex === index}>
+                  return <button key={`${book.sourceFolder}-${book.input.title}`} type="button" className={`books-import-book-row ${selectedIndex === index ? "selected" : ""}`} onClick={() => setSelectedIndex(index)} disabled={busy} aria-pressed={selectedIndex === index}>
                     <span className="books-import-book-index">{String(index + 1).padStart(2, "0")}</span>
                     <span className="books-import-book-row-copy"><strong>{book.input.title || "Untitled manuscript"}</strong><small>{sourceKindLabel(book)} · {book.sections.length} sections · {book.wordCount.toLocaleString()} words</small></span>
                     <span className={`books-import-operation ${destination.kind}`}>{operationLabel}</span>
@@ -169,11 +192,12 @@ export function ImportScreen({ books, notes, preview, destinations, busy, onChoo
                 <div className="books-import-metadata"><span><small>Author</small><strong>{selected.input.author || "Not provided"}</strong></span><span><small>Genre</small><strong>{selected.input.genre || "Manuscript"}</strong></span><span><small>Trim</small><strong>{selected.input.trimSize.replace("x", " × ")} in</strong></span><span><small>Sections</small><strong>{selected.sections.length}</strong></span></div>
                 {(() => {
                   const destination = resolvedDestination(selected, selectedIndex);
-                  const detected = books.find((book) => book.title.trim().toLocaleLowerCase() === selected.input.title.trim().toLocaleLowerCase());
+                  const matches = books.filter((book) => book.title.trim().toLowerCase() === selected.input.title.trim().toLowerCase());
+                  const detected = matches.length === 1 ? matches[0] : undefined;
                   const comparison = comparisons[selectedIndex];
                   const destinationValue = destination.kind === "insert" ? "insert" : destination.kind === "update" ? `update:${destination.bookId ?? detected?.id ?? ""}` : "create";
                   return <div className="books-import-destination">
-                    <div className="books-import-destination-head"><div><span className="books-import-kicker">03 · Choose where it goes</span><strong>{detected ? `A title match was found: ${detected.title || "Untitled manuscript"}.` : "No title match was found in your shelf."}</strong></div><span className={`books-import-destination-status ${destination.kind}`}>{destination.kind === "create" ? "New manuscript" : destination.kind === "insert" ? "Merge into shelf" : "Detected match"}</span></div>
+                    <div className="books-import-destination-head"><div><span className="books-import-kicker">03 · Choose where it goes</span><strong>{detected ? `A title match was found: ${detected.title || "Untitled manuscript"}.` : matches.length > 1 ? "Several manuscripts share this title. Choose the destination explicitly." : "No title match was found in your shelf."}</strong></div><span className={`books-import-destination-status ${destination.kind}`}>{destination.kind === "create" ? "New manuscript" : destination.kind === "insert" ? "Merge into shelf" : "Detected match"}</span></div>
                     <label><span>Import destination</span><select value={destinationValue} onChange={(event) => {
                       const value = event.target.value;
                       if (value === "create") changeDestination(selectedIndex, { kind: "create" });
@@ -181,15 +205,15 @@ export function ImportScreen({ books, notes, preview, destinations, busy, onChoo
                       else changeDestination(selectedIndex, { kind: "update", bookId: Number(value.replace("update:", "")) });
                     }} disabled={busy}>
                       <option value="create">Create a new manuscript</option>
-                      {detected && <option value={`update:${detected.id}`}>Update detected “{detected.title || "Untitled manuscript"}”</option>}
+                      {books.length > 0 && <optgroup label="Update matching sections in an existing manuscript">{books.map((book) => <option key={book.id} value={`update:${book.id}`}>{book.title || "Untitled manuscript"}{book.id === detected?.id ? " · detected match" : ""}</option>)}</optgroup>}
                       {books.length > 0 && <option value="insert">Insert / merge into an existing manuscript…</option>}
                     </select></label>
                     {destination.kind === "insert" && <label><span>Existing manuscript</span><select value={destination.bookId ?? ""} onChange={(event) => changeDestination(selectedIndex, { kind: "insert", bookId: Number(event.target.value) })} disabled={busy}>{books.map((book) => <option key={book.id} value={book.id}>{book.title || "Untitled manuscript"}</option>)}</select></label>}
-                    <p className="books-import-destination-help">{destination.kind === "create" ? "The source becomes a new manuscript. Nothing on your shelf is changed." : destination.kind === "insert" ? "Matching sections merge with safety checkpoints; sections that are not in the source stay in the target manuscript." : "The matching manuscript will be updated after the final review. Existing sections receive safety checkpoints before changed content is written."}</p>
+                    <p className="books-import-destination-help">{destination.kind === "create" ? "The source becomes a new manuscript. Nothing on your shelf is changed." : destination.kind === "insert" ? "All imported sections are appended after the existing sections. No existing section or book setting is replaced." : "Matching sections are updated with safety checkpoints. Unmatched sections, book settings, cover, and section styles are kept."}</p>
                     {destination.kind !== "create" && destination.bookId && <div className="books-import-advanced-review"><button type="button" className="books-quiet-button" onClick={() => showComparison(selectedIndex, destination.bookId!)}>{advancedIndex === selectedIndex ? "Hide advanced review" : "Show advanced review"}</button>{advancedIndex === selectedIndex && <div className="books-import-comparison">
                       {comparison?.status === "loading" && <span>Comparing source sections with the target…</span>}
-                      {comparison?.status === "error" && <span>Comparison could not be loaded yet. The destination is still safe to review.</span>}
-                      {comparison?.status === "ready" && comparison.value && <><strong>Detected changes</strong><div className="books-import-comparison-grid"><span><b>{comparison.value.added.length}</b> added</span><span><b>{comparison.value.changed.length}</b> changed</span><span><b>{comparison.value.unchanged.length}</b> unchanged</span><span><b>{comparison.value.preserved.length}</b> preserved</span></div><ul>{[...comparison.value.changed.map((title) => `Changed · ${title}`), ...comparison.value.added.map((title) => `Added · ${title}`), ...comparison.value.preserved.map((title) => `Preserved · ${title}`)].slice(0, 12).map((item) => <li key={item}>{item}</li>)}</ul></>}
+                      {comparison?.status === "error" && <span>Comparison could not be loaded. Hide and reopen this review to retry before importing.</span>}
+                      {comparison?.status === "ready" && comparison.value && <><strong>Detected changes</strong><div className="books-import-comparison-grid"><span><b>{comparison.value.added.length}</b> added</span><span><b>{comparison.value.changed.length}</b> changed</span><span><b>{comparison.value.unchanged.length}</b> unchanged</span><span><b>{comparison.value.preserved.length}</b> preserved</span></div><div className="books-import-diff-list">{comparison.value.details.map((detail, index) => <details key={`${detail.status}-${index}`} className={`books-import-diff ${detail.status}`}><summary><span>{detail.title || "Untitled section"}</span><small>{detail.status}</small></summary><div className="books-import-diff-columns">{detail.before !== undefined && <div><strong>Existing text</strong><pre>{detail.before || "Empty section"}</pre></div>}{detail.after !== undefined && <div><strong>Imported text</strong><pre>{detail.after || "Empty section"}</pre></div>}</div></details>)}</div></>}
                     </div>}</div>}
                   </div>;
                 })()}
@@ -204,13 +228,14 @@ export function ImportScreen({ books, notes, preview, destinations, busy, onChoo
 
         <aside className="books-import-studio-aside">
           <section className="books-import-panel books-import-metrics-panel"><span className="books-import-kicker">Import snapshot</span><div className="books-import-metrics"><span><strong>{preview.length}</strong><small>{preview.length === 1 ? "manuscript" : "manuscripts"}</small></span><span><strong>{totalSections}</strong><small>sections</small></span><span><strong>{totalWords.toLocaleString()}</strong><small>words</small></span></div><div className="books-import-operations"><span><Check size={13} /> {createCount} to create</span><span><Check size={13} /> {updateCount} to update</span><span><Check size={13} /> {insertCount} to merge</span></div></section>
-          <section className="books-import-panel books-import-safety-panel"><div className="books-import-panel-icon"><ShieldCheck size={17} /></div><div><strong>Safety checkpoints stay on.</strong><p>Matching sections receive a local checkpoint before changed prose is updated. Unmatched existing sections remain in the manuscript.</p></div></section>
+          <section className="books-import-panel books-import-safety-panel"><div className="books-import-panel-icon"><ShieldCheck size={17} /></div><div><strong>Safety checkpoints stay on.</strong><p>Update saves a checkpoint before replacing changed sections. Insert keeps existing writing untouched. The entire batch saves together; a failure leaves the shelf unchanged.</p></div></section>
           <section className="books-import-panel books-import-notes-panel"><span className="books-import-kicker">Before you commit</span><ul><li>Confirm the title and trim size.</li><li>Scan the section plan for accidental splits.</li><li>Review conversions from HTML, Word, or plain text.</li><li>Each selected child folder is reviewed as its own manuscript.</li></ul></section>
-          <button type="button" className="books-primary-action books-import-submit" onClick={onImport} disabled={busy || preview.length === 0}><BookOpen size={15} />{busy ? "Importing…" : preview.length ? `Import ${preview.length === 1 ? "manuscript" : `${preview.length} manuscripts`}` : "Choose a source first"}</button>
+          {planError && <p className="books-import-plan-error" role="alert">{planError}</p>}
+          <button type="button" className="books-primary-action books-import-submit" onClick={onImport} disabled={busy || preview.length === 0 || Boolean(planError)}><BookOpen size={15} />{busy ? "Working…" : preview.length ? `Import ${preview.length === 1 ? "manuscript" : `${preview.length} manuscripts`}` : "Choose a source first"}</button>
         </aside>
       </div>
       {notesPickerOpen && <div className="books-import-notes-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setNotesPickerOpen(false); }}>
-        <section className="books-import-notes-dialog" role="dialog" aria-modal="true" aria-labelledby="books-import-notes-title" onMouseDown={(event) => event.stopPropagation()}>
+        <section ref={notesDialogRef} className="books-import-notes-dialog" role="dialog" aria-modal="true" aria-labelledby="books-import-notes-title" onMouseDown={(event) => event.stopPropagation()}>
           <header className="books-import-notes-dialog-head">
             <div><span className="books-import-kicker">Notes workspace</span><h2 id="books-import-notes-title">Bring your notes into a manuscript.</h2><p>Select one or more saved Notes. Each one becomes a separate reviewable manuscript; your original Notes stay untouched.</p></div>
             <button type="button" className="books-new-close" onClick={() => setNotesPickerOpen(false)} aria-label="Close Notes import picker"><X size={16} /></button>

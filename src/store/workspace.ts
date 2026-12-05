@@ -2,12 +2,19 @@ import { create } from "zustand";
 import { api } from "../lib/api";
 
 export type WorkspaceMode = "notes" | "books";
+export type BooksSidebarPanel = "workspace" | "cover" | "shelf" | "sections";
+export type NotesSidebarPanel = "all" | "favorites" | "tasks" | "archived" | "categories" | "tags" | "trash";
 
 interface WorkspaceState {
   mode: WorkspaceMode;
   ready: boolean;
   booksSidebarCollapsed: boolean;
   booksSidebarAutoCollapsed: boolean;
+  booksPanel: BooksSidebarPanel;
+  notesPanel: NotesSidebarPanel;
+  setBooksPanel: (panel: BooksSidebarPanel) => void;
+  setNotesPanel: (panel: NotesSidebarPanel) => void;
+  expandBooksSidebar: () => void;
   init: () => Promise<void>;
   setMode: (mode: WorkspaceMode) => void;
   toggle: () => void;
@@ -23,6 +30,14 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   ready: false,
   booksSidebarCollapsed: false,
   booksSidebarAutoCollapsed: false,
+  booksPanel: "workspace",
+  notesPanel: "all",
+  setBooksPanel: (booksPanel) => set({ booksPanel }),
+  setNotesPanel: (notesPanel) => set({ notesPanel }),
+  expandBooksSidebar: () => {
+    set({ booksSidebarCollapsed: false, booksSidebarAutoCollapsed: false });
+    api.setSetting(BOOKS_SIDEBAR_KEY, "0").catch(() => {});
+  },
   init: async () => {
     const [savedWorkspace, savedBooksSidebar] = await Promise.all([
       api.getSetting(WORKSPACE_KEY).catch(() => null),

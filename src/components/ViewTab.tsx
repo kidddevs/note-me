@@ -26,11 +26,12 @@ import { playSaveChime } from "../lib/sounds";
 interface ViewTabProps {
   view: { kind: ViewKind; id?: number; query?: string };
   title: string;
+  compact?: boolean;
 }
 
 type QuickFilter = "all" | "pinned" | "favorites" | "recent";
 
-export function ViewTab({ view, title }: ViewTabProps) {
+export function ViewTab({ view, title, compact = false }: ViewTabProps) {
   const notes = useNotesData((s) => s.notes);
   const archived = useNotesData((s) => s.archived);
   const trashed = useNotesData((s) => s.trashed);
@@ -44,8 +45,9 @@ export function ViewTab({ view, title }: ViewTabProps) {
   const emptyTrash = useNotesData((s) => s.emptyTrash);
   const refresh = useNotesData((s) => s.refresh);
   const [sort, setSort] = useState<"updated" | "created" | "alpha">("updated");
-  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const [layout, setLayout] = useState<"grid" | "list">(compact ? "list" : "grid");
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
+  const [collectionQuery, setCollectionQuery] = useState("");
 
   const list = useMemo(() => {
     let l: typeof notes;
@@ -92,14 +94,15 @@ export function ViewTab({ view, title }: ViewTabProps) {
       }
     }
 
-    const sorted = [...l];
+    const query = collectionQuery.trim().toLocaleLowerCase();
+    const sorted = l.filter((note) => !query || `${note.title} ${note.content}`.toLocaleLowerCase().includes(query));
     if (sort === "updated")
       sorted.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
     else if (sort === "created")
       sorted.sort((a, b) => b.created_at.localeCompare(a.created_at));
     else sorted.sort((a, b) => a.title.localeCompare(b.title));
     return sorted;
-  }, [view, notes, archived, trashed, searchQuery, sort, quickFilter]);
+  }, [view, notes, archived, trashed, searchQuery, sort, quickFilter, collectionQuery]);
 
   useEffect(() => {
     if (view.kind === "search" && view.query && view.query !== searchQuery) {
@@ -154,20 +157,20 @@ export function ViewTab({ view, title }: ViewTabProps) {
     );
 
   if (view.kind === "tasks") {
-    return <TasksView />;
+    return <TasksView compact={compact} />;
   }
 
   return (
     <div className="note-list">
       <div className="list-header">
-        <span style={{ display: "flex", alignItems: "center" }}>{icon}</span>
-        <h2>
+        {!compact && <span style={{ display: "flex", alignItems: "center" }}>{icon}</span>}
+        {(!compact || view.kind === "category" || view.kind === "tag" || view.kind === "search") && <h2>
           {view.kind === "search"
             ? `Search: ${view.query}`
             : view.kind === "category" || view.kind === "tag"
             ? sub ?? title
             : title}
-        </h2>
+        </h2>}
         <span className="count">
           {list.length} {list.length === 1 ? "note" : "notes"}
         </span>
@@ -237,6 +240,8 @@ export function ViewTab({ view, title }: ViewTabProps) {
         </div>
       </div>
 
+      {compact && <label className="workspace-note-search"><Search size={14} /><input aria-label={`Search ${title}`} value={collectionQuery} onChange={(event) => setCollectionQuery(event.target.value)} placeholder="Search notes…" /></label>}
+
       {view.kind === "all" && (
         <div className="view-filters" style={{ padding: "6px 18px", gap: 5 }}>
           <button
@@ -296,7 +301,7 @@ export function ViewTab({ view, title }: ViewTabProps) {
 
       {view.kind === "trash" ? (
         <div className="notes-grid">
-          {trashed.map((n) => (
+          {list.map((n) => (
             <div key={n.id} className="note-card" style={{ cursor: "default" }}>
               <div className="card-title">
                 <span>{n.title || "Untitled"}</span>
@@ -332,22 +337,21 @@ export function ViewTab({ view, title }: ViewTabProps) {
               </div>
             </div>
           ))}
-          {trashed.length === 0 && (
+          {list.length === 0 && (
             <div className="empty-state">
               <div className="empty-icon">
                 <Trash2 size={24} />
               </div>
-              <h3>Trash is empty</h3>
+              <h3>{trashed.length ? "No matching notes" : "Trash is empty"}</h3>
               <p>
-                Deleted notes land here until you restore or permanently delete
-                them.
+                {trashed.length ? "Try a different search." : "Deleted notes land here until you restore or permanently delete them."}
               </p>
             </div>
           )}
         </div>
       ) : view.kind === "archived" ? (
         <NoteList
-          notes={archived}
+          notes={list}
           emptyTitle="No archived notes"
           emptyMessage="Archive notes you want to keep but hide from your main list."
           layout={layout}

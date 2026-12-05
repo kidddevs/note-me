@@ -1,5 +1,39 @@
 import type { Book, Chapter } from "./types";
-import { chapterGroup as groupForKind, chapterKindLabel } from "./chapterKinds";
+import { chapterGroup as groupForKind, chapterIsHalfTitlePage, chapterIsTitlePage, chapterKindLabel } from "./chapterKinds";
+
+export type ReaderSection =
+  | { id: string; kind: "chapter"; chapter: Chapter }
+  | { id: string; kind: "title" }
+  | { id: string; kind: "contents" }
+  | { id: string; kind: "matter"; matter: BookMatterSection };
+
+/** One reader order for the editor map, page plan and every export format. */
+export function bookReaderSections(book: Book, chapters: Chapter[], includeContents = true): ReaderSection[] {
+  const ordered = orderBookChapters(chapters);
+  const title = ordered.find((chapter) => chapterIsTitlePage(chapter.chapter_kind));
+  const halves = ordered.filter((chapter) => chapterIsHalfTitlePage(chapter.chapter_kind));
+  const prefix: ReaderSection[] = halves.map((chapter) => ({ id: `chapter:${chapter.id}`, kind: "chapter", chapter }));
+  prefix.push(title ? { id: `chapter:${title.id}`, kind: "chapter", chapter: title } : { id: "matter:title-page", kind: "title" });
+  const used = new Set([...halves.map((chapter) => chapter.id), title?.id]);
+  const front: ReaderSection[] = frontMatterSections(book, chapters).map((matter) => ({ id: `matter:${matter.key}`, kind: "matter", matter }));
+  const rest = ordered.filter((chapter) => !used.has(chapter.id));
+  const marker = rest.findIndex(isContentsChapter);
+  const body: ReaderSection[] = rest.filter((chapter) => !isContentsChapter(chapter)).map((chapter) => ({ id: `chapter:${chapter.id}`, kind: "chapter", chapter }));
+  const back: ReaderSection[] = backMatterSections(book, chapters).map((matter) => ({ id: `matter:${matter.key}`, kind: "matter", matter }));
+  const sections = [...prefix, ...front, ...body, ...back];
+  if (!includeContents || !buildBookToc(book, chapters).length) return sections;
+  let placement = "section";
+  try { placement = JSON.parse(book.layout_json || "{}").contents?.placement ?? "section"; } catch { /* Old manuscripts use the default placement. */ }
+  let index: number;
+  if (placement === "after-title") index = prefix.length;
+  else if (placement === "section" && marker >= 0) index = prefix.length + front.length + rest.slice(0, marker).filter((chapter) => !isContentsChapter(chapter)).length;
+  else {
+    const firstMain = sections.findIndex((section) => section.kind === "chapter" && groupForKind(section.chapter.chapter_kind) !== "front" || section.kind === "matter" && section.matter.group === "back");
+    index = firstMain < 0 ? sections.length : firstMain;
+  }
+  sections.splice(index, 0, { id: "contents", kind: "contents" });
+  return sections;
+}
 
 export type TocEntrySource = "section" | "heading" | "matter";
 
@@ -199,35 +233,21 @@ export function buildBookToc(book: Book, chapters: Chapter[], options: { include
   const depth = Math.max(0, Math.min(6, book.toc_depth ?? 3));
   const includeExcludedHeadings = options.includeExcludedHeadings ?? false;
 
-  if (book.toc_include_front_matter !== false) {
-    for (const section of frontMatterSections(book, chapters)) {
-      addSectionEntries(entries, { ...section, id: matterAnchorId(section.key), matterKey: section.key }, depth, "matter", includeExcludedHeadings);
-    }
-  }
-
   let chapterNumber = 0;
-  for (const chapter of orderBookChapters(chapters)) {
-    if (isContentsChapter(chapter)) continue;
-    if (chapter.chapter_kind === "chapter") chapterNumber += 1;
-    if (chapter.toc_include === false) continue;
-    addSectionEntries(
-      entries,
-      {
-        id: sectionAnchorId(chapter.id),
-        title: chapterLabel(chapter, chapterNumber),
-        content: chapter.content,
-        chapterId: chapter.id,
+  for (const section of bookReaderSections(book, chapters, false)) {
+    if (section.kind === "chapter") {
+      const chapter = section.chapter;
+      if (chapter.chapter_kind === "chapter") chapterNumber += 1;
+      if (chapter.toc_include === false) continue;
+      addSectionEntries(entries, {
+        id: sectionAnchorId(chapter.id), title: chapterLabel(chapter, chapterNumber),
+        content: chapter.content, chapterId: chapter.id,
         headingExclusions: chapter.toc_heading_exclusions,
-      },
-      depth,
-      "section",
-      includeExcludedHeadings,
-    );
-  }
-
-  if (book.toc_include_back_matter !== false) {
-    for (const section of backMatterSections(book, chapters)) {
-      addSectionEntries(entries, { ...section, id: matterAnchorId(section.key), matterKey: section.key }, depth, "matter", includeExcludedHeadings);
+      }, depth, "section", includeExcludedHeadings);
+    } else if (section.kind === "matter") {
+      const matter = section.matter;
+      if (matter.group === "front" ? book.toc_include_front_matter === false : book.toc_include_back_matter === false) continue;
+      addSectionEntries(entries, { ...matter, id: matterAnchorId(matter.key), matterKey: matter.key }, depth, "matter", includeExcludedHeadings);
     }
   }
 

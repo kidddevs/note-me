@@ -346,7 +346,7 @@ test("page map follows the export opening sequence and supplies a synthetic titl
     chapter(3, "Masthead", "The issue credits.", "masthead"),
   ];
   const authoredPlan = buildBookFlatPlan(book(), chapters);
-  assert.deepEqual(authoredPlan.sections.slice(0, 4).map((section) => section.label), ["Title matter", "Contents", "Masthead", "The Arrival"]);
+  assert.deepEqual(authoredPlan.sections.slice(0, 4).map((section) => section.label), ["Title matter", "Masthead", "Contents", "The Arrival"]);
 
   const syntheticChapters = [chapter(4, "The Arrival", "The first story section.")];
   const syntheticPlan = buildBookFlatPlan(book(), syntheticChapters);

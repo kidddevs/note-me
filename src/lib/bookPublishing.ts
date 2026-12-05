@@ -24,8 +24,10 @@ import {
   addMarkdownHeadingAnchors,
   backMatterSections,
   buildBookToc,
+  bookReaderSections,
   frontMatterSections,
   headingAnchorId,
+  extractMarkdownHeadings,
   isContentsChapter,
   matterAnchorId,
   orderBookChapters,
@@ -34,6 +36,9 @@ import {
 } from "./bookToc";
 import { coverCss, coverPageHtml } from "./bookCover";
 import { fontCss } from "./fontFamilies";
+import { bookPagePlan } from "./bookPagination";
+import { contentsPageReference } from "./bookContents";
+import { readBookPaginationMeasurement } from "./bookPaginationMeasure";
 import { docxFontPackage, embeddedFontFaceCss, fontMimeType, type EmbeddedFont } from "./fontEmbedding";
 
 export { FONT_OPTIONS, fontCss, normalizeFontFamily } from "./fontFamilies";
@@ -566,13 +571,13 @@ export function imageFrameAspectRatio(presentation: ImagePresentation): number |
   return presentation.sourceWidth && presentation.sourceHeight ? presentation.sourceWidth / presentation.sourceHeight : undefined;
 }
 
-function publishingPresentationStyles(presentation: RichPresentation | ImagePresentation, freeLayout: boolean, options: { alwaysWidth?: boolean; maxWidth?: boolean; alignMargins?: boolean } = {}) {
+function publishingPresentationStyles(presentation: RichPresentation | ImagePresentation, freeLayout: boolean, options: { alwaysWidth?: boolean; maxWidth?: boolean; alignMargins?: boolean; minimumHeight?: boolean } = {}) {
   const width = presentation.bleed ? 100 : presentation.width;
   const styles: string[] = [];
   if (freeLayout) {
     const left = presentation.bleed ? 0 : richPresentationLeft(presentation);
     styles.push(`position:absolute`, `top:${presentation.y ?? 0}cqw`, `left:${left}%`, `width:${width}%`, "max-width:none", "margin:0");
-    if (presentation.height !== undefined) styles.push(`height:${presentation.height}cqw`);
+    if (presentation.height !== undefined && !options.minimumHeight) styles.push(`height:${presentation.height}cqw`);
     if (presentation.z !== undefined) styles.push(`z-index:${Math.round(presentation.z + 100)}`);
   } else {
     if (presentation.bleed) {
@@ -589,6 +594,7 @@ function publishingPresentationStyles(presentation: RichPresentation | ImagePres
       styles.push("margin-left:0", "margin-right:auto");
     }
   }
+  if (options.minimumHeight && presentation.height !== undefined) styles.push(`min-height:${presentation.height}cqw`);
   return styles;
 }
 
@@ -1045,7 +1051,7 @@ export function markdownToHtml(markdown: string, anchorPrefix?: string, typograp
   ].filter(Boolean).join(" ");
   const styledAttributes = (presentation: RichPresentation, style?: BookTextStyle) => {
     return styleAttribute([
-      ...publishingPresentationStyles(presentation, freeLayout, { alignMargins: true }),
+      ...publishingPresentationStyles(presentation, freeLayout, { alignMargins: true, minimumHeight: true }),
       ...(style ? [paginationStyleDeclarations(style)] : []),
     ]);
   };
@@ -1361,6 +1367,20 @@ function canvasLayoutComment(presentation: RichPresentation) {
 }
 
 export const EMPTY_CANVAS_PARAGRAPH = "\u200B";
+
+/** Replace one editing frame and hand multi-paragraph pastes to their new frames. */
+export function canvasTextEdit(content: string, block: CanvasBlock, value: string, cursor: number) {
+  const clean = value.replace(/\u200B/g, "") || EMPTY_CANVAS_PARAGRAPH;
+  const replacement = `${block.editPrefix}${clean}${block.editSuffix}`;
+  const parsed = canvasBlocks(replacement);
+  const offset = block.editPrefix.length + Math.max(0, Math.min(clean.length, cursor));
+  const target = parsed.find((candidate) => candidate.end >= offset) ?? parsed[parsed.length - 1];
+  return {
+    content: content.slice(0, block.start) + replacement + content.slice(block.end),
+    split: parsed.length > 1,
+    focus: target ? { start: block.start + target.start, cursor: plainTextContent(replacement.slice(target.start + target.editPrefix.length, Math.max(target.start + target.editPrefix.length, offset))).length } : null,
+  };
+}
 export const CANVAS_SOFT_BREAK = "\u2028";
 export const CANVAS_FREE_LAYOUT_MARKER = "<!-- note-me:free-layout -->";
 const CANVAS_FREE_LAYOUT_PATTERN = /<!--\s*note-me:free-layout\s*-->/gi;
@@ -1612,7 +1632,12 @@ function tocEntriesText(book: Book, chapters: Chapter[]) {
 function tocEntriesHtml(book: Book, chapters: Chapter[]) {
   const entries = buildBookToc(book, chapters);
   if (entries.length === 0) return "";
-  return `<nav data-pagination-role="contents" data-pagination-section="contents" class="book-toc" aria-label="${escapeHtml(tocTitle(book))}"><h2>${escapeHtml(tocTitle(book))}</h2><ol>${entries.map((entry) => `<li style="--toc-indent: ${Math.max(0, entry.level - 1)}"><a href="#${entry.id}">${escapeHtml(entry.label)}</a></li>`).join("")}</ol></nav>`;
+  const showPages = layoutForBook(book).contents.pageNumbers;
+  const plan = bookPagePlan(book, chapters);
+  const measured = readBookPaginationMeasurement(book, chapters);
+  const references = entries.map((entry) => showPages ? contentsPageReference(entry, plan, measured?.sections) : null);
+  const estimated = references.some((reference) => reference?.source === "estimate");
+  return `<nav class="book-toc" aria-label="${escapeHtml(tocTitle(book))}"><h2>${escapeHtml(tocTitle(book))}</h2><ol>${entries.map((entry, index) => `<li style="--toc-indent: ${Math.max(0, entry.level - 1)}"><a href="#${entry.id}"><span>${escapeHtml(entry.label)}</span>${references[index] ? `<span class="toc-page-reference" data-reference-source="${references[index]!.source}">${escapeHtml(references[index]!.label)}</span>` : ""}</a></li>`).join("")}</ol>${estimated ? '<p class="toc-page-reference-note">Page references are planning estimates. Re-measure the browser proof after layout changes.</p>' : ""}</nav>`;
 }
 
 function chapterNumberFor(chapters: Chapter[], index: number) {
@@ -1632,17 +1657,14 @@ export function bookMarkdown(book: Book, chapters: Chapter[]) {
     "",
   ].join("\n");
   const orderedChapters = orderBookChapters(chapters);
-  const chaptersMarkdown = orderedChapters.filter((chapter) => !isContentsChapter(chapter)).map((chapter) => {
-    const displayLabel = chapterHeading(chapter, orderedChapters.indexOf(chapter), orderedChapters);
-    return `<a id="${sectionAnchorId(chapter.id)}"></a>\n# ${displayLabel}\n\n${addMarkdownHeadingAnchors(chapter.content.replace(/\u200B/g, "").replace(/<!--\s*note-me:free-layout\s*-->/gi, "").trim(), sectionAnchorId(chapter.id))}\n`;
-  }).join("\n");
-  const front = frontMatterSections(book, chapters);
-  const back = backMatterSections(book, chapters);
-  const frontMarkdown = front.map((section) => `<a id="${matterAnchorId(section.key)}"></a>\n## ${section.title}\n\n${addMarkdownHeadingAnchors(section.content.replace(/\u200B/g, "").replace(/<!--\s*note-me:free-layout\s*-->/gi, "").trim(), matterAnchorId(section.key))}\n`).join("\n");
-  const backMarkdown = back.map((section) => `<a id="${matterAnchorId(section.key)}"></a>\n## ${section.title}\n\n${addMarkdownHeadingAnchors(section.content.replace(/\u200B/g, "").replace(/<!--\s*note-me:free-layout\s*-->/gi, "").trim(), matterAnchorId(section.key))}\n`).join("\n");
-  return [frontMatter, tocEntriesMarkdown(book, chapters), frontMarkdown, chaptersMarkdown, backMarkdown]
-    .filter(Boolean)
-    .join("\n");
+  const sections = bookReaderSections(book, chapters).map((section) => {
+    if (section.kind === "contents") return tocEntriesMarkdown(book, chapters);
+    if (section.kind === "title") return `# ${book.title}\n\n${[book.subtitle, book.author].filter(Boolean).join("\n\n")}`;
+    if (section.kind === "matter") return `<a id="${matterAnchorId(section.matter.key)}"></a>\n## ${section.matter.title}\n\n${addMarkdownHeadingAnchors(section.matter.content.trim(), matterAnchorId(section.matter.key))}\n`;
+    const chapter = section.chapter;
+    return `<a id="${sectionAnchorId(chapter.id)}"></a>\n# ${chapterHeading(chapter, orderedChapters.indexOf(chapter), orderedChapters)}\n\n${addMarkdownHeadingAnchors(chapter.content.replace(/\u200B/g, "").replace(/<!--\s*note-me:free-layout\s*-->/gi, "").trim(), sectionAnchorId(chapter.id))}\n`;
+  });
+  return [frontMatter, ...sections].filter(Boolean).join("\n\n");
 }
 
 function sectionPageStyle(layout: BookLayout) {
@@ -1668,54 +1690,43 @@ export function bookHtml(book: Book, chapters: Chapter[], options: BookPublishin
   const pageRules = sectionPageRules(book, orderedChapters, chapterLayouts);
   const subtitle = book.subtitle ? `<p class="subtitle">${escapeHtml(book.subtitle)}</p>` : "";
   const author = book.author ? `<p class="author">${escapeHtml(book.author)}</p>` : "";
-  const halfTitleChapters = orderedChapters.filter((chapter) => chapterIsHalfTitlePage(chapter.chapter_kind));
   const titlePageChapter = orderedChapters.find((chapter) => chapterIsTitlePage(chapter.chapter_kind));
-  const openingPageIds = new Set([...halfTitleChapters.map((chapter) => chapter.id), ...(titlePageChapter ? [titlePageChapter.id] : [])]);
-  const contentChapters = orderedChapters.filter((chapter) => !openingPageIds.has(chapter.id) && !isContentsChapter(chapter));
   const explicitBlackInk = layout.typography.paragraph.color.toLocaleLowerCase() === "#000000";
   const bodyInk = explicitBlackInk ? "#000000" : "#24211e";
   const footerInk = explicitBlackInk ? "#000000" : "#6f6259";
+  const plan = bookPagePlan(book, chapters);
+  const folios = new Map(plan.sections.map((section) => [section.id, section.numbering?.first ?? null]));
   const titlePageHtml = titlePageChapter
      ? (() => {
          const titleLayout = chapterLayouts.get(titlePageChapter.id) ?? layout;
-         return `<section id="${sectionAnchorId(titlePageChapter.id)}" data-pagination-section="chapter:${titlePageChapter.id}" data-pagination-role="title" class="title-page book-page-${titlePageChapter.id}" style="${sectionPageStyle(titleLayout)}">${bookChromeHtml(book, titleLayout, layoutSectionKey("opening", titlePageChapter.id), titlePageChapter.title || "Title page", "opening", 0)}${manuscriptTitleHtml(titlePageChapter.title || book.title || "Untitled manuscript", titleLayout, 1)}${renderMarkdown(titlePageChapter.content, sectionAnchorId(titlePageChapter.id), titleLayout)}</section>`;
+         return `<section id="${sectionAnchorId(titlePageChapter.id)}" data-pagination-section="chapter:${titlePageChapter.id}" data-pagination-role="title" class="title-page book-page-${titlePageChapter.id}" style="${sectionPageStyle(titleLayout)}">${bookChromeHtml(book, titleLayout, layoutSectionKey("opening", titlePageChapter.id), titlePageChapter.title || "Title page", "opening", 0, folios.get(`chapter:${titlePageChapter.id}`))}${manuscriptTitleHtml(titlePageChapter.title || book.title || "Untitled manuscript", titleLayout, 1)}${renderMarkdown(titlePageChapter.content, sectionAnchorId(titlePageChapter.id), titleLayout)}</section>`;
        })()
-    : `<section data-pagination-section="matter:title-page" data-pagination-role="title" class="title-page">${bookChromeHtml(book, layout, layoutSectionKey("opening"), "Title page", "opening", 0)}${manuscriptTitleHtml(book.title || "Untitled manuscript", layout, 1)}${subtitle}${author}</section>`;
-  const halfTitleHtml = halfTitleChapters.map((chapter) => {
-    const halfLayout = chapterLayouts.get(chapter.id) ?? layout;
-    const positionY = sectionTitlePositionY(chapter.layout_json) ?? DEFAULT_HALF_TITLE_POSITION_Y;
-    return `<section id="${sectionAnchorId(chapter.id)}" data-pagination-section="chapter:${chapter.id}" data-pagination-role="title" class="title-page half-title-page book-page-${chapter.id}" style="${sectionPageStyle(halfLayout)}"><div class="half-title-placement" style="margin-top:${positionY}cqw">${manuscriptTitleHtml(chapter.title || book.title || "Untitled manuscript", halfLayout, 1)}</div></section>`;
-  }).join("\n");
-  const frontMatterHtml = frontMatterSections(book, chapters).map((section, index) => `
-    <section id="${matterAnchorId(section.key)}" data-pagination-section="matter:${section.key}" data-pagination-role="matter" class="book-matter page-break">
-       ${bookChromeHtml(book, layout, "opening", section.title, "opening", index)}
-        <h2 class="book-heading-1">${escapeHtml(section.title)}</h2>
-        ${renderMarkdown(section.content, matterAnchorId(section.key))}
-     </section>`).join("\n");
-  const backMatterHtml = backMatterSections(book, chapters).map((section, index) => `
-    <section id="${matterAnchorId(section.key)}" data-pagination-section="matter:${section.key}" data-pagination-role="matter" class="book-matter page-break">
-       ${bookChromeHtml(book, layout, "closing", section.title, "closing", index)}
-        <h2 class="book-heading-1">${escapeHtml(section.title)}</h2>
-        ${renderMarkdown(section.content, matterAnchorId(section.key))}
-     </section>`).join("\n");
-  const chaptersHtml = contentChapters.map((chapter, index) => {
-    const orderedIndex = orderedChapters.indexOf(chapter);
+    : `<section data-pagination-section="matter:title-page" data-pagination-role="title" class="title-page">${bookChromeHtml(book, layout, layoutSectionKey("opening"), "Title page", "opening", 0, folios.get("matter:title-page"))}${manuscriptTitleHtml(book.title || "Untitled manuscript", layout, 1)}${subtitle}${author}</section>`;
+  const interior = bookReaderSections(book, chapters).map((section) => {
+    if (section.kind === "title" || section.kind === "chapter" && section.chapter.id === titlePageChapter?.id) return titlePageHtml;
+    if (section.kind === "contents") {
+      const contents = tocEntriesHtml(book, chapters);
+      return contents ? `<section data-pagination-section="contents" data-pagination-role="contents" class="page-break">${bookChromeHtml(book, layout, "contents", tocTitle(book), "contents", 0, folios.get(section.id))}${contents}</section>` : "";
+    }
+    if (section.kind === "matter") {
+      const matter = section.matter;
+      const band = matter.group === "front" ? "opening" : "closing";
+      return `<section id="${matterAnchorId(matter.key)}" data-pagination-section="${section.id}" data-pagination-role="matter" class="book-matter page-break">${bookChromeHtml(book, layout, band, matter.title, band, 0, folios.get(section.id))}<h2 class="book-heading-1">${escapeHtml(matter.title)}</h2>${renderMarkdown(matter.content, matterAnchorId(matter.key))}</section>`;
+    }
+    const chapter = section.chapter;
+    const chapterLayout = chapterLayouts.get(chapter.id) ?? layout;
+    if (chapterIsHalfTitlePage(chapter.chapter_kind)) {
+      const y = sectionTitlePositionY(chapter.layout_json) ?? DEFAULT_HALF_TITLE_POSITION_Y;
+      return `<section id="${sectionAnchorId(chapter.id)}" data-pagination-section="${section.id}" data-pagination-role="title" class="title-page half-title-page book-page-${chapter.id}" style="${sectionPageStyle(chapterLayout)}"><div class="half-title-placement" style="margin-top:${y}cqw">${manuscriptTitleHtml(chapter.title || book.title, chapterLayout, 1)}</div></section>`;
+    }
+    const index = orderedChapters.indexOf(chapter);
     const band = chapterPageBand(chapter);
-    const libraryLabel = chapterTitleHeading(chapter, orderedIndex, orderedChapters);
+    const label = chapterTitleHeading(chapter, index, orderedChapters);
     const customOpening = hasStyledChapterOpening(chapter.content);
     const opener = chapterOpenerForPublishing(chapter.layout_json);
-    const showKicker = !customOpening && !opener?.enabled && band === "story" && chapterHasDistinctTitle(chapter, orderedIndex, orderedChapters);
-    const chapterLayout = chapterLayouts.get(chapter.id) ?? layout;
-    return `
-     <section id="${sectionAnchorId(chapter.id)}" data-pagination-section="chapter:${chapter.id}" data-pagination-role="chapter" data-page-composition="${chapterLayout.pageComposition}" class="${band === "story" ? "chapter" : "book-matter"}${chapterLayout.pageComposition === "opening-spread" ? " opening-spread" : ""} book-page-${chapter.id} ${index ? "page-break" : ""}" style="${sectionPageStyle(chapterLayout)}">
-        ${bookChromeHtml(book, chapterLayout, layoutSectionKey(band, chapter.id), libraryLabel, band, chapterBandOrdinal(orderedChapters, orderedIndex))}
-        ${showKicker ? `<p class="chapter-kicker">${chapterDisplayLabel(chapter, orderedIndex, orderedChapters)}</p>` : ""}
-        ${customOpening ? "" : opener?.enabled ? chapterOpenerHtml(chapter, orderedIndex, orderedChapters, chapterLayout, opener) : manuscriptTitleHtml(libraryLabel, chapterLayout)}
-         ${renderMarkdown(chapter.content, sectionAnchorId(chapter.id), chapterLayout)}
-      </section>`;
+    const showKicker = !customOpening && !opener?.enabled && band === "story" && chapterHasDistinctTitle(chapter, index, orderedChapters);
+    return `<section id="${sectionAnchorId(chapter.id)}" data-pagination-section="${section.id}" data-pagination-role="chapter" data-page-composition="${chapterLayout.pageComposition}" class="${band === "story" ? "chapter" : "book-matter"}${chapterLayout.pageComposition === "opening-spread" ? " opening-spread" : ""} book-page-${chapter.id} page-break" style="${sectionPageStyle(chapterLayout)}">${bookChromeHtml(book, chapterLayout, layoutSectionKey(band, chapter.id), label, band, 0, folios.get(section.id))}${showKicker ? `<p class="chapter-kicker">${chapterDisplayLabel(chapter, index, orderedChapters)}</p>` : ""}${customOpening ? "" : opener?.enabled ? chapterOpenerHtml(chapter, index, orderedChapters, chapterLayout, opener) : manuscriptTitleHtml(label, chapterLayout)}${renderMarkdown(chapter.content, sectionAnchorId(chapter.id), chapterLayout)}</section>`;
   }).join("\n");
-  const contentsHtml = tocEntriesHtml(book, chapters);
-  const contentsWithChrome = contentsHtml ? `${bookChromeHtml(book, layout, "contents", tocTitle(book), "contents", 0)}${contentsHtml}` : "";
   const embeddedFontsCss = embeddedFontFaceCss(options.embeddedFonts ?? [], (font) => `data:${fontMimeType(font.format)};base64,${bytesToBase64(font.bytes)}`);
   const paginationCss = [
     paginationBoundaryCss(),
@@ -1735,30 +1746,21 @@ ${embeddedFontsCss}
  .title-page { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; text-align: center; }
 .half-title-page { container-type: inline-size; min-height: 100vh; margin: 0; justify-content: flex-start; break-after: page; page-break-after: always; }
 h1 { margin: 0; font-size: 2.6em; line-height: 1.05; } .subtitle { margin: 1.3em 0 0; font-size: 1.15em; } .author { margin-top: 5em; font-size: .9em; text-transform: uppercase; letter-spacing: .16em; }
- .chapter, .book-matter { max-width: 100%; } .chapter-kicker { color: ${explicitBlackInk ? "#000000" : "#8b6a43"}; font-size: .7em; letter-spacing: .18em; text-align: center; text-transform: uppercase; } .chapter-opener { margin-bottom: 2.3em; } .chapter-opener-center { text-align: center; } .chapter-opener-label { margin: 0 0 .7em; color: ${explicitBlackInk ? "#000000" : "#8b6a43"}; font-size: .7em; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; } .chapter-opener-ornament { margin-top: .7em; color: ${explicitBlackInk ? "#000000" : "#8b6a43"}; font-size: 1.25em; text-align: center; } h2 { margin: .45em 0 1.6em; font-size: 1.8em; } p { margin: 0 0 ${book.paragraph_spacing}em; text-align: justify; } img { display: block; max-width: 100%; height: auto; margin: 1.4em auto; } blockquote { margin: 1.4em 2em; font-style: italic; color: ${bodyInk}; } .scene-break { margin: 1.8em 0; text-align: center; letter-spacing: .08em; color: ${bodyInk}; } .book-toc li { margin: .35em 0; margin-left: calc(var(--toc-indent) * 1.2em); list-style: none; } .book-chrome { margin: 0 0 2em; font-size: .68em; letter-spacing: .08em; text-transform: uppercase; color: ${bodyInk}; } .book-chrome-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1em; min-height: 1.4em; } .book-chrome-row span:nth-child(2) { text-align: center; } .book-chrome-row span:last-child { text-align: right; } .book-chrome-row.footer { margin-top: .7em; color: ${footerInk}; }
+ .chapter, .book-matter { max-width: 100%; } .chapter-kicker { color: ${explicitBlackInk ? "#000000" : "#8b6a43"}; font-size: .7em; letter-spacing: .18em; text-align: center; text-transform: uppercase; } .chapter-opener { margin-bottom: 2.3em; } .chapter-opener-center { text-align: center; } .chapter-opener-label { margin: 0 0 .7em; color: ${explicitBlackInk ? "#000000" : "#8b6a43"}; font-size: .7em; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; } .chapter-opener-ornament { margin-top: .7em; color: ${explicitBlackInk ? "#000000" : "#8b6a43"}; font-size: 1.25em; text-align: center; } h2 { margin: .45em 0 1.6em; font-size: 1.8em; } p { margin: 0 0 ${book.paragraph_spacing}em; text-align: justify; } img { display: block; max-width: 100%; height: auto; margin: 1.4em auto; } blockquote { margin: 1.4em 2em; font-style: italic; color: ${bodyInk}; } .scene-break { margin: 1.8em 0; text-align: center; letter-spacing: .08em; color: ${bodyInk}; } .book-toc a{display:flex;align-items:baseline;gap:1em;text-decoration:none;color:inherit}.book-toc a>span:first-child{flex:1;min-width:0}.toc-page-reference{min-width:5ch;text-align:right;font-variant-numeric:tabular-nums}.toc-page-reference-note{font-size:.7em;text-align:left;color:inherit}.book-toc li { margin: .35em 0; margin-left: calc(var(--toc-indent) * 1.2em); list-style: none; } .book-chrome { margin: 0 0 2em; font-size: .68em; letter-spacing: .08em; text-transform: uppercase; color: ${bodyInk}; } .book-chrome-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1em; min-height: 1.4em; } .book-chrome-row span:nth-child(2) { text-align: center; } .book-chrome-row span:last-child { text-align: right; } .book-chrome-row.footer { margin-top: .7em; color: ${footerInk}; }
 </style></head><body>
 ${coverPage}
-${halfTitleHtml}
-${titlePageHtml}
- ${contentsWithChrome}
-${frontMatterHtml}
-${chaptersHtml}
-${backMatterHtml}
+${interior}
 </body></html>`;
 }
 
 export function bookText(book: Book, chapters: Chapter[]) {
-  const orderedChapters = orderBookChapters(chapters);
-  return [
-    book.title,
-    book.subtitle,
-    book.author,
-    "",
-    ...tocEntriesText(book, chapters),
-    ...frontMatterSections(book, chapters).flatMap((section) => [section.title, "", plainTextContent(section.content), ""]),
-    ...orderedChapters.filter((chapter) => !isContentsChapter(chapter)).flatMap((chapter) => [chapterHeading(chapter, orderedChapters.indexOf(chapter), orderedChapters), "", plainTextContent(chapter.content), ""]),
-    ...backMatterSections(book, chapters).flatMap((section) => [section.title, "", plainTextContent(section.content), ""]),
-  ].filter((line, index, all) => !(line === "" && all[index - 1] === "")).join("\n");
+  const ordered = orderBookChapters(chapters);
+  return bookReaderSections(book, chapters).flatMap((section) => {
+    if (section.kind === "contents") return tocEntriesText(book, chapters);
+    if (section.kind === "title") return [book.title, book.subtitle, book.author, ""];
+    if (section.kind === "matter") return [section.matter.title, "", plainTextContent(section.matter.content), ""];
+    return [chapterHeading(section.chapter, ordered.indexOf(section.chapter), ordered), "", plainTextContent(section.chapter.content), ""];
+  }).filter((line, index, all) => !(line === "" && all[index - 1] === "")).join("\n");
 }
 
 function docxXml(value: string) {
@@ -1896,10 +1898,10 @@ function docxTextParagraph(line: string, layout: BookLayout) {
   return `<w:p><w:pPr><w:pStyle w:val="${styleId}"/></w:pPr>${docxStyledRuns(text, layout.typography[role], layout)}</w:p>`;
 }
 
-function docxChromeXml(book: Book, layout: BookLayout, kind: "header" | "footer") {
+function docxChromeXml(book: Book, layout: BookLayout, kind: "header" | "footer", sectionName = "") {
   const pageMarker = docxPageMarker(layout);
   const chrome = kind === "header" ? layout.header : layout.footer;
-  const values = [chrome.left, chrome.center, chrome.right].map((value) => layoutTokenText(value, book, "", layout.pageNumbering.enabled ? pageMarker : "", layout.publication));
+  const values = [chrome.left, chrome.center, chrome.right].map((value) => layoutTokenText(value, book, sectionName, layout.pageNumbering.enabled ? pageMarker : "", layout.publication));
   if (kind === "footer" && layout.pageNumbering.enabled && !layout.footer[layout.pageNumbering.placement].includes("{{page}}")) {
     const placementIndex = layout.pageNumbering.placement === "left" ? 0 : layout.pageNumbering.placement === "center" ? 1 : 2;
     values[placementIndex] = [values[placementIndex], pageMarker].filter(Boolean).join(" · ");
@@ -2056,64 +2058,73 @@ export async function bookDocx(book: Book, chapters: Chapter[], options: BookPub
   const pageSize = pageSizes[book.trim_size] ?? pageSizes["6x9"];
   const toc = buildBookToc(book, chapters);
   const paragraphAfter = Math.max(0, Math.round(layout.typography.paragraph.fontSize * book.paragraph_spacing * 20));
-  const tocParagraphs = toc.length ? [
-    `<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:pageBreakBefore/></w:pPr><w:r><w:t>${docxXml(tocTitle(book))}</w:t></w:r></w:p>`,
-    ...toc.map((entry) => `<w:p><w:pPr><w:ind w:left="${Math.max(0, entry.level - 1) * 360}"/></w:pPr><w:r><w:t>${docxXml(entry.label)}</w:t></w:r></w:p>`),
-  ] : [];
-  const halfTitleChapters = orderedChapters.filter((chapter) => chapterIsHalfTitlePage(chapter.chapter_kind));
-  const titlePageChapter = orderedChapters.find((chapter) => chapterIsTitlePage(chapter.chapter_kind));
-  const openingPageIds = new Set([...halfTitleChapters.map((chapter) => chapter.id), ...(titlePageChapter ? [titlePageChapter.id] : [])]);
-  const halfTitleParagraphs = halfTitleChapters.map((chapter, index) => {
-    const positionY = sectionTitlePositionY(chapter.layout_json) ?? DEFAULT_HALF_TITLE_POSITION_Y;
-    const before = index ? "<w:pageBreakBefore/>" : "";
-    const spacingBefore = Math.round(positionY * 8640 / 100);
-    return `<w:p><w:pPr><w:pStyle w:val="Title"/><w:jc w:val="center"/><w:spacing w:before="${spacingBefore}"/>${before}</w:pPr>${docxTitleRuns(chapter.title || book.title)}</w:p>`;
-  });
-  const titleParagraphs = titlePageChapter
-    ? [
-        `<w:p><w:pPr><w:pStyle w:val="Title"/>${halfTitleChapters.length ? "<w:pageBreakBefore/>" : ""}</w:pPr>${docxTitleRuns(titlePageChapter.title || book.title)}</w:p>`,
-          ...docxContentParagraphs(titlePageChapter.content, assets, layout),
-      ]
-    : [
-        `<w:p><w:pPr><w:pStyle w:val="Title"/>${halfTitleChapters.length ? "<w:pageBreakBefore/>" : ""}</w:pPr>${docxTitleRuns(book.title)}</w:p>`,
-        ...(book.subtitle ? [`<w:p><w:r><w:t>${docxXml(book.subtitle)}</w:t></w:r></w:p>`] : []),
-        ...(book.author ? [`<w:p><w:r><w:t>${docxXml(book.author)}</w:t></w:r></w:p>`] : []),
-      ];
-  const paragraphs = [
-    ...halfTitleParagraphs,
-    ...titleParagraphs,
-    ...tocParagraphs,
-    ...frontMatterSections(book, chapters).flatMap((section) => [
-      `<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:pageBreakBefore/></w:pPr><w:r><w:t>${docxXml(section.title)}</w:t></w:r></w:p>`,
-        ...docxContentParagraphs(section.content, assets, layout),
-    ]),
-     ...orderedChapters.filter((chapter) => !openingPageIds.has(chapter.id) && !isContentsChapter(chapter)).flatMap((chapter) => [
-       (() => {
-         const index = orderedChapters.indexOf(chapter);
-         const pageBreak = "<w:pageBreakBefore/>";
-         return `<w:p><w:pPr><w:pStyle w:val="Title"/>${pageBreak}</w:pPr>${docxTitleRuns(chapterHeading(chapter, index, orderedChapters))}</w:p>`;
-       })(),
-         ...docxContentParagraphs(chapter.content, assets, layout),
-    ]),
-    ...backMatterSections(book, chapters).flatMap((section) => [
-      `<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:pageBreakBefore/></w:pPr><w:r><w:t>${docxXml(section.title)}</w:t></w:r></w:p>`,
-         ...docxContentParagraphs(section.content, assets, layout),
-    ]),
-  ].join("");
-  const pageFormat = layout.pageNumbering.style === "roman-lower" ? "lowerRoman" : layout.pageNumbering.style === "roman-upper" ? "upperRoman" : "decimal";
-  const pageNumberType = layout.pageNumbering.enabled ? `<w:pgNumType w:fmt="${pageFormat}" w:start="${layout.pageNumbering.start}"/>` : "";
-  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${paragraphs}<w:sectPr><w:headerReference w:type="default" r:id="rId2"/><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="${pageSize.width}" w:h="${pageSize.height}"/><w:pgMar w:top="${Math.round(layout.pageMargins.top * 1440)}" w:right="${Math.round(layout.pageMargins.right * 1440)}" w:bottom="${Math.round(layout.pageMargins.bottom * 1440)}" w:left="${Math.round(layout.pageMargins.left * 1440)}"/>${pageNumberType}</w:sectPr></w:body></w:document>`;
+  const plan = bookPagePlan(book, chapters);
+  const sections = bookReaderSections(book, chapters);
+  const sectionFiles: Record<string, Uint8Array> = {};
+  const sectionRelationships: string[] = [];
+  const sectionContentTypes: string[] = [];
+  let bookmarkId = 0;
+  const bookmarkName = (id: string) => `nm_${id.replace(/[^a-zA-Z0-9_]/g, "_")}`.slice(0, 40);
+  const bookmark = (id: string) => { const index = ++bookmarkId; return `<w:bookmarkStart w:id="${index}" w:name="${bookmarkName(id)}"/><w:bookmarkEnd w:id="${index}"/>`; };
+  const contentParagraphs = (source: string, prefix: string, page: BookLayout) => {
+    const headings = extractMarkdownHeadings(source, prefix);
+    let index = 0;
+    return docxContentParagraphs(source, assets, page).map((xml) => {
+      if (/<w:pStyle w:val="Heading[1-6]"\/>/.test(xml) && headings[index]) return xml.replace('</w:pPr>', `</w:pPr>${bookmark(headings[index++].id)}`);
+      return xml;
+    });
+  };
+  const paragraphs = sections.map((section, index) => {
+    const chapter = section.kind === "chapter" ? section.chapter : undefined;
+    const page = chapter ? layoutForChapter(book, chapter) : layout;
+    const numbering = plan.sections.find((item) => item.id === section.id)?.numbering;
+    const enabled = numbering?.start !== null && numbering?.start !== undefined;
+    const chromeLayout: BookLayout = { ...page, pageNumbering: { ...page.pageNumbering, enabled, style: numbering?.rule.style ?? page.pageNumbering.style, customFormat: numbering?.rule.customFormat ?? page.pageNumbering.customFormat } };
+    const number = index + 1;
+    const headerId = index === 0 ? "rId2" : `rIdHeader${number}`;
+    const footerId = index === 0 ? "rId3" : `rIdFooter${number}`;
+    const label = chapter ? chapterHeading(chapter, orderedChapters.indexOf(chapter), orderedChapters) : section.kind === "contents" ? tocTitle(book) : section.kind === "matter" ? section.matter.title : book.title;
+    sectionFiles[`word/header${number}.xml`] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${docxChromeXml(book, chromeLayout, "header", label)}</w:hdr>`);
+    sectionFiles[`word/footer${number}.xml`] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${docxChromeXml(book, chromeLayout, "footer", label)}</w:ftr>`);
+    if (index > 0) {
+      sectionRelationships.push(`<Relationship Id="${headerId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header${number}.xml"/><Relationship Id="${footerId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer${number}.xml"/>`);
+      sectionContentTypes.push(`<Override PartName="/word/header${number}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer${number}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>`);
+    }
+    let body: string;
+    if (section.kind === "contents") {
+      const width = pageSize.width - Math.round((page.pageMargins.left + page.pageMargins.right) * 1440);
+      body = `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>${docxXml(tocTitle(book))}</w:t></w:r></w:p>` + toc.map((entry) => {
+        const reference = layout.contents.pageNumbers ? contentsPageReference(entry, plan) : null;
+        return `<w:p><w:pPr><w:ind w:left="${Math.max(0, entry.level - 1) * 360}"/><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${width}"/></w:tabs></w:pPr><w:hyperlink w:anchor="${bookmarkName(entry.id)}" w:history="1"><w:r><w:t>${docxXml(entry.label)}</w:t></w:r></w:hyperlink>${reference ? `<w:r><w:tab/></w:r><w:fldSimple w:instr=" PAGEREF ${bookmarkName(entry.id)} \\h "><w:r><w:t>${docxXml(reference?.label ?? "")}</w:t></w:r></w:fldSimple>` : ""}</w:p>`;
+      }).join("");
+    } else if (section.kind === "title") {
+      body = `<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>${docxTitleRuns(book.title)}</w:p>` + [book.subtitle, book.author].filter(Boolean).map((value) => `<w:p><w:r><w:t>${docxXml(value)}</w:t></w:r></w:p>`).join("");
+    } else {
+      const source = section.kind === "chapter" ? section.chapter.content : section.matter.content;
+      const anchor = section.kind === "chapter" ? sectionAnchorId(section.chapter.id) : matterAnchorId(section.matter.key);
+      const titleProperties = chapter?.chapter_kind === "half_title" ? `<w:spacing w:before="${Math.round(((sectionTitlePositionY(chapter.layout_json) ?? DEFAULT_HALF_TITLE_POSITION_Y) / 100) * pageSize.width)}"/>` : "";
+      body = `<w:p><w:pPr><w:pStyle w:val="${chapter ? "Title" : "Heading1"}"/>${titleProperties}</w:pPr>${bookmark(anchor)}${docxTitleRuns(label)}</w:p>`;
+      if (chapter?.chapter_kind !== "half_title") body += contentParagraphs(source, anchor, page).join("");
+    }
+    const format = numbering?.rule.style === "roman-lower" ? "lowerRoman" : numbering?.rule.style === "roman-upper" ? "upperRoman" : "decimal";
+    const pageNumberType = `<w:pgNumType w:fmt="${format}"${numbering?.restart ? ` w:start="${numbering.counterStart}"` : ""}/>`;
+    const properties = `<w:sectPr><w:headerReference w:type="default" r:id="${headerId}"/><w:footerReference w:type="default" r:id="${footerId}"/><w:type w:val="nextPage"/><w:pgSz w:w="${pageSize.width}" w:h="${pageSize.height}"/><w:pgMar w:top="${Math.round(page.pageMargins.top * 1440)}" w:right="${Math.round(page.pageMargins.right * 1440)}" w:bottom="${Math.round(page.pageMargins.bottom * 1440)}" w:left="${Math.round(page.pageMargins.left * 1440)}"/>${pageNumberType}</w:sectPr>`;
+    return body + (index === sections.length - 1 ? properties : `<w:p><w:pPr>${properties}</w:pPr></w:p>`);
+  }).join("");
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${paragraphs}</w:body></w:document>`;
   const captionStyle: BookTextStyle = { ...layout.typography.heading3, fontSize: Math.max(8, layout.typography.heading3.fontSize - 2), fontWeight: 400, fontStyle: "italic", textAlign: "left" };
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr>${docxStyleXml("NormalDefaults", "Normal defaults", layout.typography.paragraph).match(/<w:rPr>([\s\S]*)<\/w:rPr>/)?.[1] ?? ""}</w:rPr></w:rPrDefault></w:docDefaults>${docxStyleXml("Normal", "Normal", layout.typography.paragraph, paragraphAfter)}${docxStyleXml("Title", "Title", titleStyleForLayout(layout), 0, "Normal", layout.accentColor)}${([1, 2, 3, 4, 5, 6] as const).map((level) => docxStyleXml(`Heading${level}`, `heading ${level}`, layout.typography[`heading${level}`], paragraphAfter, "Normal")).join("")}${docxStyleXml("Quote", "Quote", layout.typography.quote, paragraphAfter, "Normal")}${docxStyleXml("Caption", "Caption", captionStyle, 40, "Normal")}</w:styles>`;
   const fontPackage = docxFontPackage(embeddedFonts);
   return zipSync({
-     "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Default Extension="svg" ContentType="image/svg+xml"/>${fontPackage?.contentTypeDefaults ?? ""}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>${fontPackage?.contentTypeOverride ?? ""}</Types>`),
+     "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Default Extension="svg" ContentType="image/svg+xml"/>${fontPackage?.contentTypeDefaults ?? ""}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>${fontPackage?.contentTypeOverride ?? ""}${sectionContentTypes.join("")}<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>`),
     "_rels/.rels": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`),
-    "word/_rels/document.xml.rels": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>${fontPackage?.documentRelationship ?? ""}${assets.relationships.join("")}</Relationships>`),
+    "word/_rels/document.xml.rels": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>${fontPackage?.documentRelationship ?? ""}${assets.relationships.join("")}${sectionRelationships.join("")}<Relationship Id="rIdSettings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>`),
     "word/document.xml": strToU8(documentXml),
     "word/styles.xml": strToU8(stylesXml),
     "word/header1.xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${docxChromeXml(book, layout, "header")}</w:hdr>`),
     "word/footer1.xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${docxChromeXml(book, layout, "footer")}</w:ftr>`),
+    ...sectionFiles,
+    "word/settings.xml": strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:updateFields w:val="true"/></w:settings>'),
     ...assets.media,
     ...(fontPackage ? { "word/fontTable.xml": strToU8(fontPackage.fontTableXml), "word/_rels/fontTable.xml.rels": strToU8(fontPackage.fontTableRelationshipsXml), ...fontPackage.files } : {}),
   });
@@ -2144,6 +2155,7 @@ export async function bookEpub(book: Book, chapters: Chapter[], options: BookPub
   const bookId = `noteme-book-${book.id}`;
   const layout = layoutForBook(book);
   const coverPage = layout.cover.enabled ? await embedBundledCoverImages(coverPageHtml(book, layout)) : "";
+  const epubChrome = (manuscript: Book, page: BookLayout, key: string, label: string, band: PageBand, ordinal: number) => bookChromeHtml(manuscript, page, key, label, band, ordinal, null);
   const orderedChapters = orderBookChapters(chapters);
   const chapterLayouts = new Map(orderedChapters.map((chapter) => [chapter.id, layoutForChapter(book, chapter)]));
   const renderMarkdown = (value: string, prefix?: string, pageLayout: BookLayout = layout) => wrapFreeLayoutHtml(value, markdownToHtml(value, prefix, pageLayout.typography, pageLayout.paragraphStyles), book.trim_size);
@@ -2192,12 +2204,12 @@ export async function bookEpub(book: Book, chapters: Chapter[], options: BookPub
   });
   if (titlePageChapter) {
      const titleLayout = chapterLayouts.get(titlePageChapter.id) ?? layout;
-     addSection("title-page", titlePageChapter.title || book.title || "Untitled manuscript", `<section id="${sectionAnchorId(titlePageChapter.id)}" class="title-page">${bookChromeHtml(book, titleLayout, layoutSectionKey("opening", titlePageChapter.id), titlePageChapter.title || "Title page", "opening", 0)}${manuscriptTitleHtml(titlePageChapter.title || book.title || "Untitled manuscript", titleLayout, 1)}${renderMarkdown(titlePageChapter.content, sectionAnchorId(titlePageChapter.id), titleLayout)}</section>`, titleLayout);
+     addSection("title-page", titlePageChapter.title || book.title || "Untitled manuscript", `<section id="${sectionAnchorId(titlePageChapter.id)}" class="title-page">${epubChrome(book, titleLayout, layoutSectionKey("opening", titlePageChapter.id), titlePageChapter.title || "Title page", "opening", 0)}${manuscriptTitleHtml(titlePageChapter.title || book.title || "Untitled manuscript", titleLayout, 1)}${renderMarkdown(titlePageChapter.content, sectionAnchorId(titlePageChapter.id), titleLayout)}</section>`, titleLayout);
   } else {
-    addSection("title-page", book.title || "Untitled manuscript", `<section class="title-page">${bookChromeHtml(book, layout, layoutSectionKey("opening"), "Title page", "opening", 0)}${manuscriptTitleHtml(book.title || "Untitled manuscript", layout, 1)}${book.subtitle ? `<p class="book-paragraph">${escapeHtml(book.subtitle)}</p>` : ""}${book.author ? `<p class="book-paragraph">${escapeHtml(book.author)}</p>` : ""}</section>`);
+    addSection("title-page", book.title || "Untitled manuscript", `<section class="title-page">${epubChrome(book, layout, layoutSectionKey("opening"), "Title page", "opening", 0)}${manuscriptTitleHtml(book.title || "Untitled manuscript", layout, 1)}${book.subtitle ? `<p class="book-paragraph">${escapeHtml(book.subtitle)}</p>` : ""}${book.author ? `<p class="book-paragraph">${escapeHtml(book.author)}</p>` : ""}</section>`);
   }
   const front = frontMatterSections(book, chapters);
-   if (front.length) addSection("front-matter", "Front matter", `<section class="matter">${front.map((section, index) => `<section id="${matterAnchorId(section.key)}">${bookChromeHtml(book, layout, "opening", section.title, "opening", index)}<h1 class="book-heading-1">${escapeHtml(section.title)}</h1>${renderMarkdown(section.content, matterAnchorId(section.key))}</section>`).join("")}</section>`);
+   if (front.length) addSection("front-matter", "Front matter", `<section class="matter">${front.map((section, index) => `<section id="${matterAnchorId(section.key)}">${epubChrome(book, layout, "opening", section.title, "opening", index)}<h1 class="book-heading-1">${escapeHtml(section.title)}</h1>${renderMarkdown(section.content, matterAnchorId(section.key))}</section>`).join("")}</section>`);
   orderedChapters.filter((chapter) => !openingPageIds.has(chapter.id) && !isContentsChapter(chapter)).forEach((chapter) => {
     const index = orderedChapters.indexOf(chapter);
     const id = `chapter-${chapter.id}`;
@@ -2207,12 +2219,13 @@ export async function bookEpub(book: Book, chapters: Chapter[], options: BookPub
     const opener = chapterOpenerForPublishing(chapter.layout_json);
     const showKicker = !customOpening && !opener?.enabled && band === "story" && chapterHasDistinctTitle(chapter, index, orderedChapters);
     const chapterLayout = chapterLayouts.get(chapter.id) ?? layout;
-     addSection(id, label, `<section id="${sectionAnchorId(chapter.id)}" data-page-composition="${chapterLayout.pageComposition}" class="${chapterLayout.pageComposition === "opening-spread" ? "opening-spread" : ""}">${bookChromeHtml(book, chapterLayout, layoutSectionKey(band, chapter.id), label, band, chapterBandOrdinal(orderedChapters, index))}${showKicker ? `<p>${escapeHtml(chapterDisplayLabel(chapter, index, orderedChapters))}</p>` : ""}${customOpening ? "" : opener?.enabled ? chapterOpenerHtml(chapter, index, orderedChapters, chapterLayout, opener) : manuscriptTitleHtml(label, chapterLayout, 1)}${renderMarkdown(chapter.content, sectionAnchorId(chapter.id), chapterLayout)}</section>`, chapterLayout);
+     addSection(id, label, `<section id="${sectionAnchorId(chapter.id)}" data-page-composition="${chapterLayout.pageComposition}" class="${chapterLayout.pageComposition === "opening-spread" ? "opening-spread" : ""}">${epubChrome(book, chapterLayout, layoutSectionKey(band, chapter.id), label, band, chapterBandOrdinal(orderedChapters, index))}${showKicker ? `<p>${escapeHtml(chapterDisplayLabel(chapter, index, orderedChapters))}</p>` : ""}${customOpening ? "" : opener?.enabled ? chapterOpenerHtml(chapter, index, orderedChapters, chapterLayout, opener) : manuscriptTitleHtml(label, chapterLayout, 1)}${renderMarkdown(chapter.content, sectionAnchorId(chapter.id), chapterLayout)}</section>`, chapterLayout);
   });
   const back = backMatterSections(book, chapters);
-   if (back.length) addSection("back-matter", "Back matter", `<section class="matter">${back.map((section, index) => `<section id="${matterAnchorId(section.key)}">${bookChromeHtml(book, layout, "closing", section.title, "closing", index)}<h1 class="book-heading-1">${escapeHtml(section.title)}</h1>${renderMarkdown(section.content, matterAnchorId(section.key))}</section>`).join("")}</section>`);
+   if (back.length) addSection("back-matter", "Back matter", `<section class="matter">${back.map((section, index) => `<section id="${matterAnchorId(section.key)}">${epubChrome(book, layout, "closing", section.title, "closing", index)}<h1 class="book-heading-1">${escapeHtml(section.title)}</h1>${renderMarkdown(section.content, matterAnchorId(section.key))}</section>`).join("")}</section>`);
   const toc = buildBookToc(book, chapters);
   const tocHref = (entry: TocEntry) => {
+    if (halfTitleChapters.some((chapter) => chapter.id === entry.chapterId)) return `half-title-${entry.chapterId}.xhtml#${entry.id}`;
     if (titlePageChapter && entry.chapterId === titlePageChapter.id) return `title-page.xhtml#${entry.id}`;
     if (entry.chapterId !== undefined) return `chapter-${entry.chapterId}.xhtml#${entry.id}`;
     return `${entry.matterKey && front.some((section) => section.key === entry.matterKey) ? "front-matter" : "back-matter"}.xhtml#${entry.id}`;
@@ -2221,6 +2234,16 @@ export async function bookEpub(book: Book, chapters: Chapter[], options: BookPub
   const navItems = toc.length > 0
     ? toc.map((entry) => `<li style="--toc-indent: ${Math.max(0, entry.level - 1)}"><a href="${tocHref(entry)}">${escapeHtml(entry.label)}</a></li>`).join("")
     : '<li><a href="title-page.xhtml">Start reading</a></li>';
+  if (toc.length) addSection("contents", tocTitle(book), `<nav class="book-toc"><h1>${escapeHtml(tocTitle(book))}</h1><ol>${navItems}</ol></nav>`);
+  const readingIds = bookReaderSections(book, chapters).map((section) => {
+    if (section.kind === "contents") return "contents";
+    if (section.kind === "title") return "title-page";
+    if (section.kind === "matter") return section.matter.group === "front" ? "front-matter" : "back-matter";
+    return chapterIsHalfTitlePage(section.chapter.chapter_kind) ? `half-title-${section.chapter.id}` : section.chapter.id === titlePageChapter?.id ? "title-page" : `chapter-${section.chapter.id}`;
+  });
+  const rank = new Map<string, number>([["cover", -1]]);
+  readingIds.forEach((id, index) => { if (!rank.has(id)) rank.set(id, index); });
+  spine.sort((left, right) => (rank.get(/idref="([^"]+)"/.exec(left)?.[1] ?? "") ?? 99999) - (rank.get(/idref="([^"]+)"/.exec(right)?.[1] ?? "") ?? 99999));
   const modified = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
   const opf = `<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" unique-identifier="book-id" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="book-id">${bookId}</dc:identifier><dc:title>${escapeHtml(book.title || "Untitled manuscript")}</dc:title><dc:creator>${escapeHtml(book.author || "Unknown author")}</dc:creator><dc:language>en</dc:language>${book.genre ? `<dc:subject>${escapeHtml(book.genre)}</dc:subject>` : ""}${book.description ? `<dc:description>${escapeHtml(book.description)}</dc:description>` : ""}<meta property="dcterms:modified">${modified}</meta></metadata><manifest><item id="nav" properties="nav" href="nav.xhtml" media-type="application/xhtml+xml"/>${manifest.join("")}</manifest><spine>${spine.join("")}</spine></package>`;
   const nav = `<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>${escapeHtml(book.title)}</title></head><body><nav epub:type="toc"><h1>${escapeHtml(tocTitle(book))}</h1><ol>${navItems}</ol></nav></body></html>`;
@@ -2435,8 +2458,8 @@ export function wrapFreeLayoutHtml(content: string, html: string, trimSize = "6x
   return chapterUsesFreeLayout(content) ? `<div class="book-free-layout" style="aspect-ratio:${freeLayoutAspectRatio(trimSize)}">${html}</div>` : html;
 }
 
-export function bookChromeValues(book: Book, layout: BookLayout, key: string, section: string, band: PageBand, ordinal: number) {
-  const page = pageNumberForSection(layout, key, band, ordinal);
+export function bookChromeValues(book: Book, layout: BookLayout, key: string, section: string, band: PageBand, ordinal: number, folio?: string | null) {
+  const page = folio === undefined ? pageNumberForSection(layout, key, band, ordinal) : folio;
   const resolve = (value: string) => layoutTokenText(value, book, section, page ?? "", layout.publication);
   const header = [layout.header.left, layout.header.center, layout.header.right].map(resolve);
   const footer = [layout.footer.left, layout.footer.center, layout.footer.right].map(resolve);
@@ -2447,8 +2470,8 @@ export function bookChromeValues(book: Book, layout: BookLayout, key: string, se
   return { page, header, footer };
 }
 
-export function bookChromeHtml(book: Book, layout: BookLayout, key: string, section: string, band: PageBand, ordinal: number) {
-  const values = bookChromeValues(book, layout, key, section, band, ordinal);
+export function bookChromeHtml(book: Book, layout: BookLayout, key: string, section: string, band: PageBand, ordinal: number, folio?: string | null) {
+  const values = bookChromeValues(book, layout, key, section, band, ordinal, folio);
   const row = (name: string, slots: string[]) => slots.some(Boolean) ? `<div class="book-chrome-row ${name}">${slots.map((slot) => `<span>${escapeHtml(slot)}</span>`).join("")}</div>` : "";
   const markup = `${row("header", values.header)}${row("footer", values.footer)}`;
   return markup ? `<div class="book-chrome">${markup}</div>` : "";

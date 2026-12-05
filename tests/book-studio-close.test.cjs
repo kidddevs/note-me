@@ -1,6 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { registerBookStudioCloseTask, createBookStudioCloseHandler, hasBookStudioCloseWork } = require("./.compiled/src/lib/bookStudioClose.js");
+const { registerBookStudioCloseTask, createBookStudioCloseHandler, hasBookStudioCloseWork, flushBookStudioDrafts } = require("./.compiled/src/lib/bookStudioClose.js");
+const { noteSaves } = require("./.compiled/src/lib/noteSaves.js");
 const { queueChapterWorkflowWrite } = require("./.compiled/src/lib/bookWorkflowWrites.js");
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
@@ -79,4 +80,19 @@ test("submitted plans remain protected with no Studio surface mounted", async ()
   assert.equal(hasBookStudioCloseWork(), true); assert.equal(window.state.destroyed, 0);
   planning.resolve(); await plan; await closing;
   assert.equal(window.state.destroyed, 1); assert.equal(hasBookStudioCloseWork(), false);
+});
+
+test("contents handoff drains changed manuscript drafts without touching Notes", async () => {
+  const originalFlush = noteSaves.flushAll;
+  let dirty = true, writes = 0;
+  noteSaves.flushAll = async () => { throw new Error("Notes must not be flushed by a manuscript tool"); };
+  const dispose = registerBookStudioCloseTask({ hasChanges: () => dirty, save: async () => { writes++; if (writes === 2) dirty = false; } });
+  try { await flushBookStudioDrafts(); assert.equal(writes, 2); }
+  finally { dispose(); noteSaves.flushAll = originalFlush; }
+});
+
+test("contents handoff propagates a failed draft save for retry", async () => {
+  const dispose = registerBookStudioCloseTask({ hasChanges: () => true, save: async () => { throw new Error("Draft unavailable"); } });
+  try { await assert.rejects(flushBookStudioDrafts(), /Draft unavailable/); }
+  finally { dispose(); }
 });

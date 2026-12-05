@@ -1,7 +1,33 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { studioBounds, rotatedStudioBounds, alignStudioRects, distributeStudioRects } = require("./.compiled/src/lib/studioGeometry.js");
+const { studioBounds, rotatedStudioBounds, alignStudioRects, distributeStudioRects, resizePageFrame } = require("./.compiled/src/lib/studioGeometry.js");
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.00001, `${actual} != ${expected}`);
+
+test("page frame corners keep the opposite edge anchored without scaling typography", () => {
+  const frame = { x: 10, y: 20, width: 80, height: 40, fontSize: 16 };
+  for (const corner of ["nw", "ne", "sw", "se"]) {
+    const next = resizePageFrame(frame, corner, 10, 5);
+    assert.equal(next.fontSize, 16);
+    if (corner.includes("w")) close(next.x + next.width, 90);
+    else assert.equal(next.x, 10);
+    if (corner.includes("n")) close(next.y + next.height, 60);
+    else assert.equal(next.y, 20);
+  }
+  assert.deepEqual(frame, { x: 10, y: 20, width: 80, height: 40, fontSize: 16 });
+});
+
+test("page frame resizing clamps to the page and preserves anchors when snapping", () => {
+  const frame = { x: 10.13, y: 20.23, width: 80.17, height: 40.19 };
+  const nw = resizePageFrame(frame, "nw", 999, 999);
+  close(nw.width, 20); close(nw.height, 4);
+  close(nw.x + nw.width, frame.x + frame.width);
+  close(nw.y + nw.height, frame.y + frame.height);
+  const se = resizePageFrame(frame, "se", 999, 999);
+  close(se.x + se.width, 100); close(se.height, 400);
+  const edge = resizePageFrame(frame, "e", -12.21, 30, false);
+  close(edge.width, 67.96); close(edge.height, frame.height);
+  assert.equal(resizePageFrame(frame, "se", NaN, 0), frame);
+});
 
 test("page and cover rectangles share alignment without changing size or the other axis", () => {
   const rects = [{ id: "image", x: 30, y: 40, width: 20, height: 15 }, { id: "text", x: 70, y: 10, width: 30, height: 25 }];

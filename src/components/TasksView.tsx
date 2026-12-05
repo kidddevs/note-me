@@ -6,7 +6,7 @@ import { playTaskCheck } from "../lib/sounds";
 
 type Filter = "all" | "open" | "done";
 
-export function TasksView() {
+export function TasksView({ compact = false }: { compact?: boolean }) {
   const tasks = useNotes((s) => s.tasks);
   const toggleTask = useNotes((s) => s.toggleTask);
   const [filter, setFilter] = useState<Filter>("open");
@@ -35,10 +35,10 @@ export function TasksView() {
   return (
     <div className="note-list">
       <div className="list-header">
-        <span style={{ display: "flex", alignItems: "center" }}>
+        {!compact && <span style={{ display: "flex", alignItems: "center" }}>
           <ListChecks size={15} color="var(--indigo)" />
-        </span>
-        <h2>Tasks</h2>
+        </span>}
+        {!compact && <h2>Tasks</h2>}
         <span className="count">
           {openCount} open · {doneCount} done
         </span>

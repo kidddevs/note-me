@@ -46,8 +46,11 @@ import { fontAxisSummary, fontRequestKey, fontRequestLabel, fontWeightLabel, typ
 import { inspectPdfFontEmbedding, inspectPdfPageContent, inspectPdfPageSizes, inspectPdfProof, pdfPageParity, pdfPageSizeParity, type PdfFontEmbedding, type PdfPageContent, type PdfPageSize, type PdfProof } from "../lib/bookPdfProof";
 import { buildBookFlatPlan, inspectOpeningSpreadParity, type BookFlatPlanPage } from "../lib/bookPagination";
 import { readBookPaginationProof, saveBookPaginationProof, type BookPaginationProof } from "../lib/bookPaginationProof";
-import { measurePaginationContent, readBookPaginationMeasurement, saveBookPaginationMeasurement, type BookPaginationMeasurement, type BookPaginationMeasurementInput } from "../lib/bookPaginationMeasure";
-import { backMatterSections, buildBookToc, frontMatterSections, isContentsChapter, matterAnchorId, orderBookChapters, sectionAnchorId, type TocEntry } from "../lib/bookToc";
+import { readBookPaginationMeasurement, saveBookPaginationMeasurement, type BookPaginationMeasurement, type BookPaginationMeasurementInput } from "../lib/bookPaginationMeasure";
+import { prepareBookPrint, type PreparedBookPrint } from "../lib/bookPrintPagination";
+import { bookPagePlan } from "../lib/bookPagination";
+import { contentsPageReference } from "../lib/bookContents";
+import { bookReaderSections, buildBookToc, isContentsChapter, matterAnchorId, orderBookChapters, sectionAnchorId, type TocEntry } from "../lib/bookToc";
 import { chapterBandOrdinal, chapterDisplayLabel, chapterHasDistinctTitle, chapterPageBand, chapterTitleHeading, bookMarkdown, bookText, freeLayoutCss, isDocxImageSource, markdownToHtml, manuscriptTitleHtml, openingSpreadPaginationCss, paginationBoundaryCss, paginationBreakRule, parseImageLine, paragraphStylesCss, tocTitle, trimCssSize, TRIM_SIZES, wrapFreeLayoutHtml } from "../lib/bookPublishing";
 import { chapterIsHalfTitlePage, chapterIsTitlePage } from "../lib/chapterKinds";
 import { notify } from "../store/toast";
@@ -59,19 +62,23 @@ import {
 import { CoverArtwork } from "./BooksCoverStudio";
 import type { StudioScreen } from "./BooksStudio";
 
-function ContentsPreview({ book, entries, epub }: { book: Book; entries: TocEntry[]; epub: boolean }) {
+function ContentsPreview({ book, chapters, entries, epub }: { book: Book; chapters: Chapter[]; entries: TocEntry[]; epub: boolean }) {
+  const plan = bookPagePlan(book, chapters);
+  const measured = readBookPaginationMeasurement(book, chapters);
+  const showReferences = !epub && layoutForBook(book).contents.pageNumbers;
   return (
     <div className="books-preview-page books-preview-contents-page" style={manuscriptStyle(book)}>
       <h2 className="book-heading-1">{tocTitle(book)}</h2>
       {entries.length > 0 ? (
         <ol className="books-preview-contents-list">
           {entries.map((entry) => (
-            <li key={entry.id} style={{ marginInlineStart: Math.max(0, entry.level - 1) * 11 }}>{entry.label}</li>
+            <li key={entry.id} style={{ marginInlineStart: Math.max(0, entry.level - 1) * 11, display: "flex", gap: 16, justifyContent: "space-between" }}><span>{entry.label}</span>{showReferences && <span>{contentsPageReference(entry, plan, measured?.sections)?.label}</span>}</li>
           ))}
         </ol>
       ) : (
         <p>{epub ? "Start reading opens the title page in the ebook reader." : "Include sections in Outline to build the contents."}</p>
       )}
+      {showReferences && <p className="books-preview-note">{measured ? "Browser proof references" : "Estimated references · measure the print proof to resolve page numbers."} Word resolves its own page fields when opened.</p>}
     </div>
   );
 }
@@ -87,6 +94,7 @@ function InteriorPreview({ book, chapters, chapterId, format }: {
   if (!chapter) {
     return <div className="books-preview-empty-state"><BookOpen size={20} /><strong>Add a section to preview the interior.</strong></div>;
   }
+  if (isContentsChapter(chapter)) return <ContentsPreview book={book} chapters={chapters} entries={buildBookToc(book, chapters)} epub={format === "epub"} />;
   const band = chapterPageBand(chapter);
   const layout = format === "docx" ? layoutForBook(book) : layoutForChapter(book, chapter);
   const label = chapterTitleHeading(chapter, chapterIndex, chapters);
@@ -139,7 +147,7 @@ function FlatPlanPage({ page, emptyLabel, onOpenChapter }: { page: BookFlatPlanP
   }
   const { section } = page;
   return <div className={`books-flat-plan-page ${section.status} ${section.openingSpread ? "opening-spread" : ""}`}>
-    <header><span>Page {page.pageNumber}</span><small>{page.sectionPage} / {section.pageCount}</small></header>
+    <header><span>Page {page.pageNumber}</span><small>{page.folio ? `Folio ${page.folio}` : "Unnumbered"} · {page.sectionPage} / {section.pageCount}</small></header>
     <div className="books-flat-plan-page-copy">
       <span className="books-flat-plan-band">{section.openingSpread ? "Opening spread" : flatPlanBandLabel(section.band)}</span>
       <strong>{section.label}</strong>
@@ -280,6 +288,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   const [exportHistory, setExportHistory] = useState<BookExportHistoryEntry[]>([]);
   const [exportError, setExportError] = useState("");
   const [printCover, setPrintCover] = useState<{ book: Book; source: string } | null>(null);
+  const printJob = useRef<{ resolve: (prepared: PreparedBookPrint) => void; reject: (error: Error) => void } | null>(null);
   const [pdfProof, setPdfProof] = useState<SelectedPdfProof | null>(null);
   const [pdfProofError, setPdfProofError] = useState("");
   const [browserMeasurement, setBrowserMeasurement] = useState<BookPaginationMeasurement | null>(null);
@@ -294,6 +303,10 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
 
   useEffect(() => {
     setExportHistory(readBookExportHistory(book.id));
+  }, [book.id]);
+  useEffect(() => () => {
+    printJob.current?.reject(new Error("Print preparation was cancelled because Export studio closed."));
+    printJob.current = null;
   }, [book.id]);
 
   const selected = BOOK_OUTPUT_OPTIONS.find((option) => option.value === format)!;
@@ -508,7 +521,8 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
     setMeasuringBrowserProof(true);
   }, [format, measuringBrowserProof]);
 
-  const handleBrowserMeasured = useCallback((input: BookPaginationMeasurementInput) => {
+  const handleBrowserMeasured = useCallback((input: BookPaginationMeasurementInput, prepared?: PreparedBookPrint) => {
+    if (printJob.current && prepared) { const job = printJob.current; printJob.current = null; job.resolve(prepared); return; }
     if (input.sections.length === 0 || input.interiorPageCount < 1) {
       setMeasuringBrowserProof(false);
       setBrowserMeasureError("The browser did not return any measurable interior sections. Try the proof again after the manuscript finishes loading.");
@@ -521,6 +535,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
   }, [chapters, edition]);
 
   const handleBrowserMeasurementError = useCallback((message: string) => {
+    if (printJob.current) { printJob.current.reject(new Error(message)); printJob.current = null; }
     setMeasuringBrowserProof(false);
     setBrowserMeasureError(message);
   }, []);
@@ -542,7 +557,11 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
           if (!screenRef.current) return;
           flushSync(() => setPrintCover({ book, source }));
         }
-        await window.print();
+        const prepared = await new Promise<PreparedBookPrint>((resolve, reject) => { printJob.current = { resolve, reject }; setMeasuringBrowserProof(true); });
+        let cleanup: (() => void) | undefined;
+        try { cleanup = prepared.mount(); await window.print(); }
+        finally { cleanup?.(); setMeasuringBrowserProof(false); }
+        setBrowserMeasurement(saveBookPaginationMeasurement(edition, chapters, prepared.measurement));
         return;
       }
       const saved = await saveBookExport(edition, chapters, format, choices.embedFonts ? { embedFonts: true, fontAssets } : undefined);
@@ -553,6 +572,8 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
     } catch (error) {
       setExportError(error instanceof Error ? error.message : String(error));
     } finally {
+      printJob.current = null;
+      if (format === "print") setMeasuringBrowserProof(false);
       saving.current = false;
       setBusy(false);
     }
@@ -774,7 +795,7 @@ export function ExportScreen({ book, chapters, onNavigate, onOpenChapter }: {
             ) : mode === "flat-plan" ? (
               <FlatPlanPreview book={edition} chapters={chapters} onOpenChapter={onOpenChapter} verifiedPageCount={pdfProof?.interiorPageCount} browserMeasurement={browserMeasurement} onMeasureBrowserProof={startBrowserMeasurement} measuringBrowserProof={measuringBrowserProof} />
             ) : mode === "contents" ? (
-              <ContentsPreview book={edition} entries={toc} epub={format === "epub"} />
+              <ContentsPreview book={edition} chapters={chapters} entries={toc} epub={format === "epub"} />
             ) : (
               <>
                 {selectedChapterId !== null && <div className="books-preview-section-bar">
@@ -803,7 +824,7 @@ export const PrintBook = memo(function PrintBook({ book, chapters, toc, coverIma
   toc: TocEntry[];
   coverImage?: string;
   measure?: boolean;
-  onMeasured?: (measurement: BookPaginationMeasurementInput) => void;
+  onMeasured?: (measurement: BookPaginationMeasurementInput, prepared?: PreparedBookPrint) => void;
   onMeasureError?: (message: string) => void;
 }) {
   const layout = layoutForBook(book);
@@ -813,13 +834,8 @@ export const PrintBook = memo(function PrintBook({ book, chapters, toc, coverIma
   const measureContentRef = useRef<HTMLDivElement>(null);
   const orderedChapters = orderBookChapters(chapters);
   const chapterLayouts = new Map(orderedChapters.map((chapter) => [chapter.id, layoutForChapter(book, chapter)]));
-  const halfTitlePages = orderedChapters.filter((chapter) => chapterIsHalfTitlePage(chapter.chapter_kind));
   const titlePage = orderedChapters.find((chapter) => chapterIsTitlePage(chapter.chapter_kind));
   const titleLayout = titlePage ? chapterLayouts.get(titlePage.id) ?? layout : layout;
-  const front = frontMatterSections(book, chapters);
-  const openingPageIds = new Set([...halfTitlePages.map((chapter) => chapter.id), ...(titlePage ? [titlePage.id] : [])]);
-  const contentChapters = orderedChapters.filter((chapter) => !openingPageIds.has(chapter.id) && !isContentsChapter(chapter));
-  const back = backMatterSections(book, chapters);
   const flatPlan = useMemo(() => buildBookFlatPlan(book, chapters), [book, chapters]);
   const alignmentBlankBefore = useMemo(() => new Set(flatPlan.sections.filter((section) => section.alignmentBlankBefore && section.chapterId !== undefined).map((section) => section.chapterId)), [flatPlan]);
   const namedPageCss = orderedChapters.map((chapter) => {
@@ -869,15 +885,8 @@ export const PrintBook = memo(function PrintBook({ book, chapters, toc, coverIma
         if (document.fonts?.ready) await document.fonts.ready;
         await new Promise<void>((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())));
         if (cancelled) return;
-        const measured = measurePaginationContent(content);
-        const interiorPageCount = Math.max(0, ...measured.sections.map((section) => section.endPage));
-        if (measured.sections.length === 0 || interiorPageCount < 1) throw new Error("No interior page fragments were returned.");
-        onMeasured({
-          interiorPageCount,
-          includesCover: layout.cover.enabled,
-          includesContents: book.toc_enabled,
-          sections: measured.sections,
-        });
+        const prepared = await prepareBookPrint(content, book, chapters);
+        if (!cancelled) onMeasured(prepared.measurement, prepared);
       } catch (error) {
         if (!cancelled) onMeasureError?.(error instanceof Error ? error.message : String(error));
       }
@@ -905,35 +914,25 @@ export const PrintBook = memo(function PrintBook({ book, chapters, toc, coverIma
           {coverImage ? <img className="book-print-cover-image" src={coverImage} alt={`${book.title || "Manuscript"} cover spread`} style={{ width: `${coverMetricsForPrint.fullWidth}in` }} />
             : <CoverArtwork book={book} layout={layout} fit={false} />}
         </section>
-        {halfTitlePages.map((chapter) => {
-          const halfLayout = chapterLayouts.get(chapter.id) ?? layout;
-          const positionY = sectionTitlePositionY(chapter.layout_json) ?? DEFAULT_HALF_TITLE_POSITION_Y;
-          return <section key={chapter.id} id={sectionAnchorId(chapter.id)} data-pagination-section={`chapter:${chapter.id}`} data-pagination-role="title" className={`print-half-title-page book-page-${chapter.id}`} style={{ ...pageStyle(halfLayout), containerType: "inline-size" }}>
-            <div style={{ marginTop: `${positionY}cqw` }} dangerouslySetInnerHTML={{ __html: manuscriptTitleHtml(chapter.title || book.title, halfLayout, 1) }} />
-          </section>;
-        })}
-        {titlePage && alignmentBlankBefore.has(titlePage.id) && <section className="print-intentional-blank" data-pagination-blank="opening-spread" aria-hidden="true" style={pageStyle(titleLayout)} />}
-        <section id={titlePage ? sectionAnchorId(titlePage.id) : undefined} data-pagination-section={titlePage ? `chapter:${titlePage.id}` : "matter:title-page"} data-pagination-role="title" data-page-composition={titlePage ? titleLayout.pageComposition : undefined} className={`print-title-page ${titlePage ? `book-page-${titlePage.id}` : ""}${titlePage && titleLayout.pageComposition === "opening-spread" ? " opening-spread" : ""}`} style={pageStyle(titleLayout)}>
-          <BooksPageChrome book={book} layout={titleLayout} keyName={titlePage ? layoutSectionKey("opening", titlePage.id) : layoutSectionKey("opening")} section={titlePage?.title || "Title page"} band="opening" ordinal={0} />
-          <div dangerouslySetInnerHTML={{ __html: manuscriptTitleHtml(titlePage?.title || book.title, titleLayout, 1) }} />
-          {!titlePage && book.subtitle && <p className="print-subtitle">{book.subtitle}</p>}
-          {!titlePage && book.author && <p className="print-author">{book.author}</p>}
-          {titlePage && <div dangerouslySetInnerHTML={{ __html: renderContent(titlePage.content, sectionAnchorId(titlePage.id), titleLayout) }} />}
-        </section>
-        {toc.length > 0 && <section data-pagination-section="contents" data-pagination-role="contents" className="print-toc print-page-break" style={pageStyle(layout)}><BooksPageChrome book={book} layout={layout} keyName="contents" section={tocTitle(book)} band="contents" ordinal={0} /><h2 className="book-heading-2">{tocTitle(book)}</h2>{toc.map((entry) => <div key={entry.id} style={{ paddingLeft: `${Math.max(0, entry.level - 1) * 14}pt` }}>{entry.label}</div>)}</section>}
-        {front.map((section, index) => <section key={section.title} data-pagination-section={`matter:${section.key}`} data-pagination-role="matter" className="print-matter print-page-break" style={pageStyle(layout)}><BooksPageChrome book={book} layout={layout} keyName="opening" section={section.title} band="opening" ordinal={index} /><h2 className="book-heading-1">{section.title}</h2><div dangerouslySetInnerHTML={{ __html: renderContent(section.content, matterAnchorId(section.key)) }} /></section>)}
-        {contentChapters.map((chapter) => {
-          const index = orderedChapters.indexOf(chapter);
-          const band = chapterPageBand(chapter);
-          const label = chapterTitleHeading(chapter, index, orderedChapters);
-          const showKicker = band === "story" && chapterHasDistinctTitle(chapter, index, orderedChapters);
-          const chapterLayout = chapterLayouts.get(chapter.id) ?? layout;
-          return <Fragment key={chapter.id}>
-            {alignmentBlankBefore.has(chapter.id) && <section className="print-intentional-blank" data-pagination-blank="opening-spread" aria-hidden="true" style={pageStyle(chapterLayout)} />}
-            <section id={sectionAnchorId(chapter.id)} data-pagination-section={`chapter:${chapter.id}`} data-pagination-role="chapter" data-page-composition={chapterLayout.pageComposition} className={`${band === "story" ? "" : "print-matter "}print-page-break book-page-${chapter.id}${chapterLayout.pageComposition === "opening-spread" ? " opening-spread" : ""}`} style={pageStyle(chapterLayout)}><BooksPageChrome book={book} layout={chapterLayout} keyName={layoutSectionKey(band, chapter.id)} section={label} band={band} ordinal={chapterBandOrdinal(orderedChapters, index)} />{showKicker && <p className="print-chapter-kicker">{chapterDisplayLabel(chapter, index, orderedChapters)}</p>}<div dangerouslySetInnerHTML={{ __html: manuscriptTitleHtml(label, chapterLayout) }} /><div dangerouslySetInnerHTML={{ __html: renderContent(chapter.content, sectionAnchorId(chapter.id), chapterLayout) }} /></section>
+        {bookReaderSections(book, chapters).map((section) => {
+          const folio = flatPlan.sections.find((item) => item.id === section.id)?.numbering?.first ?? null;
+          if (section.kind === "contents") return <section key={section.id} data-pagination-section="contents" data-pagination-role="contents" className="print-toc print-page-break" style={pageStyle(layout)}><BooksPageChrome book={book} layout={layout} keyName="contents" section={tocTitle(book)} band="contents" ordinal={0} folio={folio} /><h2 className="book-heading-2">{tocTitle(book)}</h2>{toc.map((entry) => <div key={entry.id} data-toc-entry={entry.id} style={{ paddingLeft: `${Math.max(0, entry.level - 1) * 14}pt` }}><span data-toc-label>{entry.label}</span>{layout.contents.pageNumbers && <span data-toc-folio />}</div>)}</section>;
+          if (section.kind === "matter") {
+            const matter = section.matter, band = matter.group === "front" ? "opening" : "closing";
+            return <section key={section.id} id={matterAnchorId(matter.key)} data-pagination-section={section.id} data-pagination-role="matter" className="print-matter print-page-break" style={pageStyle(layout)}><BooksPageChrome book={book} layout={layout} keyName={band} section={matter.title} band={band} ordinal={0} folio={folio} /><h2 className="book-heading-1">{matter.title}</h2><div dangerouslySetInnerHTML={{ __html: renderContent(matter.content, matterAnchorId(matter.key)) }} /></section>;
+          }
+          if (section.kind === "title" || section.kind === "chapter" && section.chapter.id === titlePage?.id) return <Fragment key={section.id}>
+            {titlePage && alignmentBlankBefore.has(titlePage.id) && <section className="print-intentional-blank" data-pagination-blank="opening-spread" aria-hidden="true" style={pageStyle(titleLayout)} />}
+            <section id={titlePage ? sectionAnchorId(titlePage.id) : undefined} data-pagination-section={section.id} data-pagination-role="title" data-page-composition={titlePage ? titleLayout.pageComposition : undefined} className={`print-title-page ${titlePage ? `book-page-${titlePage.id}` : ""}${titlePage && titleLayout.pageComposition === "opening-spread" ? " opening-spread" : ""}`} style={pageStyle(titleLayout)}><BooksPageChrome book={book} layout={titleLayout} keyName={titlePage ? layoutSectionKey("opening", titlePage.id) : "opening"} section={titlePage?.title || "Title page"} band="opening" ordinal={0} folio={folio} /><div dangerouslySetInnerHTML={{ __html: manuscriptTitleHtml(titlePage?.title || book.title, titleLayout, 1) }} />{!titlePage && book.subtitle && <p className="print-subtitle">{book.subtitle}</p>}{!titlePage && book.author && <p className="print-author">{book.author}</p>}{titlePage && <div dangerouslySetInnerHTML={{ __html: renderContent(titlePage.content, sectionAnchorId(titlePage.id), titleLayout) }} />}</section>
           </Fragment>;
+          const chapter = section.chapter;
+          const index = orderedChapters.indexOf(chapter), band = chapterPageBand(chapter);
+          const chapterLayout = chapterLayouts.get(chapter.id) ?? layout;
+          const label = chapterTitleHeading(chapter, index, orderedChapters);
+          if (chapterIsHalfTitlePage(chapter.chapter_kind)) return <section key={section.id} id={sectionAnchorId(chapter.id)} data-pagination-section={section.id} data-pagination-role="title" className={`print-half-title-page book-page-${chapter.id}`} style={{ ...pageStyle(chapterLayout), containerType: "inline-size" }}><div style={{ marginTop: `${sectionTitlePositionY(chapter.layout_json) ?? DEFAULT_HALF_TITLE_POSITION_Y}cqw` }} dangerouslySetInnerHTML={{ __html: manuscriptTitleHtml(chapter.title || book.title, chapterLayout, 1) }} /></section>;
+          const showKicker = band === "story" && chapterHasDistinctTitle(chapter, index, orderedChapters);
+          return <Fragment key={section.id}>{alignmentBlankBefore.has(chapter.id) && <section className="print-intentional-blank" data-pagination-blank="opening-spread" aria-hidden="true" style={pageStyle(chapterLayout)} />}<section id={sectionAnchorId(chapter.id)} data-pagination-section={section.id} data-pagination-role="chapter" data-page-composition={chapterLayout.pageComposition} className={`${band === "story" ? "" : "print-matter "}print-page-break book-page-${chapter.id}${chapterLayout.pageComposition === "opening-spread" ? " opening-spread" : ""}`} style={pageStyle(chapterLayout)}><BooksPageChrome book={book} layout={chapterLayout} keyName={layoutSectionKey(band, chapter.id)} section={label} band={band} ordinal={0} folio={folio} />{showKicker && <p className="print-chapter-kicker">{chapterDisplayLabel(chapter, index, orderedChapters)}</p>}<div dangerouslySetInnerHTML={{ __html: manuscriptTitleHtml(label, chapterLayout) }} /><div dangerouslySetInnerHTML={{ __html: renderContent(chapter.content, sectionAnchorId(chapter.id), chapterLayout) }} /></section></Fragment>;
         })}
-        {back.map((section, index) => <section key={section.title} data-pagination-section={`matter:${section.key}`} data-pagination-role="matter" className="print-matter print-page-break" style={pageStyle(layout)}><BooksPageChrome book={book} layout={layout} keyName="closing" section={section.title} band="closing" ordinal={index} /><h2 className="book-heading-1">{section.title}</h2><div dangerouslySetInnerHTML={{ __html: renderContent(section.content, matterAnchorId(section.key)) }} /></section>)}
       </div>
     </div>,
     document.body,

@@ -13,7 +13,7 @@ const WORKSPACES: {
   { id: "books", title: "Books Studio", subtitle: "Long-form writing", Icon: BookOpen },
 ];
 
-export function WorkspaceSwitcher() {
+export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
   const mode = useWorkspace((state) => state.mode);
   const setMode = useWorkspace((state) => state.setMode);
   const [open, setOpen] = useState(false);
@@ -26,7 +26,8 @@ export function WorkspaceSwitcher() {
   const openMenu = () => {
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
-    setPosition({ top: rect.bottom + 6, left: rect.left, width: Math.max(232, rect.width) });
+    const width = Math.min(280, window.innerWidth - 16);
+    setPosition({ top: Math.min(rect.bottom + 6, window.innerHeight - 180), left: Math.max(8, Math.min(compact ? rect.right + 8 : rect.left, window.innerWidth - width - 8)), width });
     setOpen(true);
   };
 
@@ -83,7 +84,8 @@ export function WorkspaceSwitcher() {
       <button
         ref={buttonRef}
         type="button"
-        className={`workspace-switcher ${open ? "open" : ""}`}
+        className={`workspace-switcher ${compact ? "compact" : ""} ${open ? "open" : ""}`}
+        aria-label={`Switch workspace · ${current.title}`}
         aria-haspopup="menu"
         aria-expanded={open}
         title={`Switch workspace · ${current.title}`}

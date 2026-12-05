@@ -9,6 +9,7 @@ export interface BookPaginationSectionRange {
 
 export interface BookPaginationMeasurement {
   engine: "browser";
+  engineVersion: 2;
   interiorPageCount: number;
   includesCover: boolean;
   includesContents: boolean;
@@ -72,6 +73,7 @@ function validMeasurement(value: unknown): value is BookPaginationMeasurement {
   if (!value || typeof value !== "object") return false;
   const proof = value as Partial<BookPaginationMeasurement>;
   return proof.engine === "browser"
+    && proof.engineVersion === 2
     && typeof proof.interiorPageCount === "number"
     && Number.isInteger(proof.interiorPageCount)
     && proof.interiorPageCount > 0
@@ -118,6 +120,7 @@ export function measurePaginationContent(content: HTMLElement) {
   const pageWidth = Number.isFinite(computedColumnWidth) && computedColumnWidth > 0 ? computedColumnWidth : contentRect.width;
   const elements = Array.from(content.querySelectorAll<HTMLElement>("[data-pagination-section]"));
   const rectsById = elements.map((element) => [element.dataset.paginationSection ?? "", Array.from(element.getClientRects())] as [string, PaginationRectLike[]]);
+  for (const element of content.querySelectorAll<HTMLElement>('[id^="section-"], [id^="matter-"]')) rectsById.push([`toc:${element.id}`, Array.from(element.getClientRects())]);
   return {
     pageWidth,
     pageLeft: contentRect.left,
@@ -129,6 +132,7 @@ export function measurePaginationContent(content: HTMLElement) {
 export function saveBookPaginationMeasurement(book: Book, chapters: Chapter[], input: BookPaginationMeasurementInput) {
   const sections = input.sections.map(normalizeRange);
   const measurement: BookPaginationMeasurement = {
+    engineVersion: 2,
     engine: "browser",
     interiorPageCount: Math.max(1, Math.round(input.interiorPageCount)),
     includesCover: Boolean(input.includesCover),

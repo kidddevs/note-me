@@ -18,7 +18,7 @@ independent manuscript. Import Studio also accepts selected non-empty Notes
 workspace entries as separate reviewable manuscripts without changing the
 original Notes. Import review does not require a pre-created manuscript: each
 source gets an explicit create/update/merge destination, and matching targets
-offer an advanced section-level comparison before writing.
+offer an advanced section-level comparison before writing. The follow-up audit adds append-only Insert, atomic batch saves, full before/after review, a one-book-folder source, and fixes editor-to-import navigation. See [Import Studio](STUDIO_IMPORT.md) for verified coverage and conversion limits.
 
 ## Highest-value improvements
 

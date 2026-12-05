@@ -1,5 +1,6 @@
-import { Keyboard, X } from "lucide-react";
-import { useEffect } from "react";
+import { Keyboard, Search, X } from "lucide-react";
+import { useState } from "react";
+import { useDialogFocus } from "./useDialogFocus";
 
 interface ShortcutGroup {
   category: string;
@@ -55,6 +56,8 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ["⌘", "3"], description: "Open outline" },
       { keys: ["⌘", "4"], description: "Open book settings" },
       { keys: ["⌘", "5"], description: "Open export studio" },
+      { keys: ["⌘", "6"], description: "Open cover designer" },
+      { keys: ["⌘", "7"], description: "Open section plan" },
       { keys: ["⌘", "8"], description: "Open import studio" },
       { keys: ["⌘", "K"], description: "Books command palette" },
       { keys: ["⌘", "F"], description: "Find in current section" },
@@ -68,89 +71,19 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
 ];
 
 export function ShortcutsModal({ onClose }: { onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  return (
-    <div
-      className="modal-overlay"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="modal" style={{ width: 620, maxHeight: "85vh" }}>
-        <div className="modal-header">
-          <Keyboard size={16} color="var(--accent)" />
-          <h3>Keyboard Shortcuts</h3>
-          <button className="icon-btn" onClick={onClose} title="Close (Esc)">
-            <X size={14} />
-          </button>
-        </div>
-
-        <div className="modal-body" style={{ padding: "16px 20px" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-            {SHORTCUT_GROUPS.map((group) => (
-              <div key={group.category}>
-                <div
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 650,
-                    letterSpacing: "0.05em",
-                    textTransform: "uppercase",
-                    color: "var(--text-3)",
-                    marginBottom: 8,
-                    paddingBottom: 4,
-                    borderBottom: "1px solid var(--border-subtle)",
-                  }}
-                >
-                  {group.category}
-                </div>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
-                    gap: "6px 16px",
-                  }}
-                >
-                  {group.shortcuts.map((s, i) => (
-                    <div
-                      key={i}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        padding: "4px 0",
-                        fontSize: 12.5,
-                      }}
-                    >
-                      <span style={{ color: "var(--text)" }}>{s.description}</span>
-                      <div style={{ display: "flex", gap: 3, flexShrink: 0 }}>
-                        {s.keys.map((k, ki) => (
-                          <kbd key={ki}>{k}</kbd>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="modal-footer" style={{ justifyContent: "space-between", alignItems: "center" }}>
-          <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>
-            Tip: Press <kbd>⌘/</kbd> anytime to open this sheet.
-          </span>
-          <button className="btn primary small" onClick={onClose}>
-            Done
-          </button>
-        </div>
+  const [query, setQuery] = useState("");
+  const dialog = useDialogFocus(onClose);
+  const words = query.trim().toLowerCase().split(/\s+/);
+  const groups = SHORTCUT_GROUPS.map((group) => ({ ...group, shortcuts: group.shortcuts.filter((shortcut) => words.every((word) => `${group.category} ${shortcut.description} ${shortcut.keys.join(" ")}`.toLowerCase().includes(word))) })).filter((group) => group.shortcuts.length);
+  return <div className="modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div {...dialog} className="modal shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+      <header className="modal-header"><Keyboard size={18} color="var(--accent)" /><h3 id="shortcuts-title">Keyboard shortcuts</h3><button className="icon-btn" aria-label="Close shortcuts" title="Close (Esc)" onClick={onClose}><X size={16} /></button></header>
+      <label className="shortcuts-search"><Search size={16} aria-hidden="true" /><input data-autofocus aria-label="Find a shortcut" placeholder="Find a shortcut…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+      <div className="modal-body shortcuts-body">
+        {groups.map((group) => <section key={group.category} className="shortcuts-group"><h4>{group.category}</h4><dl>{group.shortcuts.map((shortcut) => <div key={shortcut.description}><dt>{shortcut.description}</dt><dd>{shortcut.keys.map((key, index) => <kbd key={index}>{key}</kbd>)}</dd></div>)}</dl></section>)}
+        {groups.length === 0 && <p className="shortcuts-empty" role="status">No shortcuts found. Try “manuscript”, “save” or “tab”.</p>}
       </div>
+      <footer className="modal-footer shortcuts-footer"><span><kbd>⌘/</kbd> opens this sheet</span><button className="btn" onClick={onClose}>Done</button></footer>
     </div>
-  );
+  </div>;
 }

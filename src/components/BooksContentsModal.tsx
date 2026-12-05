@@ -5,8 +5,11 @@ import { backMatterSections, buildBookToc, frontMatterSections, orderBookChapter
 import { bookInputFromBook, tocTitle } from "../lib/bookPublishing";
 import { useBooks } from "../store/books";
 import { notify } from "../store/toast";
+import { layoutForBook, serializeBookLayout, type BookLayout } from "../lib/bookLayout";
 
 interface ContentsDraft {
+  placement: BookLayout["contents"]["placement"];
+  pageNumbers: boolean;
   enabled: boolean;
   title: string;
   depth: number;
@@ -16,6 +19,7 @@ interface ContentsDraft {
 
 function draftForBook(book: Book): ContentsDraft {
   return {
+    ...layoutForBook(book).contents,
     enabled: book.toc_enabled,
     title: book.toc_title,
     depth: Math.max(0, Math.min(6, book.toc_depth ?? 3)),
@@ -32,13 +36,14 @@ function focusableElements(root: HTMLElement) {
   return Array.from(root.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex='-1'])"));
 }
 
-export function BooksContentsModal({ book, chapters, open, onClose, onOpenOutline, onOpenChapter }: {
+export function BooksContentsModal({ book, chapters, open, onClose, onOpenOutline, onOpenChapter, onAddContents }: {
   book: Book;
   chapters: Chapter[];
   open: boolean;
   onClose: () => void;
   onOpenOutline?: () => void;
   onOpenChapter?: (id: number) => void;
+  onAddContents?: () => Promise<void>;
 }) {
   const updateBook = useBooks((state) => state.updateBook);
   const updateChapter = useBooks((state) => state.updateChapter);
@@ -58,10 +63,11 @@ export function BooksContentsModal({ book, chapters, open, onClose, onOpenOutlin
     closeRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     requestAnimationFrame(() => firstControlRef.current?.focus());
     return () => { requestAnimationFrame(() => { closeRef.current?.focus(); }); };
-  }, [book, open]);
+  }, [book.id, open]);
 
   const previewBook = useMemo(() => ({
     ...book,
+    layout_json: serializeBookLayout({ ...layoutForBook(book), contents: { placement: draft.placement, pageNumbers: draft.pageNumbers } }),
     toc_enabled: draft.enabled,
     toc_title: draft.title,
     toc_depth: draft.depth,
@@ -83,13 +89,14 @@ export function BooksContentsModal({ book, chapters, open, onClose, onOpenOutlin
   const estimatedPages = Math.max(1, Math.ceil(Math.max(1, visibleCount) / 28));
   const dirty = JSON.stringify(draft) !== JSON.stringify(draftForBook(book));
 
-  const save = async () => {
-    if (saving) return;
+  const save = async (close = true) => {
+    if (saving) return false;
     setSaving(true);
     setError("");
     try {
       await updateBook(book.id, {
         ...bookInputFromBook(book),
+        layoutJson: previewBook.layout_json,
         tocEnabled: draft.enabled,
         tocTitle: draft.title.trim() || "Contents",
         tocDepth: draft.depth,
@@ -97,9 +104,11 @@ export function BooksContentsModal({ book, chapters, open, onClose, onOpenOutlin
         tocIncludeBackMatter: draft.includeBackMatter,
       });
       notify("success", "Contents updated", `${visibleCount} visible ${visibleCount === 1 ? "entry" : "entries"}`);
-      onClose();
+      if (close) onClose();
+      return true;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -179,6 +188,9 @@ export function BooksContentsModal({ book, chapters, open, onClose, onOpenOutlin
               <label><span>Contents title</span><input value={draft.title} onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))} placeholder="Contents" /></label>
               <label><span>Heading depth</span><select value={draft.depth} onChange={(event) => setDraft((current) => ({ ...current, depth: Number(event.target.value) }))}>{[0, 1, 2, 3, 4, 5, 6].map((depth) => <option key={depth} value={depth}>{depth === 0 ? "Section titles only" : `H1–H${depth}`}</option>)}</select></label>
             </div>
+            <label className="books-contents-placement"><span>Place contents</span><select value={draft.placement} onChange={(event) => setDraft((current) => ({ ...current, placement: event.target.value as ContentsDraft["placement"] }))}><option value="section">At the Contents section</option><option value="after-title">After the title page</option><option value="before-story">Before the main text</option></select><small>{draft.placement === "section" ? chapters.some((chapter) => chapter.chapter_kind === "contents_page") ? "Move the Contents section in the section rail to choose its place among your opening pages." : "No Contents section exists yet. The generated map will appear before the main text." : "This placement applies to every export and the page plan. A Contents marker will not create a second copy."}</small></label>
+            {onAddContents && <button className="books-contents-outline-link" disabled={saving} onClick={() => { void (async () => { if (!await save(false)) return; try { await onAddContents(); onClose(); } catch (reason) { setError(String(reason)); } })(); }}><LayoutList size={14} /> {chapters.some((chapter) => chapter.chapter_kind === "contents_page") ? "Open contents in manuscript" : "Add contents section to manuscript"}</button>}
+            <label className="books-contents-toggle"><input type="checkbox" checked={draft.pageNumbers} onChange={(event) => setDraft((current) => ({ ...current, pageNumbers: event.target.checked }))} /><span><strong>Show page references</strong><small>Use manuscript folios in fixed-page previews. Word resolves page references in the document; EPUB remains linked and reflowable.</small></span></label>
             <div className="books-contents-checks">
               <label><input type="checkbox" checked={draft.includeFrontMatter} onChange={(event) => setDraft((current) => ({ ...current, includeFrontMatter: event.target.checked }))} /><span>Include authored opening matter</span></label>
               <label><input type="checkbox" checked={draft.includeBackMatter} onChange={(event) => setDraft((current) => ({ ...current, includeBackMatter: event.target.checked }))} /><span>Include authored closing matter</span></label>

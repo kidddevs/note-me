@@ -1,5 +1,9 @@
 # Manuscript editing and recovery
 
+Books navigation now uses a permanent destination rail with one collapsible
+panel for Workspace, Cover designer, Your shelf or Sections. See
+[Workspace navigation](WORKSPACE_NAVIGATION.md) for routing and QA contracts.
+
 ## Manuscript navigator and workspace handoffs
 
 **Navigate** opens a keyboard-accessible section and heading map. It includes
@@ -55,11 +59,10 @@ chapter API; they are not local-only dialog state. The six starter systems
 carry their own supported optional sections, so removing a section during
 creation never prevents restoring it later from the rail.
 
-The shelf is collapsed on first entry so the section rail keeps the author's
-structure visible. Its heading uses the same compact uppercase treatment as
-**Your shelf** and shows only the section count. Add and section-action menus
-dismiss when focus moves to the menu trigger, the menu itself, or any other
-space in the sidebar; Escape remains a keyboard dismissal path. The rail does
+The shelf and sections have separate permanent rail destinations. The section
+heading uses compact uppercase text and shows only the section count. Add and
+section-action menus dismiss on outside clicks, switching panels or collapsing
+navigation; Escape remains a keyboard dismissal path. The section rail does
 not spend space on repeated interaction hints because the same shortcuts remain
 available in the global shortcut sheet.
 
@@ -78,7 +81,10 @@ is excluded from the map itself and from reader-facing Markdown, HTML, EPUB,
 DOCX, plain-text, print, and page-plan chapter lists, preventing duplicate
 contents pages. The generated map still flows across as many pages as its
 entries require; the page plan uses the entry count as a planning estimate while
-the browser and system print proofs resolve final wrapping.
+the measured print preparation resolves physical ranges and references. Opening
+the marker displays the generated pages, with links back to source sections and
+controls for Contents settings and Numbering. It never replaces authored section
+text with generated content. See [TOC and pagination](STUDIO_PAGINATION.md).
 
 The navigator's **Section plan** and **Export studio** links, plus the editor's
 Outline, settings and Previous/Next controls, save the latest writing draft before
@@ -137,6 +143,29 @@ for these checks. Browser results do not prove native desktop navigation.
 
 ## Titles and paragraph presets
 
+Paper objects use one thin, square editing outline. Hover and selection change
+its color without adding another border, padding or layout space. Text previews
+and contenteditable surfaces use the same semantic markup and paragraph spacing;
+editing does not add an inner focus ring. Authored paragraph rules and borders
+remain document styling, independent of the editing outline.
+
+Title and body text frames have corner and edge resize handles in Flow and Free
+modes. Dragging changes the frame, not the font size: text wraps within its new
+width. A requested height is a minimum; the frame grows to contain longer text
+instead of clipping it. Flow still controls vertical order, while Free preserves
+the opposite vertical edge during a resize. Escape, pointer cancellation and
+window blur abandon an uncommitted resize. One completed gesture is one undo step.
+
+Body frames retain portable Markdown presentation attributes. Section-title
+frame X/width/minimum-height live in `chapter.layout_json.titleFrame`, independently
+of global title typography. `sectionTitleFrame` normalizes them;
+`setSectionTitleFrame` stores them, and `preserveSectionTitleGeometry` carries them
+through page-master changes/reset. The title frame is editor geometry; existing
+Free-layout placement fidelity limits in reader exports still apply. The shared
+`resizePageFrame` utility uses content-width percentages and anchors the opposite
+edge while clamping/snap rounding. Text-frame heights also export as minimums in
+HTML/EPUB/print, preserving prose after a narrow resize.
+
 The manuscript canvas uses the saved book trim dimensions for its paper frame in
 both Flow and Free layout modes. A 6 x 9 in book therefore opens as a portrait
 6:9 page rather than the editor's previous square-ish fallback; opening spreads
@@ -152,6 +181,21 @@ their existing dedicated canvas behavior. The editor stack is a visual writing
 aid; Export Studio and the target print/consumer engine remain authoritative for
 final line wrapping and pagination.
 
+The inspector is a sibling of the writing column, so its controls scroll
+independently and cannot consume the canvas viewport height. Flow paper sheets
+have an explicit height calculated from the saved trim dimensions; they do not
+assume a 6:9 ratio. In Free mode the title's vertical offset is measured from
+the page's top content margin in units of content width. Switching from Flow
+captures both title and body positions against that same origin. Title focus
+does not select body objects, and multiline titles resize after mode changes.
+The Flow/Free indicator stays in the toolbar; titles do not add an editing badge
+to the paper.
+
+Use `/cover-preview.html?shell=1` for Library/editor/cover navigation QA with
+the production Books Studio shell and synthetic records. The fixture stubs
+settings and initialization as well as chapter writes, keeping native data out
+of these checks.
+
 Focus the section title to open its **Paragraph style** picker. Titles can use,
 create, rename, duplicate and delete presets from the same library as body text.
 The assignment applies to titles throughout the book. Editing a linked preset
@@ -161,6 +205,9 @@ style. Creating or duplicating a title preset saves its assignment and definitio
 in one layout update.
 
 ## Markdown manuscript import
+
+See [Import Studio](STUDIO_IMPORT.md) for the complete source, review, native
+transaction, conversion-limit and QA contracts.
 
 **Import Studio** is available in the Books Studio rail immediately after
 Export Studio, from the library's **Import manuscript** action, and at Cmd/Ctrl+8.
@@ -200,8 +247,9 @@ title-matched manuscript, or insert/merge into another existing manuscript.
 When a target exists, **Advanced review** loads a section-level comparison that
 separates added, changed, unchanged, and preserved sections before the writer
 commits. The default match is only a suggestion; choosing Create keeps the
-existing manuscript untouched, while Update and Insert/Merge retain the same
-safety-checkpoint and non-destructive unmatched-section behavior.
+existing manuscript untouched. Update checkpoints changed matches and preserves
+book settings. Insert/Merge appends every section without replacing existing text.
+The entire batch, including its safety checkpoints, commits in one transaction.
 
 Each source file keeps its authored prose and inline Markdown. H2/H3 headings
 become editable sections, while a document without those headings remains one

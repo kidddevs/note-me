@@ -74,9 +74,13 @@ test("browser measurements stay scoped to the manuscript edition and proof choic
       sections: [{ id: "chapter:7", startPage: 2, endPage: 7 }],
     });
     assert.equal(saved.interiorPageCount, 7);
+    assert.equal(saved.engineVersion, 2);
     assert.equal(readBookPaginationMeasurement(book, chapters)?.interiorPageCount, 7);
     assert.equal(readBookPaginationMeasurement(book, chapters, { includesCover: false }), null);
     assert.equal(readBookPaginationMeasurement({ ...book, updated_at: "2026-12-01" }, chapters), null);
+    const key = Array.from(values.keys())[0];
+    values.set(key, JSON.stringify({ ...saved, engineVersion: 1 }));
+    assert.equal(readBookPaginationMeasurement(book, chapters), null);
   } finally {
     if (previousWindow === undefined) delete global.window;
     else global.window = previousWindow;

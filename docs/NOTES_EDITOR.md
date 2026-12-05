@@ -1,5 +1,9 @@
 # Notes editor spacing and saves
 
+For the destination rail and collection panels, see
+[Workspace navigation](WORKSPACE_NAVIGATION.md). Navigation QA uses
+`/notes-preview.html?navigation=1`, with synthetic records only.
+
 Notes may contain credentials. Do not inspect, export, query or alter user notes
 to reproduce editor bugs. Do not launch the normal application for automated QA
 unless its data and clipboard access are explicitly isolated. Use synthetic data
