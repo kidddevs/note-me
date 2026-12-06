@@ -28,28 +28,22 @@ NoteMe is an open-source desktop app for notes and long-form writing. It pairs a
 ## A look inside
 
 <p align="center">
-  <img src="docs/screenshots/notes.png" alt="NoteMe notes workspace showing a rich text note, sidebar, and note inspector" width="100%" />
+  <img src="docs/screenshots/v0.2.3/01-notes-dark.png" alt="NoteMe Notes workspace with a fictional demo note open in the dark theme" width="100%" />
 </p>
-<p align="center"><em><strong>Notes.</strong> Markdown and rich text, browser-style tabs, categories, tags, tasks, and a live document inspector.</em></p>
-
-<p align="center"><em><strong>Books Studio.</strong> Mock-data previews of the manuscript, cover, planning, library, and export surfaces.</em></p>
+<p align="center"><em><strong>Notes.</strong> A native desktop view with categories, tags, tasks, and rich text.</em></p>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/books-studio-manuscript.png" alt="NoteMe Books Studio manuscript editor with a page canvas and design inspector" /></td>
-    <td width="50%"><img src="docs/screenshots/books-studio-cover.png" alt="NoteMe Books Studio full-wrap cover designer with layers and document inspector" /></td>
+    <td width="50%"><img src="docs/screenshots/v0.2.3/02-library-light.png" alt="Books Studio library with five synthetic manuscripts in the light theme" /></td>
+    <td width="50%"><img src="docs/screenshots/v0.2.3/03-manuscript-light.png" alt="Trim-aware manuscript page and editor controls in the light theme" /></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/books-studio-plan.png" alt="NoteMe Books Studio section plan with manuscript status and deadlines" /></td>
-    <td width="50%"><img src="docs/screenshots/books-studio-library.png" alt="NoteMe Books Studio library showing a mock book card and cover" /></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/books-studio-export.png" alt="NoteMe Books Studio export studio with EPUB, Word, HTML, and print choices" /></td>
-    <td width="50%"><img src="docs/screenshots/books-studio.png" alt="NoteMe Books Studio cover designer in the light theme" /></td>
+    <td width="50%"><img src="docs/screenshots/v0.2.3/04-contents-dark.png" alt="Generated contents and page numbering controls in the dark theme" /></td>
+    <td width="50%"><img src="docs/screenshots/v0.2.3/05-import-light.png" alt="Import Studio source review in the light theme" /></td>
   </tr>
 </table>
 
-<p align="center"><em>All captures use isolated synthetic fixture data; the gallery includes dark and light theme surfaces.</em></p>
+<p align="center"><em>Five images are shown here; the complete set of 18 app-window captures is in <a href="docs/screenshots/v0.2.3/">docs/screenshots/v0.2.3</a>. The isolated gallery uses 17 fictional sample Notes and five sample manuscripts. It does not use a personal NoteMe profile.</em></p>
 
 ## Why NoteMe
 
